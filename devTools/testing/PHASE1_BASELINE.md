@@ -1,0 +1,229 @@
+# Phase 1: test baseline and gap report
+
+Measured on the fork base (`v2026.3.4` plus the Phase 0 build fixes, commit `59042065`), 2026-12-21, on Windows x86-64 with JDK 17.0.21 and MSVC 14.44.
+
+To regenerate the coverage tables:
+
+```bash
+./gradlew test jacocoTestReport
+python devTools/testing/coverage_summary.py --packages
+```
+
+---
+
+## 1. What runs today
+
+| Suite | Where | Result locally | Run by CI |
+|---|---|---|---|
+| Java (JUnit 5), `photon-core` | 33 classes | 122 passed, 1 skipped (`HardwareTest`, needs a Pi) | yes |
+| Java, `photon-lib` | 7 classes | 82 passed | yes |
+| Java, `photon-targeting` | 15 classes | 21 passed, 1 skipped (`FileLoggerTest`) | yes |
+| Java, `photon-server` | none | — | — |
+| C++ (GoogleTest), `photon-lib` | 6 files | passed | yes |
+| C++ (GoogleTest), `photon-targeting` | 4 files | passed | yes |
+| Python (pytest), `photonlibpy` | 6 files | **not run locally** | yes (`python.yml`) |
+| Frontend (Playwright) | 2 specs (`input.spec.ts`, `platformDependent/od.spec.ts`) | **not run locally** | yes (`build.yml`) |
+
+Test data: `test-resources/` (133 MB), with images from the 2019–2026 games, AprilTag and polygon images, ChArUco and checkerboard calibration sets, RKNN/Rubik model files, hardware configs, and two old config folders for migration tests.
+
+---
+
+## 2. Java coverage baseline (JaCoCo)
+
+| Module | Lines | Line % | Branch % | Method % | Classes |
+|---|---|---|---|---|---|
+| `photon-core` | 5374/9822 | 54.7% | 33.8% | 54.8% | 235/312 |
+| `photon-lib` | 939/1480 | 63.4% | 51.1% | 59.6% | 13/14 |
+| `photon-server` | no tests | 0% | 0% | 0% | — |
+| `photon-targeting` | 789/3360 | 23.5% | 9.1% | 32.8% | 36/62 |
+| **All measured** | 7102/14662 | **48.4%** | **27.3%** | 49.6% | 284/388 |
+
+How to read these numbers:
+- **Coverage is per module.** A module only gets credit for its own tests. For example, `photon-targeting`'s `org.photonvision.estimation` (OpenCV helpers, multi-tag PnP) shows **0%**, even though `photon-lib`'s pose-estimator and simulation tests call into it. The real coverage of that code is higher than shown, but nothing in `photon-targeting` tests it directly.
+- **Generated code lowers `photon-targeting`.** `org.photonvision.proto` is 1,789 generated lines at 7.6%. Without it, the module is roughly 41% line coverage.
+- **C++ and Python coverage are not measured.** There is no gcov/llvm-cov or pytest-cov setup.
+- **Upstream's report locations vary.** `photon-core` and `photon-server` (via `shared/common.gradle`) write to `build/customJacocoReportDir/` and `build/jacocoHtml/`. The other modules use Gradle's default `build/reports/jacoco/`. The summary script reads both.
+
+### Lowest-covered `photon-core` packages (by size)
+
+| Package | Lines | Line % | What it is |
+|---|---|---|---|
+| `common.hardware.metrics` | 0/300 | 0% | CPU/GPU/temperature metrics (Pi-specific shell calls) |
+| `vision.camera.csi` | 0/144 | 0% | libcamera CSI cameras (Pi only) |
+| `vision.objects` | 13/176 | 7.4% | RKNN / Rubik object detectors (NPU only) |
+| `common.networking` | 31/321 | 9.7% | Network/IP configuration |
+| `vision.camera.USBCameras` | 63/424 | 14.9% | USB camera control (exposure, modes, quirks) |
+| `common.dataflow.networktables` | 170/423 | 40.2% | **NT publishing of pipeline results** |
+| `common.configuration` | 646/1261 | 51.2% | Settings storage and migration |
+| `vision.processes` | 634/1127 | 56.3% | Vision module / pipeline management |
+
+Full per-package tables are in the appendix.
+
+---
+
+## 3. Gap report against the Phase 1 plan
+
+Status: ✅ covered well enough · 🟡 partial · ❌ missing
+
+### 3.1 Pipeline golden-output tests 🟡
+
+What exists checks results **loosely**: corner positions within ±10 px, translation within ±0.2 m, rotation axes within ±0.1. That catches a broken pipeline, but not a regression of a few pixels or centimeters, which is the scale that matters for VIO.
+
+| Pipeline | Existing tests | Gap |
+|---|---|---|
+| AprilTag 36h11 | `AprilTagTest` (3): one tag facing the camera, one distorted, the 127-detection cap | ❌ no stored golden outputs; ❌ **multi-tag field pose** is not tested in `photon-core` at all (no MultiTarget/multitag references in core tests); no decision-margin, hamming or ambiguity checks |
+| ArUco | `ArucoPipelineTest` (1): corners ±10 px | no pose assertion, a single image |
+| Reflective | `ReflectivePipelineTest` (2): target count | no geometry assertions |
+| Colored shape | `ShapeBenchmarkTest` (benchmark only) | ❌ no correctness assertions |
+| Circle/PnP | `CirclePNPTest` (2), `SolvePNPTest` (3) | `SolvePNPTest` mostly checks matrix shapes |
+| Object detection (RKNN/Rubik) | none in Java (frontend `od.spec.ts` is platform-dependent) | ❌ no x86 path: needs a mocked detector interface to test pre- and post-processing |
+
+**Proposed:** a golden-output harness that runs every pipeline over a fixed image set from `test-resources/testimages` and compares against checked-in JSON: per-target corners, pose, ambiguity and area, plus the multi-tag result. Tolerances should be tight (around 0.5 px, 1 mm, 0.1°) and set per platform where OpenCV builds differ. A `-PupdateGolden` flag would regenerate the files on purpose.
+
+### 3.2 Calibration 🟡
+
+- `Calibrate3dPipeTest` (12) and `CalibrationRotationPipeTest` (11) exist. The main accuracy check is that the principal point lands within **10%** of the image center. There is no check of focal length, distortion or RMS reprojection error against a known result.
+- ChArUco and checkerboard image sets are already in `test-resources`.
+- **Proposed:** store reference intrinsics, distortion and RMS for each calibration set (both OpenCV and mrcal), and assert tight tolerances. This matters for VIO: Phase 3 builds on calibration, and Phase 8 compares VIO-assisted calibration against this baseline.
+
+### 3.3 NetworkTables and packet contract 🟡
+
+- ✅ Packet round trips exist per language: Java `PacketTest` and the per-type serde and proto tests in `photon-targeting`, C++ `PacketTest.cpp`, Python `photonCamera_test.py`.
+- ❌ **No cross-language fixture:** no test decodes bytes produced by another language. A shared set of fixed byte files encoded in Java and decoded in C++ and Python (and the reverse) would catch serde drift.
+- ❌ **No topic-name or schema contract test** for what `photon-core` publishes (`common.dataflow.networktables` 40%, `photon-targeting` `common.networktables` 0%). Renaming a topic would not fail any test today.
+- ✅ `TimeSyncTest` exists in Java and C++. This matters later, because IMU timestamps will depend on it.
+
+### 3.4 Settings persistence and migration ✅ (minor gaps)
+
+- `SQLConfigTest` (5) loads and migrates the `v2024.3.1` and `2025.3.1` config folders. `ConfigTest`, `NetworkConfigTest`, `HardwareConfigTest` and `PathManagerTest` cover load and save.
+- Gap: no round-trip test of **every** pipeline-settings type (save, reload, deep-equal). This matters because a Stereo VIO pipeline type will be added in Phase 6.
+
+### 3.5 Frontend 🟡
+
+- Two Playwright specs exist and CI runs them. No component or unit tests (Vitest is not set up).
+- **Proposed:** add Vitest for stores and settings serialization, plus Playwright smoke tests for the dashboard and camera settings, per the plan. This is lower priority than 3.1–3.3.
+
+### 3.6 Emulated arm64 testing ❌
+
+None yet. Per PLAN.md, the board isn't used during development. Instead, the test suites run in a `linux/arm64` container under QEMU (Docker and WSL2 are available on the dev machine), and the Orange Pi 5B image gets an emulated smoketest like upstream's `photon-image-runner` job.
+
+### 3.6a Python tests (pytest) 🟡
+
+The photonlibpy tests are already pytest, and CI runs `pytest --import-mode=importlib photon-lib/py/test/` on Python 3.14. They can't run on the current dev machine yet: photonlibpy needs `numpy~=2.3`, so Python ≥ 3.11, and the newest installed Python is 3.10.
+
+### 3.7 Not in the plan, found here
+
+- `photon-server` has **no tests**: the REST/websocket handlers and settings import/export are untested.
+- `org.photonvision.estimation` (`photon-targeting`) has no direct tests. VIO will reuse its PnP and OpenCV helpers, so it should get direct tests early.
+- C++ and Python coverage are not measured.
+
+---
+
+## 3a. Golden-output tests (step 1, done)
+
+`photon-core/src/test/java/org/photonvision/vision/pipeline/golden/`:
+
+| File | Role |
+|---|---|
+| `GoldenSnapshot` | Converts a pipeline result into a platform-neutral JSON snapshot. Targets are sorted by tag ID. Values are rounded to 6 decimals, quaternions to 9 |
+| `GoldenFiles` | Writes the files in update mode; otherwise compares and lists every mismatch. Default tolerances: corners 0.5 px, translation 1 mm, rotation 0.1° (computed with a numerically stable `atan2` form), area 0.001, ambiguity and reprojection error 0.001 |
+| `AprilTagGoldenTest` | 17 cases: the two single-tag images from `AprilTagTest` (36h11 and 16h5) plus all 15 photos in `testimages/2024`, run against the **2024 Crescendo** layout with multi-tag on. A guard test requires at least 3 cases with a multi-tag result (currently 11) |
+| `GoldenFilesTest` | Unit tests for the comparator: changes just inside tolerance pass, just outside fail |
+
+Goldens: `test-resources/golden/apriltag/*.json`.
+
+**Usage**
+
+```bash
+./gradlew test                          # verify (also runs in CI)
+./gradlew test -PupdateGolden           # rewrite goldens from current code, then review the git diff
+```
+
+**Checked:** a mutation (turning edge refinement off in `AprilTagPipeline`) made all 17 image cases fail, including a 13.4° rotation change on the single-tag image. The change was reverted.
+
+**Sanity check of the captured 2024 values:** for the SpeakerCenter photos taken 19, 63 and 143 inches from the subwoofer, the multi-tag field x positions (15.08, 13.94, 11.92 m) are evenly spaced about as far apart as the stated distances. Camera height comes out at 0.71–0.76 m on most images, matching the README's ~29.75 in (0.756 m). A few images give a lower height (0.38–0.46 m: GeneralField3, GeneralField5, SpeakerCenter_143in). The goldens record **current** behavior, not ground truth; these outliers are worth a look in Phase 3, when pose accuracy matters.
+
+**Build quirk (upstream):** running `./gradlew photon-core:test` **by itself** doesn't make `photon-targeting` register its JNI zip, so `photontargetingJNI` fails to load and unrelated tests (`PipelineManagerTest`, `VisionModuleManagerTest`, and others) fail. Run `./gradlew test` from the root, as CI does, or include a `photon-targeting` task in the same invocation. Filtering with `--tests` is fine for the golden tests, which don't use that library.
+
+---
+
+## 4. Proposed order of work
+
+| # | Work | Why first |
+|---|---|---|
+| 1 ✅ | Golden-output harness + AprilTag (single tag **and multi-tag**) goldens | The pose path VIO will build on; tightest regression net |
+| 2 | Direct tests for `photon-targeting` `estimation` (PnP, OpenCV helpers) | Shared by AprilTag multi-tag and future VIO |
+| 3 | Calibration reference results (OpenCV + mrcal) | VIO accuracy depends on calibration; Phase 8 baseline |
+| 4 | Cross-language packet fixtures + NT topic contract test | Protects the robot-side API that modes (b) and (c) will extend |
+| 5 | Goldens for ArUco, reflective, colored shape; mocked OD post-processing | Completes the plan's pipeline list |
+| 6 | Pipeline-settings round-trip for all types | Groundwork for the new Stereo VIO pipeline type |
+| 7 | `photon-server` handler tests; Vitest/Playwright smoke tests | Lower risk for VIO work |
+| 8 | Coverage gate in CI: no PR may lower module line or branch coverage below this baseline | Locks in progress |
+
+---
+
+## Appendix: per-package coverage
+
+#### `photon-core` by package
+
+| Package | Lines | Line % | Branch % |
+|---|---|---|---|
+| `org.photonvision.common.hardware.metrics` | 0/300 | 0.0% | 0.0% |
+| `org.photonvision.vision.camera.csi` | 0/144 | 0.0% | 0.0% |
+| `org.photonvision.common.hardware.metrics.proto` | 0/34 | 0.0% | — |
+| `org.photonvision` | 0/13 | 0.0% | 0.0% |
+| `org.photonvision.vision.objects` | 13/176 | 7.4% | 16.7% |
+| `org.photonvision.common.networking` | 31/321 | 9.7% | 4.2% |
+| `org.photonvision.vision.camera.USBCameras` | 63/424 | 14.9% | 16.7% |
+| `org.photonvision.common.hardware.gpio` | 39/124 | 31.5% | 33.3% |
+| `org.photonvision.vision.pipeline.result` | 28/78 | 35.9% | 58.3% |
+| `org.photonvision.common.hardware` | 123/321 | 38.3% | 25.0% |
+| `org.photonvision.common.dataflow.networktables` | 170/423 | 40.2% | 19.2% |
+| `org.photonvision.common.util.math` | 26/64 | 40.6% | 0.0% |
+| `org.photonvision.common.util.numbers` | 31/70 | 44.3% | 19.2% |
+| `org.photonvision.vision.frame.provider` | 104/207 | 50.2% | 33.3% |
+| `org.photonvision.common.configuration` | 646/1261 | 51.2% | 38.2% |
+| `org.photonvision.common.dataflow.events` | 14/27 | 51.9% | — |
+| `org.photonvision.common.util.file` | 60/108 | 55.6% | 39.3% |
+| `org.photonvision.vision.processes` | 634/1127 | 56.3% | 39.5% |
+| `org.photonvision.common.util` | 201/330 | 60.9% | 46.0% |
+| `org.photonvision.common.logging` | 156/240 | 65.0% | 44.0% |
+| `org.photonvision.vision.calibration` | 107/162 | 66.0% | 32.7% |
+| `org.photonvision.vision.pipeline` | 725/1015 | 71.4% | 30.5% |
+| `org.photonvision.vision.camera` | 141/197 | 71.6% | 38.8% |
+| `org.photonvision.vision.aruco` | 43/59 | 72.9% | 33.3% |
+| `org.photonvision.common.dataflow` | 62/85 | 72.9% | 50.0% |
+| `org.photonvision.vision.target` | 355/470 | 75.5% | 45.3% |
+| `org.photonvision.vision.pipe.impl` | 1032/1365 | 75.6% | 48.6% |
+| `org.photonvision.vision.opencv` | 237/307 | 77.2% | 51.7% |
+| `org.photonvision.common` | 17/22 | 77.3% | 66.7% |
+| `org.photonvision.common.dataflow.websocket` | 82/94 | 87.2% | 50.0% |
+| `org.photonvision.vision.frame.consumer` | 80/91 | 87.9% | 52.8% |
+| `org.photonvision.vision.frame` | 134/143 | 93.7% | 72.2% |
+| `org.photonvision.vision.pipe` | 11/11 | 100.0% | — |
+| `org.photonvision.common.dataflow.statusLEDs` | 5/5 | 100.0% | — |
+| `org.photonvision.vision.apriltag` | 4/4 | 100.0% | — |
+
+#### `photon-lib` by package
+
+| Package | Lines | Line % | Branch % |
+|---|---|---|---|
+| `org.photonvision.simulation` | 500/873 | 57.3% | 46.3% |
+| `org.photonvision` | 432/598 | 72.2% | 57.1% |
+| `org.photonvision.timesync` | 7/9 | 77.8% | 75.0% |
+
+#### `photon-targeting` by package
+
+| Package | Lines | Line % | Branch % |
+|---|---|---|---|
+| `org.photonvision.estimation` | 0/412 | 0.0% | 0.0% |
+| `org.photonvision.common.networktables` | 0/121 | 0.0% | 0.0% |
+| `org.photonvision.targeting.serde` | 0/0 | — | — |
+| `org.photonvision.proto` | 136/1789 | 7.6% | 0.4% |
+| `org.photonvision.common.hardware` | 47/139 | 33.8% | 9.3% |
+| `org.photonvision.utils` | 19/39 | 48.7% | — |
+| `org.photonvision.jni` | 125/227 | 55.1% | 31.0% |
+| `org.photonvision.targeting` | 166/251 | 66.1% | 38.8% |
+| `org.photonvision.struct` | 80/116 | 69.0% | — |
+| `org.photonvision.common.dataflow.structures` | 114/154 | 74.0% | 62.0% |
+| `org.photonvision.targeting.proto` | 102/112 | 91.1% | 100.0% |

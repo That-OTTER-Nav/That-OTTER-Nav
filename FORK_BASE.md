@@ -28,6 +28,7 @@ git cherry-pick -x <commit>
 | `.github/workflows/*` | Steps that publish to PhotonVision's infrastructure (docs and website rsync, demo, PyPI) are guarded with `github.repository == 'PhotonVision/photonvision'`, matching upstream's own release job. Docker builds use `$GITHUB_WORKSPACE` instead of a hardcoded `/__w/photonvision/photonvision`. |
 | `README.md` | Fork notice added at the top. |
 | `build.gradle` | The base tag pins development snapshots that PhotonVision has since deleted from maven.photonvision.org, so the tag no longer builds. These now point at the nearest releases: `rknnVersion` `dev-v2026.0.1-1-g89b2888` → `v2026.0.1`, `rubikVersion` `dev-v2026.0.1-4-g13d6279` → `v2026.0.1`, `mrcalVersion` `dev-v2026.0.0-1-g239d80e` → `v2026.0.0`. |
+| `shared/common.gradle` | Test task: the `photonvision.updateGolden` system property (set by `-PupdateGolden`), `test-resources/golden/` declared as a test input, and the test task never up to date in update mode. Used by the golden-output tests. |
 | `photon-client/pnpm-workspace.yaml` | Added, copied from upstream `main`. It lets the build scripts of `@parcel/watcher`, `core-js` and `vue-demi` run. Without it, current pnpm 10.x stops with `ERR_PNPM_IGNORED_BUILDS`. |
 | `photon-core/.../objects/RubikObjectDetector.java` | `RubikJNI.create` called with only the model path, matching rubik_jni `v2026.0.1`. The model-version argument from upstream #2325 is dropped. This affects only the Rubik Pi NPU, which this fork doesn't target. |
 
