@@ -68,9 +68,9 @@ public class RubikObjectDetector implements ObjectDetector {
 
         // Create the detector
         try {
-            ptr =
-                    RubikJNI.create(
-                            model.modelFile.getPath().toString(), model.properties.version().ordinal());
+            // photonvision-vio: rubik_jni v2026.0.1 (the newest release) takes only the model
+            // path. The model-version argument needs a deleted upstream snapshot. See FORK_BASE.md.
+            ptr = RubikJNI.create(model.modelFile.getPath().toString());
         } catch (Exception e) {
             logger.error("Failed to create detector from path " + model.modelFile.getPath(), e);
             throw new RuntimeException(

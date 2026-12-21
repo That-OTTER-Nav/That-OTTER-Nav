@@ -1,0 +1,38 @@
+# Fork base
+
+photonvision-vio is a **hard fork** of [PhotonVision](https://github.com/PhotonVision/photonvision). It does not track upstream: there is no `upstream` remote, and upstream changes are brought in only by deliberate cherry-pick.
+
+| | |
+|---|---|
+| Upstream repository | https://github.com/PhotonVision/photonvision |
+| Base release tag | `v2026.3.4` (latest stable release at fork time; `v2027.0.0-alpha-2` was the newest prerelease) |
+| Base commit | `a5be3d062ce5c145f4a759b0207057f218cda6b3` (2026-04-10) |
+| Forked on | 2026-12-21 |
+| License | GPL-3.0, inherited (see [LICENSE](LICENSE)) |
+
+Upstream history up to the base commit is kept in this repository, so `git log`, `git blame` and hash-based cherry-picks work.
+
+## Bringing in an upstream change
+
+```bash
+git fetch https://github.com/PhotonVision/photonvision.git <branch-or-tag>
+git cherry-pick -x <commit>
+```
+
+`-x` records the upstream hash in the commit message. Add each picked commit to the table below.
+
+## Fork-specific changes to upstream files
+
+| Area | Change |
+|---|---|
+| `.github/workflows/*` | Steps that publish to PhotonVision's infrastructure (docs and website rsync, demo, PyPI) are guarded with `github.repository == 'PhotonVision/photonvision'`, matching upstream's own release job. Docker builds use `$GITHUB_WORKSPACE` instead of a hardcoded `/__w/photonvision/photonvision`. |
+| `README.md` | Fork notice added at the top. |
+| `build.gradle` | The base tag pins development snapshots that PhotonVision has since deleted from maven.photonvision.org, so the tag no longer builds. These now point at the nearest releases: `rknnVersion` `dev-v2026.0.1-1-g89b2888` → `v2026.0.1`, `rubikVersion` `dev-v2026.0.1-4-g13d6279` → `v2026.0.1`, `mrcalVersion` `dev-v2026.0.0-1-g239d80e` → `v2026.0.0`. |
+| `photon-client/pnpm-workspace.yaml` | Added, copied from upstream `main`. It lets the build scripts of `@parcel/watcher`, `core-js` and `vue-demi` run. Without it, current pnpm 10.x stops with `ERR_PNPM_IGNORED_BUILDS`. |
+| `photon-core/.../objects/RubikObjectDetector.java` | `RubikJNI.create` called with only the model path, matching rubik_jni `v2026.0.1`. The model-version argument from upstream #2325 is dropped. This affects only the Rubik Pi NPU, which this fork doesn't target. |
+
+## Upstream commits cherry-picked since the fork
+
+| Upstream hash | Summary | Date picked |
+|---|---|---|
+| — | — | — |

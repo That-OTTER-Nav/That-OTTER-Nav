@@ -161,3 +161,7 @@ photon-client/playwright/.auth/
 shell.nix
 flake.nix
 flake.lock
+
+# photonvision-vio: dev-only data
+devTools/datasets/data/
+devTools/bench/results/

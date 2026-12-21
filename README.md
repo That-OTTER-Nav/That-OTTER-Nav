@@ -1,5 +1,7 @@
 # PhotonVision
 
+> **photonvision-vio** is a hard fork of PhotonVision (base `v2026.3.4`) adding stereo visual-inertial odometry for the Orange Pi 5B. It is not affiliated with the PhotonVision project. See [PLAN.md](PLAN.md), [project_goals.md](project_goals.md) and [FORK_BASE.md](FORK_BASE.md).
+
 [![Discord](https://img.shields.io/discord/725836368059826228?color=%23738ADB&label=Join%20our%20Discord&logo=discord&logoColor=white)](https://discord.gg/wYxTwym)
 
 PhotonVision is the free, fast, and easy-to-use computer vision solution for the *FIRST* Robotics Competition. You can read an overview of our features [on our website](https://photonvision.org). You can find our comprehensive documentation [here](https://docs.photonvision.org).
