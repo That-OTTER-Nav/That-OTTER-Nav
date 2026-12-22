@@ -22,6 +22,7 @@ import yaml
 from . import geometry as geo
 from .camera import CameraModel
 from .fields import Tag, _FAMILY_CELLS
+from . import videostore
 
 # The AprilTag library (and so WPILib's detector and PhotonVision) reports corners with pixel
 # centers at +0.5 (the image's top-left corner is (0, 0)); OpenCV calibration and projection put the
@@ -144,7 +145,7 @@ def validate(root, cams=(0, 1), stride=1, max_frames=None, border_px=6, min_marg
         T_wc, source = camera_poses(root, c, t_ns)
         errs, signed, per_tag, missed, spurious, n_vis = [], [], {}, 0, 0, 0
         for (ts, fname), T in zip(rows, T_wc):
-            img = cv2.imread(str(root / "mav0" / f"cam{c}" / "data" / fname.strip()), cv2.IMREAD_GRAYSCALE)
+            img = videostore.imread(root / "mav0" / f"cam{c}" / "data" / fname.strip(), cv2.IMREAD_GRAYSCALE)
             if lut is not None:
                 img = cv2.LUT(img, lut)
             expected = {}

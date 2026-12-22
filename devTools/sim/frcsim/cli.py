@@ -57,6 +57,8 @@ def _library(args):
     files = sorted(Path(args.scenarios).glob("*.yaml"))
     if args.only:
         files = [f for f in files if f.stem in args.only]
+    if args.variations:
+        return _library_variations(args, files)
     failures = 0
     for f in files:
         cfg = scenario.load(f)
@@ -71,6 +73,64 @@ def _library(args):
                 failures += 1
                 print(f"[library] {f.name} seed {s} failed: {e}", file=sys.stderr)
     return 1 if failures else 0
+
+
+def _library_variations(args, files):
+    """Pre-render variations k = 0..N-1 of every scenario (frcsim/variations.py). Resumable: a
+    dataset whose sim/variation.json exists is complete and is skipped."""
+    import time
+
+    from . import pipeline, scenario, variations, videostore
+
+    if not args.pool:
+        print("[library] --variations needs --pool (the trace pool index.json from `vioconv tracepool`)", file=sys.stderr)
+        return 2
+    pool = variations.TracePool(args.pool)
+    root = Path(args.out)
+    root.mkdir(parents=True, exist_ok=True)
+    log = root / "library_log.jsonl"
+    failures = 0
+    ks = range(args.first, args.first + args.variations)
+    for k in ks:  # variation-major: a partial run still covers every scenario
+        for f in files:
+            cfg = scenario.load(f)
+            if cfg.get("library") is False:
+                continue
+            out = root / cfg["name"] / f"v{k:02d}"
+            if (out / "sim" / "variation.json").exists():
+                continue
+            backend = args.backend or ("blender" if cfg["robot"]["cameras"]["shutter"]["type"] == "rolling"
+                                       else cfg["render"]["backend"])
+            t = time.time()
+            try:
+                seed, over, info = variations.variation(f, k, pool)
+                summary = pipeline.generate(f, out, seed=seed, backend=backend, overrides=over)
+                info["backend"] = backend
+                info["seed"] = seed
+                if args.video and backend != "none":
+                    info["video"] = videostore.pack(out, float(scenario.load(f, seed=seed, overrides=over)
+                                                               ["robot"]["cameras"]["fps"]))
+                meta = json.loads((out / "photonvision.json").read_text(encoding="utf-8"))
+                meta["variation"] = info
+                (out / "photonvision.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+                (out / "sim" / "variation.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+                rec = {"scenario": cfg["name"], "k": k, "ok": True, "frames": summary["frames"],
+                       "seconds": round(time.time() - t, 1)}
+            except Exception as e:  # keep going; report at the end
+                failures += 1
+                rec = {"scenario": cfg["name"], "k": k, "ok": False, "error": str(e)[:500],
+                       "seconds": round(time.time() - t, 1)}
+                print(f"[library] {cfg['name']} v{k:02d} failed: {e}", file=sys.stderr)
+            with open(log, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(rec) + "\n")
+    return 1 if failures else 0
+
+
+def _unpack(args):
+    from . import videostore
+
+    print(f"[unpack] {videostore.unpack(Path(args.dataset))} frames")
+    return 0
 
 
 def _augment(args):
@@ -162,6 +222,11 @@ def main(argv=None):
     lib.add_argument("--backend", choices=["blender", "isaac", "opencv", "none"])
     lib.add_argument("--seeds", type=int, nargs="*")
     lib.add_argument("--only", nargs="*")
+    lib.add_argument("--variations", type=int, default=0,
+                     help="render N real-data-sampled variations of each scenario (frcsim/variations.py)")
+    lib.add_argument("--first", type=int, default=0, help="first variation index")
+    lib.add_argument("--pool", help="trace pool index.json (python -m vioconv tracepool)")
+    lib.add_argument("--video", action="store_true", help="pack frames into lossless FFV1 video per camera")
     lib.set_defaults(func=_library)
 
     a = sub.add_parser("augment", help="modify an existing dataset")
@@ -186,6 +251,10 @@ def main(argv=None):
     a.add_argument("--blur-sigma", type=float, default=0.3,
                    help="optical blur of inserted tags, px; the detector moves corners ~1 px per px of blur")
     a.set_defaults(func=_augment)
+
+    up = sub.add_parser("unpack", help="restore EuRoC PNG frames from a dataset's lossless videos")
+    up.add_argument("dataset")
+    up.set_defaults(func=_unpack)
 
     fc = sub.add_parser("field", help="FIRST field CAD: fetch, convert to USD (Isaac), align to the WPILib frame")
     fc.add_argument("action", choices=["fetch", "convert", "align", "status"])

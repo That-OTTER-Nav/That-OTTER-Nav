@@ -1,9 +1,11 @@
 # IMU device presets for synthesizing imu0 from simulated motion.
 #
-# PLACEHOLDERS: Phase 3 owns the per-device IMU models. Until it lands, these are order-of-magnitude
-# values for each device class, rounded from vendor datasheets where one gives the figure and from
-# typical consumer/industrial MEMS parts otherwise. They are NOT measured. Replace them with the
-# Phase 3 models (or Allan-variance fits of real logs) before drawing conclusions from them.
+# Phase 3 owns the per-device IMU models. pigeon2, navx_mxp and adis16470 carry values measured
+# from public FRC robot logs (Allan variance and still-drift fits; Phase 4 step 3, devTools/datasets
+# `python -m vioconv imu`); each lists its sources, and fields not named there are placeholders.
+# The other presets are order-of-magnitude placeholders from datasheets and typical MEMS parts.
+# Logs record what reaches the roboRIO (mostly fused yaw at 50-250 Hz), so the measured values
+# describe the device as FRC robots use it, after its own filtering and calibration.
 #
 # Units (Kalibr/EuRoC conventions):
 #   gyro_noise_density   rad/s/sqrt(Hz)      gyro_random_walk    rad/s^2/sqrt(Hz)
@@ -11,6 +13,7 @@
 #   gyro_bias_sigma      rad/s (turn-on)     accel_bias_sigma    m/s^2 (turn-on)
 #   scale_sigma          fraction            misalignment_sigma_deg
 #   gyro_range_dps, accel_range_g: saturation; gyro_lsb rad/s, accel_lsb m/s^2: quantization
+#   heading_noise_deg: white noise on the fused heading; heading_lsb_deg: its quantization step
 # outputs: raw (3-axis gyro + accel -> imu0/data.csv) and/or heading (fused yaw -> imu0/heading.csv)
 # transport: how the samples reach the coprocessor (mode b streams roboRIO IMUs over NT4).
 #   rate_hz is the rate that reaches the coprocessor, timestamp_jitter_ms the error of the stated
@@ -37,13 +40,13 @@ ideal:
 
 pigeon2:
   description: CTRE Pigeon 2.0 (CAN, on the roboRIO side; streamed over NT4)
-  rate_hz: 100
+  rate_hz: 200            # measured: fresh yaw samples while turning (teams poll at 250 Hz)
   outputs: [raw, heading]
-  gyro_noise_density: 1.7e-4
+  gyro_noise_density: 6.0e-5   # measured, see sources
   gyro_random_walk: 2.0e-5
-  accel_noise_density: 1.5e-3
+  accel_noise_density: 1.25e-3 # measured
   accel_random_walk: 1.0e-4
-  gyro_bias_sigma: 0.003
+  gyro_bias_sigma: 8.0e-5      # measured residual after the device's no-motion calibration
   accel_bias_sigma: 0.05
   scale_sigma: 0.002
   misalignment_sigma_deg: 0.2
@@ -51,8 +54,21 @@ pigeon2:
   accel_range_g: 2
   gyro_lsb: 1.07e-3
   accel_lsb: 6.0e-4
-  heading_noise_deg: 0.01
+  heading_noise_deg: 0.001
+  heading_lsb_deg: 0.00275     # measured: 360 / 2^17
   transport: {timestamp_jitter_ms: 1.0, drop_rate: 0.002, latency_ms: 12.0}
+  sources:
+    measured: >-
+      FRC robot logs, 63 matches/practice sessions from two teams (WHS-FRC-3467 2026, 56 logs;
+      Team 2151 2026, 7 logs), 140 still stretches (4.3 h), devTools/datasets vioconv imu.
+      Local learning only (logs have no license).
+    rate_hz: fresh yaw values while turning, 200 Hz (both teams)
+    gyro_noise_density: yaw Allan deviation, angle random walk 4.5e-5 (3467) and 8.8e-5 (2151)
+    gyro_bias_sigma: heading drift while still, pooled RMS 0.0047 deg/s (3467 0.0013, 2151 0.014)
+    gyro_random_walk: placeholder; the still-data Allan curve bounds it below 5e-6 (no-motion calibration hides it)
+    accel_noise_density: 3467 X/Y accelerometer, velocity random walk 1.25e-3 (still std 0.010-0.012 m/s^2 at 50 Hz)
+    heading_lsb_deg: smallest yaw step in the logs
+    other: placeholders (datasheet orders of magnitude)
 
 pigeon1:
   description: CTRE Pigeon IMU (original; CAN or Talon SRX ribbon)
@@ -75,13 +91,13 @@ pigeon1:
 
 navx_mxp:
   description: Kauai Labs navX-MXP (MXP SPI to the roboRIO)
-  rate_hz: 200
+  rate_hz: 60             # measured: default AHRS update rate (61 Hz of fresh yaw at 250 Hz polling)
   outputs: [raw, heading]
-  gyro_noise_density: 2.5e-4
-  gyro_random_walk: 4.0e-5
+  gyro_noise_density: 7.0e-5   # measured, see sources
+  gyro_random_walk: 2.0e-6
   accel_noise_density: 2.5e-3
   accel_random_walk: 2.0e-4
-  gyro_bias_sigma: 0.005
+  gyro_bias_sigma: 1.0e-4      # measured residual while still (lower bound: auto-calibration)
   accel_bias_sigma: 0.08
   scale_sigma: 0.003
   misalignment_sigma_deg: 0.3
@@ -89,8 +105,20 @@ navx_mxp:
   accel_range_g: 2
   gyro_lsb: 1.07e-3
   accel_lsb: 6.0e-4
-  heading_noise_deg: 0.015
+  heading_noise_deg: 0.003
+  heading_lsb_deg: 0.01        # measured: yaw is reported in 0.01 deg steps
   transport: {timestamp_jitter_ms: 1.5, drop_rate: 0.003, latency_ms: 10.0}
+  sources:
+    measured: >-
+      FRC robot logs, 318 logs from three teams (FRC1257 2024, 155 logs, Unlicense; RAR1741 2024
+      and 2023, 147 logs, MIT and BSD-3-Clause; StuyPulse 2024, 16 logs, device inferred, local
+      only), 652 still stretches (15.7 h), devTools/datasets vioconv imu.
+    rate_hz: fresh yaw values while turning in 1257's 250 Hz odometry thread
+    gyro_noise_density: yaw Allan deviation, angle random walk 4.9e-5 to 9.9e-5 across teams
+    gyro_bias_sigma: heading drift while still, p95 0.0056 deg/s (RMS 0.0009-0.0027); the navX re-zeroes its bias when still, so drift while moving can be larger
+    gyro_random_walk: Allan upper bound from still data (K <= 2.2e-6); hidden by auto-calibration
+    heading_lsb_deg: smallest yaw step in the logs (all teams)
+    other: placeholders (datasheet orders of magnitude)
 
 navx2_mxp:
   description: Studica navX2-MXP
@@ -134,11 +162,11 @@ adis16470:
   description: Analog Devices ADIS16470 (FRC IMU board on the roboRIO SPI port)
   rate_hz: 200
   outputs: [raw, heading]
-  gyro_noise_density: 1.4e-4   # ~0.008 deg/s/sqrt(Hz)
-  gyro_random_walk: 5.0e-6
+  gyro_noise_density: 7.5e-5   # measured (datasheet 0.34 deg/sqrt(h) = 9.9e-5)
+  gyro_random_walk: 2.0e-5     # measured
   accel_noise_density: 2.3e-3
   accel_random_walk: 1.0e-4
-  gyro_bias_sigma: 0.002
+  gyro_bias_sigma: 4.0e-4      # measured residual after WPILib's startup calibration
   accel_bias_sigma: 0.03
   scale_sigma: 0.001
   misalignment_sigma_deg: 0.05
@@ -146,8 +174,17 @@ adis16470:
   accel_range_g: 40
   gyro_lsb: 1.75e-3
   accel_lsb: 1.2e-2
-  heading_noise_deg: 0.005
+  heading_noise_deg: 0.001
+  heading_lsb_deg: 0.0
   transport: {timestamp_jitter_ms: 1.0, drop_rate: 0.002, latency_ms: 10.0}
+  sources:
+    measured: >-
+      FRC robot logs, frc2204/frc-2204-matches (2024, 19 logs, MIT), WPILib ADIS16470_IMU
+      integrated yaw at 50 Hz, 26 still stretches (0.55 h), devTools/datasets vioconv imu.
+    gyro_noise_density: yaw Allan deviation, angle random walk fit
+    gyro_random_walk: yaw Allan deviation, rate random walk fit
+    gyro_bias_sigma: heading drift while still, RMS 0.023 deg/s; the drift has a consistent sign (mean +0.021 deg/s), likely warm-up after the 4 s startup calibration
+    other: placeholders (datasheet orders of magnitude)
 
 adxrs450:
   description: Analog Devices ADXRS450 single-axis yaw gyro (KOP 2016-2019); no accelerometer

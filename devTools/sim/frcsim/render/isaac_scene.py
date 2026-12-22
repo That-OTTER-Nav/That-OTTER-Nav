@@ -336,17 +336,17 @@ def main():
 
     for t in man["tags"]:
         h = t["full_size"] / 2
-        mesh = UsdGeom.Mesh.Define(stage, f"/World/tag{t['id']}")
-        mesh.CreatePointsAttr([Gf.Vec3f(0, -h, -h), Gf.Vec3f(0, h, -h), Gf.Vec3f(0, h, h), Gf.Vec3f(0, -h, h)])
-        mesh.CreateFaceVertexCountsAttr([4])
-        mesh.CreateFaceVertexIndicesAttr([0, 1, 2, 3])
-        mesh.CreateNormalsAttr([Gf.Vec3f(1, 0, 0)] * 4)
-        mesh.SetNormalsInterpolation("vertex")
-        st = UsdGeom.PrimvarsAPI(mesh).CreatePrimvar("st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex)
+        tag_mesh = UsdGeom.Mesh.Define(stage, f"/World/tag{t['id']}")
+        tag_mesh.CreatePointsAttr([Gf.Vec3f(0, -h, -h), Gf.Vec3f(0, h, -h), Gf.Vec3f(0, h, h), Gf.Vec3f(0, -h, h)])
+        tag_mesh.CreateFaceVertexCountsAttr([4])
+        tag_mesh.CreateFaceVertexIndicesAttr([0, 1, 2, 3])
+        tag_mesh.CreateNormalsAttr([Gf.Vec3f(1, 0, 0)] * 4)
+        tag_mesh.SetNormalsInterpolation("vertex")
+        st = UsdGeom.PrimvarsAPI(tag_mesh).CreatePrimvar("st", Sdf.ValueTypeNames.TexCoord2fArray, UsdGeom.Tokens.vertex)
         st.Set(Vt.Vec2fArray([Gf.Vec2f(0, 0), Gf.Vec2f(1, 0), Gf.Vec2f(1, 1), Gf.Vec2f(0, 1)]))
-        UsdGeom.Xformable(mesh).AddTransformOp().Set(gfm(t["T"]))
+        UsdGeom.Xformable(tag_mesh).AddTransformOp().Set(gfm(t["T"]))
         tex = t["texture"] if os.path.isabs(t["texture"]) else os.path.join(base_dir, t["texture"])
-        bind(mesh.GetPrim(), material("tag", (1, 1, 1), 0.7, texture=tex.replace("\\", "/")))
+        bind(tag_mesh.GetPrim(), material("tag", (1, 1, 1), 0.7, texture=tex.replace("\\", "/")))
 
     def aim_matrix(pos, aim):
         """World transform whose -Z looks from pos to aim (USD lights and cameras look down -Z)."""

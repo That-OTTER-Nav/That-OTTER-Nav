@@ -4,7 +4,7 @@ The wheels measure the commanded chassis velocity, not the true one: impacts pus
 without turning the wheels, and slip events (wheels spinning or skidding under hard acceleration)
 scale the measured speed for a short window. Measured velocity also carries a per-dataset scale
 error (wheel wear, tread compression) and white noise. Pose is integrated the way WPILib's
-odometry does, using the true chassis yaw plus a small gyro error.
+odometry does, using the true chassis yaw (impacts included) plus a small gyro error.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def synthesize(trajectory, rate_hz, t0, t1, rng, params=None) -> OdometryStream:
     p = {**DEFAULT_SLIP, **(params or {})}
     dt = 1.0 / rate_hz
     t = t0 + np.arange(int(np.floor((t1 - t0) * rate_hz)) + 1) * dt
-    v_cmd, ps = trajectory.chassis_planar_velocity(t)
+    v_cmd, ps, yaw_true = trajectory.chassis_planar_velocity(t)
     n = len(t)
     scale = 1.0 + rng.normal(0, p["scale_error_sigma"])
     noise = rng.normal(0, 1, (n, 3)) * [p["velocity_noise_mps"], p["velocity_noise_mps"], np.radians(p["yaw_rate_noise_dps"])]
@@ -54,8 +54,8 @@ def synthesize(trajectory, rate_hz, t0, t1, rng, params=None) -> OdometryStream:
     meas = v_cmd.copy()
     meas[:, :2] *= scale * (1.0 + gain)[:, None]
     meas += noise
-    # Integrate (WPILib-style, heading from the gyro: here true yaw + the measured-rate error).
-    yaw = ps.yaw + np.concatenate([[0], np.cumsum(noise[1:, 2] * dt)])
+    # Integrate (WPILib-style, heading from the gyro: here the true chassis yaw + the measured-rate error).
+    yaw = yaw_true + np.concatenate([[0], np.cumsum(noise[1:, 2] * dt)])
     pose = np.zeros((n, 3))
     pose[0] = [ps.xy[0, 0], ps.xy[0, 1], yaw[0]]
     c, s = np.cos(yaw), np.sin(yaw)

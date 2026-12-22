@@ -1,0 +1,6 @@
+# External modes for pvbench (see pvbench/modes.py for the contract). Each command runs with
+# {dataset} and {out} substituted and must write {out}/estimate.csv (and optionally timing.csv).
+# vio-core's replay runner goes here once it builds, e.g.:
+#
+# vio_a:  {command: ["../../vio-core/build/vio-replay", "--mode", "a", "{dataset}", "{out}"]}
+# vio_b:  {command: ["../../vio-core/build/vio-replay", "--mode", "b", "{dataset}", "{out}"]}

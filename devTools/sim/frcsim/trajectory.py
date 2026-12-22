@@ -85,12 +85,18 @@ class Trajectory:
 
     def chassis_planar_velocity(self, t):
         """Commanded chassis velocity in the robot frame (vx, vy, omega): what the wheels drive,
-        without disturbance displacement (for wheel odometry)."""
-        ps = self.planar.eval(np.atleast_1d(t))
-        c, s = np.cos(ps.yaw), np.sin(ps.yaw)
+        without disturbance displacement (for wheel odometry). The robot frame is the true chassis
+        heading, disturbances included: after an impact turns the robot, its wheels drive the
+        commanded path in the turned frame. Also returns that heading."""
+        t = np.atleast_1d(np.asarray(t, dtype=float))
+        ps = self.planar.eval(t)
+        yaw = ps.yaw.copy()
+        for dist in self.disturbances:
+            yaw += dist.eval(t).deul[:, 2]
+        c, s = np.cos(yaw), np.sin(yaw)
         vx = c * ps.vxy[:, 0] + s * ps.vxy[:, 1]
         vy = -s * ps.vxy[:, 0] + c * ps.vxy[:, 1]
-        return np.stack([vx, vy, ps.dyaw], 1), ps
+        return np.stack([vx, vy, ps.dyaw], 1), ps, yaw
 
     def speed(self, t):
         ps = self.planar.eval(np.atleast_1d(t))

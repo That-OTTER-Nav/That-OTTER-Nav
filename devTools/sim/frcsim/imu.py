@@ -113,6 +113,7 @@ def synthesize(trajectory, p: dict, t0: float, t1: float, rng: np.random.Generat
         drift = np.concatenate([[0], np.cumsum(0.5 * (rate_err[1:] + rate_err[:-1]) * dt)])
         yaw_true = np.unwrap(np.arctan2(st.R[:, 1, 0], st.R[:, 0, 0]))
         heading = yaw_true + drift + nh
+        heading = _quantize(heading, np.radians(p.get("heading_lsb_deg", 0.0)))
         heading_rate = np.einsum("ni,ni->n", w, up_S)
 
     order = np.argsort(t[keep] + jit[keep], kind="stable")
@@ -132,9 +133,11 @@ def synthesize(trajectory, p: dict, t0: float, t1: float, rng: np.random.Generat
 
 def sensor_yaml(p: dict) -> str:
     tr = p.get("transport", {})
+    note = ("# Noise values partly measured from FRC robot logs; sources in imu_presets.yaml." if p.get("sources")
+            else "# Placeholder noise values until the Phase 3 device models land (see imu_presets.yaml).")
     return (
         f"# IMU preset {p['name']}: {p.get('description', '')}\n"
-        "# Placeholder noise values until the Phase 3 device models land (see imu_presets.yaml).\n"
+        f"{note}\n"
         "sensor_type: imu\n"
         f"comment: {p['name']}\n"
         "T_BS:\n  cols: 4\n  rows: 4\n  data: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]\n"
