@@ -258,9 +258,28 @@ class TeleopTrace:
         self.drivetrain = "swerve"
 
     @classmethod
-    def from_csv(cls, path, window_s=None, **kw):
-        """window_s: [t0, t1] of the trace's own time column to replay (default: all of it)."""
+    def from_csv(cls, path, window_s=None, mirror=None, field_size=None, **kw):
+        """window_s: [t0, t1] of the trace's own time column to replay (default: all of it).
+        mirror: None, "x" (reflect across the field's center line x = L/2, the red/blue mirror of
+        mirror-symmetric fields), "y" (reflect across y = W/2) or "xy" (rotate 180 degrees about
+        the field center); needs
+        field_size (L, W)."""
         a = np.loadtxt(path, delimiter=",", comments="#")
+        if mirror:
+            L, W = field_size
+            a = a.copy()
+            if mirror == "x":
+                a[:, 1] = L - a[:, 1]
+                a[:, 3] = np.pi - a[:, 3]
+            elif mirror == "y":  # reflect across the long center line
+                a[:, 2] = W - a[:, 2]
+                a[:, 3] = -a[:, 3]
+            elif mirror == "xy":
+                a[:, 1] = L - a[:, 1]
+                a[:, 2] = W - a[:, 2]
+                a[:, 3] = a[:, 3] + np.pi
+            else:
+                raise ValueError(f"unknown trace mirror {mirror!r}")
         if window_s is not None:
             t0, t1 = window_s
             a = a[(a[:, 0] >= t0) & (a[:, 0] <= t1)]

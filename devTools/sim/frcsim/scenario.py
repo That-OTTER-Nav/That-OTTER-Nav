@@ -46,6 +46,7 @@ DEFAULTS = {
             "trace_csv": None,
             "trace_yaw_degrees": False,
             "trace_window_s": None,
+            "trace_mirror": None,
             "smooth_s": 0.05,
         },
         "imu": {"preset": "navx2_mxp", "offset_m": [0.0, 0.0, 0.15], "yaw_deg": 0.0, "overrides": {}},
@@ -76,7 +77,7 @@ DEFAULTS = {
         "impacts": [],
         "random_impacts": None,
         "wheel_slip": {},
-        "occluders": {"robots": [], "random_robots": 0},
+        "occluders": {"robots": [], "random_robots": 0, "trace_robots": []},
         "lens_obstruction": None,
         "dust": [],
         "random_dust": None,
@@ -193,7 +194,8 @@ def build(cfg: dict) -> Sim:
         )
     elif mc["type"] == "trace":
         csv = Path(cfg["_base_dir"]) / mc["trace_csv"]
-        planar = TeleopTrace.from_csv(csv, window_s=mc["trace_window_s"], smooth_s=mc["smooth_s"],
+        planar = TeleopTrace.from_csv(csv, window_s=mc["trace_window_s"], mirror=mc["trace_mirror"],
+                                      field_size=(field.length, field.width), smooth_s=mc["smooth_s"],
                                       yaw_in_degrees=mc["trace_yaw_degrees"], start_time_s=t_motion)
     else:
         raise ValueError(f"unknown motion type {mc['type']!r}")
@@ -276,12 +278,56 @@ def _occluders(cfg, field, rng, t_start, t_end):
         p = ScriptedPath(r["segments"], "swerve", "tangent", r.get("max_speed", 2.5), r.get("max_accel", 3.0), 3.0,
                          r.get("pause_s", 0.3), start_time_s=t_start + r.get("delay_s", 0.0))
         out.append(Occluder(tuple(r.get("size_m", [0.9, 0.9, 1.0])), tuple(r.get("color", colors[len(out) % 2])), p))
+    # Robots that replay real match traces: {trace_csv, window_s: [t0, t1], mirror, smooth_s, size_m}.
+    for r in oc.get("trace_robots") or []:
+        p = TeleopTrace.from_csv(Path(cfg["_base_dir"]) / r["trace_csv"], window_s=r.get("window_s"),
+                                 mirror=r.get("mirror"), field_size=(field.length, field.width),
+                                 smooth_s=r.get("smooth_s", 0.5), start_time_s=t_start)
+        out.append(Occluder(tuple(r.get("size_m", [0.9, 0.9, 1.0])), tuple(r.get("color", colors[len(out) % 2])), p))
     for k in range(int(oc.get("random_robots", 0))):
         pts = np.column_stack([rng.uniform(1.5, field.length - 1.5, 4), rng.uniform(1.0, field.width - 1.0, 4)])
         p = ScriptedPath([{"waypoints": pts.tolist()}], "swerve", "tangent", rng.uniform(1.5, 3.0), 3.0, 3.0, 0.0,
                          start_time_s=t_start + rng.uniform(0, 1.0))
         size = (rng.uniform(0.75, 1.0), rng.uniform(0.75, 1.0), rng.uniform(0.5, 1.2))
         out.append(Occluder(size, colors[k % 2], p))
+    return out
+
+
+def interior_tag_xy(field) -> list:
+    """Floor positions of tags on structures inside the field (solid in the CAD scene)."""
+    return [tag.pose[:2, 3] for tag in field.tags
+            if min(tag.pose[0, 3], field.length - tag.pose[0, 3], tag.pose[1, 3], field.width - tag.pose[1, 3]) >= 0.3]
+
+
+def path_problem(name, xy, field, others=(), margin=0.45, tag_clear=0.7, robot_clear=0.75, interior=None):
+    """Why a robot's path (xy samples) is physically impossible, or None: leaving the field, driving
+    through a tag-bearing structure, or through another robot (bumpers touch at ~0.8 m)."""
+    if not np.all((xy[:, 0] > margin) & (xy[:, 0] < field.length - margin)
+                  & (xy[:, 1] > margin) & (xy[:, 1] < field.width - margin)):
+        return f"{name} leaves the field"
+    for p in (interior_tag_xy(field) if interior is None else interior):
+        d = float(np.min(np.linalg.norm(xy - p, axis=1)))
+        if d < tag_clear:
+            return f"{name} passes {d:.2f} m from a tag structure"
+    for oname, oxy in others:
+        d = float(np.min(np.linalg.norm(xy - oxy, axis=1)))
+        if d < robot_clear:
+            return f"{name} passes {d:.2f} m from {oname}"
+    return None
+
+
+def clearance_problems(sim, n=2000, **kw) -> list[str]:
+    """Physical plausibility of every robot's path (not of what the cameras will see)."""
+    t = np.linspace(sim.t0, sim.t1, n)
+    interior = interior_tag_xy(sim.field)
+    paths = [("robot", sim.trajectory.planar)] + [(f"other robot {i}", o.path) for i, o in enumerate(sim.occluders)]
+    out, done = [], []
+    for name, pl in paths:
+        xy = pl.eval(t).xy
+        prob = path_problem(name, xy, sim.field, done, interior=interior, **kw)
+        if prob:
+            out.append(prob)
+        done.append((name, xy))
     return out
 
 

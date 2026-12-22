@@ -5,6 +5,7 @@
     python -m vioconv euroc SEQ_DIR_OR_NAME [--out DIR] # convert one sequence (or 'all')
     python -m vioconv frclogs                           # FRC log collections and what is on disk
     python -m vioconv imu NAME|all [--max-logs N]       # characterize the IMU from a collection's logs
+    python -m vioconv tracepool --out DIR [--lengths S ...]  # real trace pool for sim variations
 
 FRC log collections live under $FRC_LOG_ROOT (default D:/frc-log-collection); results go to
 <root>/results/imu_<name>.json.
@@ -92,6 +93,13 @@ def _imu(args):
     return 0
 
 
+def _tracepool(args):
+    from .tracepool import build
+
+    build(Path(args.out), lengths=tuple(args.lengths))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="vioconv", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -109,6 +117,10 @@ def main(argv=None):
     m.add_argument("name")
     m.add_argument("--max-logs", type=int)
     m.set_defaults(func=_imu)
+    tp = sub.add_parser("tracepool")
+    tp.add_argument("--out", required=True)
+    tp.add_argument("--lengths", type=float, nargs="+", default=[16.0, 31.0])
+    tp.set_defaults(func=_tracepool)
     args = ap.parse_args(argv)
     return args.func(args)
 

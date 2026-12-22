@@ -24,7 +24,7 @@ is a dataset in the [devTools/datasets/FORMAT.md](../datasets/FORMAT.md) layout,
 cd devTools/sim
 uv venv --python 3.13 .venv
 uv pip install --python .venv -e ".[test]"
-.venv\Scripts\python -m pytest                 # 71 tests; the Blender and Isaac tests skip when those are not installed
+.venv\Scripts\python -m pytest                 # 123 tests; the Blender and Isaac tests skip when those are not installed
 .venv\Scripts\python -m frcsim info            # fields, IMU presets, renderers found
 .venv\Scripts\python -m frcsim generate scenarios/spike_2024.yaml --validate
 .venv\Scripts\python -m frcsim library         # every scenario in scenarios/
@@ -274,13 +274,55 @@ numbers live in `frcsim/carpet.py` and `frcsim/appearance.py`, with how each was
   above it, so bodies that get a drawing material are de-instanced (1004 instances in 2025). The
   2025 reef base went from albedo ~0.20 to ~0.08 in the render.
 
+## Pre-rendered library
+
+The benchmark library is pre-rendered and frozen: 11 scenarios x 20 variations, rendered once and
+kept on D:, so every evaluation sees the same frames. Each variation is reproducible from its seed
+and overrides (`sim/variation.json`), but the saved copy is the reference.
+
+```
+# 1. Pool of real match windows and per-period motion limits, from the licensed FRC logs only
+cd ..\datasets && ..\sim\.venv\Scripts\python -m vioconv tracepool --out D:/frc-sim-library/traces --lengths 7 9 11 15 17 32
+# 2. Render (resumable; a finished dataset is skipped)
+cd ..\sim && .venv\Scripts\python -m frcsim library --variations 20 --pool D:/frc-sim-library/traces/index.json --out D:/frc-sim-library/v1 --video
+# 3. Restore EuRoC PNG frames for a tool that needs them
+.venv\Scripts\python -m frcsim unpack D:/frc-sim-library/v1/spike_2024/v00
+```
+
+A scenario fixes what its datasets are about (field year and variant, drivetrain, camera sensor
+and lens, lighting preset, scripted faults, path shape). Everything else is drawn per variation
+from real-world data, never from what makes detection or VIO succeed (`frcsim/variations.py`):
+
+| Axis | Drawn from | Source |
+|---|---|---|
+| Ego motion, trace scenarios | a different real match window per variation where the robot drives (+ random red/blue mirror) | measured |
+| Ego motion, path scenarios | speed and acceleration limits = 95th percentiles of one real match period; waypoints jittered 0.25 m | measured; jitter assumed |
+| Other robots | 5 (six per match, three per alliance), each replaying a window from a different real match log, parked robots included at their real frequency, mirrored onto its alliance's half | measured |
+| Collisions | 0.07 Hz, velocity change 0.5–2.0 m/s (events > 2 g in-band in two teams' accelerometer logs); spike 3–12 g | measured; spike assumed |
+| Vibration level | log-normal robot-to-robot spread, sigma 0.2 around the fitted preset | measured |
+| IMU device | in proportion to each device's Java import count on GitHub (navX 51%, Pigeon 2 24%, ADXRS450 10%, Pigeon 1 8%, ADIS 5%, Canandgyro 1%) | measured |
+| Camera mount | height +-0.10 m, tilt +-8 deg around the scenario's | assumed |
+| Lighting | brightness log-normal sigma 0.2, crowd density 0.3–1.0 | assumed |
+
+A draw is redrawn only when it is physically impossible: a robot leaving the field, driving
+through a tag-bearing structure that is solid in the CAD scene or through another robot (centers
+closer than 0.75 m), or a tank path needing a turn in place. No variation is dropped because of what the cameras would see. ADXRS450 robots have a
+heading but no 6-axis IMU (`imu0/heading.csv` only), as on real robots.
+
+Frames are stored as one lossless FFV1 video per camera (`mav0/camN/data.mkv`), checked frame by
+frame against the PNGs before these are deleted; `data.csv` still lists every frame by timestamp.
+FFV1 is 12% smaller than PNG on the spike render (H.264 lossless 19%, at half the encode speed).
+One pass of the library is ~7.7k stereo frames; 20 variations are ~130 GB and ~35+ hours of
+Isaac time. The rolling-shutter control renders in Blender (Isaac has no rolling shutter).
+`library_log.jsonl` records each dataset's outcome and time.
+
 ## Layout
 
 ```
 frcsim/            package: scenario, motion, disturbances, trajectory, imu (+ imu_presets.yaml),
                    odometry, camera (+ camera_presets.yaml), optics, fields, fieldcad, carpet,
                    appearance, manifest, postprocess, camfaults, export, validate, augment,
-                   realtags, cli
+                   realtags, variations, videostore, cli
 frcsim/render/     blender_scene.py (runs in Blender), isaac_scene.py and isaac_cad.py (run in Isaac Sim),
                    opencv_backend.py, *_backend.py launchers
 scenarios/         scenario library (+ traces/: real match traces from licensed FRC logs, with licenses/)

@@ -142,3 +142,16 @@ Also seen with fewer or LFS-only logs: yooperdude/2026-MICMP-Logs and FRCTeam325
 (Git LFS), and robot-code repositories with a handful of logs. GitHub's code search indexes `.wpilog`
 files in only three repositories, so most of these were found through repository search and
 checked by listing their file trees.
+
+### Trace pool for the simulator library
+
+`python -m vioconv tracepool --out D:/frc-sim-library/traces --lengths 7 9 11 15 17 32` reads every
+log of the explicitly licensed collections, records each enabled period's speed, acceleration and
+yaw-rate 95th percentiles (what scripted paths in the simulator's library variations draw their
+limits from), and cuts up to three on-field windows per period and length (pose a half frame
+inside the field, at most 0.3 vision jumps per second). Windows where the robot barely moves are
+kept and their distance recorded: the simulator's ego robot uses driving windows only (at least
+0.5 m/s on average), the other robots all of them, since many robots sit still in auto. Each
+window is exported like the scenario traces, with its source log and license in the header and
+the license files in `licenses/`. Index: `index.json`. From 268 licensed logs: 340 enabled
+periods, 724 windows (33-100 per auto length, 62-99 per teleop length).
