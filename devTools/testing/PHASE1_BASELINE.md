@@ -106,9 +106,24 @@ What exists checks results **loosely**: corner positions within ±10 px, transla
 - Two Playwright specs exist and CI runs them. No component or unit tests (Vitest is not set up).
 - **Proposed:** add Vitest for stores and settings serialization, plus Playwright smoke tests for the dashboard and camera settings, per the plan. This is lower priority than 3.1–3.3.
 
-### 3.6 Emulated arm64 testing ❌
+### 3.6 Linux and emulated arm64 testing ✅ (step 8)
 
-None yet. Per PLAN.md, the board isn't used during development. Instead, the test suites run in a `linux/arm64` container under QEMU (Docker and WSL2 are available on the dev machine), and the Orange Pi 5B image gets an emulated smoketest like upstream's `photon-image-runner` job.
+Per PLAN.md the board isn't used during development. The Java, C++ and Python suites and the
+smoketest run in Ubuntu 24.04 containers, natively on x86-64 and as `linux/arm64` under QEMU
+(`devTools/testing/linux/`, CI job `test-linux-arm64-emulated`). The arm64 smoketest runs as
+`LINUX_RK3588_64`. `image-smoketest.sh` runs the smoketest inside an Orange Pi OS image's own root
+filesystem (Phase 2 step 1).
+
+| Suite | Linux x86-64 | Linux arm64 (QEMU) |
+|---|---|---|
+| Java | 484 tests, pass | 484 tests, pass with arm64 goldens (below) |
+| C++ (photon-targeting, photon-lib) | 13 + 67 pass | 13 + 67 pass |
+| Python | 76 pass | 76 pass |
+| Smoketest | pass | pass as `LINUX_RK3588_64` |
+| Wall time | ~10 min | ~56 min (mostly C++ compiles) |
+
+Running on Linux found the logger hang and buffer overread, the server test's missing `web/`
+resource, and the arm64 golden differences (findings 9-11).
 
 ### 3.6a Python tests (pytest) ✅
 
@@ -289,6 +304,9 @@ The baseline was measured on Windows. CI runs on Linux, where a few OS-dependent
 6. **Upstream bug, fixed: backend crash on Windows.** OSHI can't read the process table when Windows performance counters are broken, and `SystemMonitor.logSystemInformation` dereferenced the null result, so `Main` died before the server started. Now guarded (see `FORK_BASE.md`).
 7. **Upstream Python test failure, fixed:** `test_SolvePNP_SQUARE` compared rotation angles without wrapping, so +π vs −π failed.
 8. **Python tests now run locally** in a uv-managed venv (Python 3.12) instead of Docker; see 3.6a.
+9. **Upstream test hang and native bug, fixed: `FileLoggerTest`.** On Linux it watched `/var/log/kern.log`; where that file doesn't exist (containers, journald-only systems) it hung forever in `stop()`, because `wpi::FileLogger`'s reader thread blocks on an inotify descriptor with no watch and its destructor joins that thread. `KernelLogLogger` uses the same path in production, so a board without `kern.log` would hang on shutdown the same way. The test now watches a temp file it writes. Running it also exposed `getNewLines` passing a non-null-terminated buffer to `NewStringUTF`, now fixed.
+10. **`ServerApiTest` needs a `web/` resource**, which only exists after the UI is built. A test-only placeholder page fixes it.
+11. **AprilTag results differ slightly on arm64.** 3 of 18 AprilTag goldens differ from x86 by more than the tight tolerances: up to 3.5 mm in multi-tag position, and 0.43° rotation and 0.008 ambiguity on a single far tag (`2024_Amp_85in`). The other 15 and all 54 pipeline goldens match exactly. It's floating point rounding (fused multiply-add and different SIMD paths in OpenCV and the AprilTag detector), amplified by small, distant tags. Those cases have `.arm64.json` variants, used only on arm64, so both architectures keep the tight tolerances (`devTools/testing/linux/README.md`). For VIO: results on the Orange Pi will not be bit-identical to x86 development runs, so cross-architecture comparisons need tolerances of this order.
 
 ---
 

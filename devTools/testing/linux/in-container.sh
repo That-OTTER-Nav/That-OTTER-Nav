@@ -54,6 +54,11 @@ if has java; then
     # JAVA_TASKS overrides the Gradle tasks, e.g. "photon-targeting:test --tests jni.*".
     # shellcheck disable=SC2086
     run java ./gradlew ${JAVA_TASKS:-test jacocoTestReport} --console=plain --continue
+    # Golden updates happen in this container's copy of the repo; hand the files back to the host.
+    if [[ "${JAVA_TASKS:-}" == *updateGolden* ]]; then
+        mkdir -p /out/golden && rsync -a test-resources/golden/ /out/golden/
+        log "   golden files copied to build/linux-tests/$(uname -m | sed 's/aarch64/arm64/;s/x86_64/amd64/')/golden/"
+    fi
     rm -rf /out/test-results && mkdir -p /out/test-results
     for d in */build/test-results/test; do
         [ -d "$d" ] && cp -r "$d" "/out/test-results/${d%%/*}"
