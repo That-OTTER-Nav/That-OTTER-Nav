@@ -35,13 +35,13 @@ class RotTrlTransform3d {
    * RotTrlTransform3d{initial, last}.Apply(initial) == last.
    */
   RotTrlTransform3d(const frc::Pose3d& initial, const frc::Pose3d& last)
-      // Apply() left-multiplies rotations, so this must be R_last * R_initial^-1.
-      // (Upstream used last - initial = R_initial^-1 * R_last, which is only
-      // right for commuting rotations.) Members initialize in declaration
-      // order (trl first), so the rotation is computed in both.
+      // Apply() left-multiplies rotations, so this must be R_last *
+      // R_initial^-1. (Upstream used last - initial = R_initial^-1 * R_last,
+      // which is only right for commuting rotations.) Members initialize in
+      // declaration order (trl first), so the rotation is computed in both.
       : trl{last.Translation() -
-            initial.Translation().RotateBy((-initial.Rotation())
-                                               .RotateBy(last.Rotation()))},
+            initial.Translation().RotateBy(
+                (-initial.Rotation()).RotateBy(last.Rotation()))},
         rot{(-initial.Rotation()).RotateBy(last.Rotation())} {}
   explicit RotTrlTransform3d(const frc::Transform3d& trf)
       : RotTrlTransform3d(trf.Rotation(), trf.Translation()) {}

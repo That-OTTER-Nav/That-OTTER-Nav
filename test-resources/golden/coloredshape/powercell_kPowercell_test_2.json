@@ -1,0 +1,57 @@
+{
+  "targetCount" : 2,
+  "targets" : [ {
+    "fiducialId" : -1,
+    "corners" : [ ],
+    "area" : 3.544922,
+    "yaw" : -21.422791,
+    "pitch" : 2.721654,
+    "skew" : 0.0,
+    "poseAmbiguity" : -1.0,
+    "bestCameraToTarget" : {
+      "x" : 0.0,
+      "y" : 0.0,
+      "z" : 0.0,
+      "qw" : 1.0,
+      "qx" : 0.0,
+      "qy" : 0.0,
+      "qz" : 0.0
+    },
+    "altCameraToTarget" : {
+      "x" : 0.0,
+      "y" : 0.0,
+      "z" : 0.0,
+      "qw" : 1.0,
+      "qx" : 0.0,
+      "qy" : 0.0,
+      "qz" : 0.0
+    }
+  }, {
+    "fiducialId" : -1,
+    "corners" : [ ],
+    "area" : 1.537585,
+    "yaw" : -3.866781,
+    "pitch" : 14.433617,
+    "skew" : -62.10273,
+    "poseAmbiguity" : -1.0,
+    "bestCameraToTarget" : {
+      "x" : 0.0,
+      "y" : 0.0,
+      "z" : 0.0,
+      "qw" : 1.0,
+      "qx" : 0.0,
+      "qy" : 0.0,
+      "qz" : 0.0
+    },
+    "altCameraToTarget" : {
+      "x" : 0.0,
+      "y" : 0.0,
+      "z" : 0.0,
+      "qw" : 1.0,
+      "qx" : 0.0,
+      "qy" : 0.0,
+      "qz" : 0.0
+    }
+  } ],
+  "multiTag" : null
+}

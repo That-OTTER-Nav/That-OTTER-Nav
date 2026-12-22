@@ -1,0 +1,18 @@
+{
+  "photon-core": {
+    "BRANCH": 41.01,
+    "LINE": 57.24
+  },
+  "photon-lib": {
+    "BRANCH": 51.05,
+    "LINE": 63.45
+  },
+  "photon-server": {
+    "BRANCH": 4.59,
+    "LINE": 14.79
+  },
+  "photon-targeting": {
+    "BRANCH": 13.75,
+    "LINE": 34.82
+  }
+}

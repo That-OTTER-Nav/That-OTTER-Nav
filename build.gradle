@@ -62,7 +62,7 @@ spotless {
     java {
         target fileTree('.') {
             include '**/*.java'
-            exclude '**/build/**', '**/build-*/**', '**/src/generated/**'
+            exclude '**/build/**', '**/build-*/**', '**/src/generated/**', '**/.venv/**'
         }
         toggleOffOn()
         googleJavaFormat()
@@ -75,7 +75,7 @@ spotless {
     groovyGradle {
         target fileTree('.') {
             include '**/*.gradle'
-            exclude '**/build/**', '**/build-*/**'
+            exclude '**/build/**', '**/build-*/**', '**/.venv/**'
         }
         greclipse()
         leadingTabsToSpaces(4)
@@ -85,7 +85,7 @@ spotless {
     format 'misc', {
         target fileTree('.') {
             include '**/*.md', '**/.gitignore'
-            exclude '**/build/**', '**/build-*/**', '**/node_modules/**'
+            exclude '**/build/**', '**/build-*/**', '**/node_modules/**', '**/.venv/**' // photonvision-vio: local Python venvs
         }
         trimTrailingWhitespace()
         leadingTabsToSpaces(2)

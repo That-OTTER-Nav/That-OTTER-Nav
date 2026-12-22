@@ -1,0 +1,14 @@
+{
+  "name" : "empty_default",
+  "bytes" : "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f0000",
+  "result" : {
+    "metadata" : {
+      "sequenceID" : -1,
+      "captureTimestampMicros" : -1,
+      "publishTimestampMicros" : -1,
+      "timeSinceLastPong" : 9223372036854775807
+    },
+    "targets" : [ ],
+    "multitagResult" : null
+  }
+}

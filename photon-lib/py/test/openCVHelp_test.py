@@ -9,6 +9,15 @@ from photonlibpy.simulation import SimCameraProperties, VisionTargetSim
 from wpimath.geometry import Pose3d, Rotation3d, Translation3d
 
 
+def _angle_diff(a: float, b: float) -> float:
+    """Absolute angle difference wrapped to [0, pi]: +pi and -pi are the same angle.
+
+    photonvision-vio: the upstream per-axis pytest.approx failed when an Euler angle landed on
+    the +pi/-pi seam (3.141593 vs -3.141592).
+    """
+    return abs(math.remainder(a - b, 2 * math.pi))
+
+
 @pytest.fixture(autouse=True)
 def setupCommon() -> None:
     nt.NetworkTableInstance.getDefault().startServer()
@@ -123,15 +132,9 @@ def test_SolvePNP_SQUARE():
     assert pnpSim is not None
 
     # check solvePNP estimation accuracy
-    assert relTarget.rotation().X() == pytest.approx(
-        pnpSim.best.rotation().X(), abs=0.25
-    )
-    assert relTarget.rotation().Y() == pytest.approx(
-        pnpSim.best.rotation().Y(), abs=0.25
-    )
-    assert relTarget.rotation().Z() == pytest.approx(
-        pnpSim.best.rotation().Z(), abs=0.25
-    )
+    assert _angle_diff(relTarget.rotation().X(), pnpSim.best.rotation().X()) < 0.25
+    assert _angle_diff(relTarget.rotation().Y(), pnpSim.best.rotation().Y()) < 0.25
+    assert _angle_diff(relTarget.rotation().Z(), pnpSim.best.rotation().Z()) < 0.25
 
     assert relTarget.translation().X() == pytest.approx(
         pnpSim.best.translation().X(), abs=0.005
@@ -184,15 +187,9 @@ def test_SolvePNP_SQPNP():
     assert pnpSim is not None
 
     # check solvePNP estimation accuracy
-    assert relTarget.rotation().X() == pytest.approx(
-        pnpSim.best.rotation().X(), abs=0.25
-    )
-    assert relTarget.rotation().Y() == pytest.approx(
-        pnpSim.best.rotation().Y(), abs=0.25
-    )
-    assert relTarget.rotation().Z() == pytest.approx(
-        pnpSim.best.rotation().Z(), abs=0.25
-    )
+    assert _angle_diff(relTarget.rotation().X(), pnpSim.best.rotation().X()) < 0.25
+    assert _angle_diff(relTarget.rotation().Y(), pnpSim.best.rotation().Y()) < 0.25
+    assert _angle_diff(relTarget.rotation().Z(), pnpSim.best.rotation().Z()) < 0.25
 
     assert relTarget.translation().X() == pytest.approx(
         pnpSim.best.translation().X(), abs=0.005

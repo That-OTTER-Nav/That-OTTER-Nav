@@ -1,0 +1,31 @@
+{
+  "targetCount" : 1,
+  "targets" : [ {
+    "fiducialId" : -1,
+    "corners" : [ ],
+    "area" : 15.404482,
+    "yaw" : 7.964268,
+    "pitch" : 1.020568,
+    "skew" : 5.742283,
+    "poseAmbiguity" : -1.0,
+    "bestCameraToTarget" : {
+      "x" : 0.0,
+      "y" : 0.0,
+      "z" : 0.0,
+      "qw" : 1.0,
+      "qx" : 0.0,
+      "qy" : 0.0,
+      "qz" : 0.0
+    },
+    "altCameraToTarget" : {
+      "x" : 0.0,
+      "y" : 0.0,
+      "z" : 0.0,
+      "qw" : 1.0,
+      "qx" : 0.0,
+      "qy" : 0.0,
+      "qz" : 0.0
+    }
+  } ],
+  "multiTag" : null
+}

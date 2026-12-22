@@ -289,15 +289,21 @@ public class SystemMonitor {
                     "  Core " + core.getPhysicalProcessorNumber() + " (" + core.getEfficiency() + ")\n");
         }
         var myProc = os.getCurrentProcess();
-        sb.append("Current Process: " + myProc.getName() + ", PID: " + myProc.getProcessID() + "\n");
-        // sb.append("  Command Line: " + myProc.getCommandLine());
-        sb.append("  Kernel Time: " + myProc.getKernelTime() + "\n");
-        sb.append("  User Time: " + myProc.getUserTime() + "\n");
-        sb.append("  Cumulative Load: " + myProc.getProcessCpuLoadCumulative() + "\n");
-        sb.append("  Up Time: " + myProc.getUpTime() + "\n");
-        sb.append("  Priority: " + myProc.getPriority() + "\n");
-        sb.append("  User: " + myProc.getUser() + "\n");
-        sb.append("  Threads: " + myProc.getThreadCount() + "\n");
+        // photonvision-vio: OSHI returns null when it can't read the process table (e.g. Windows
+        // with broken performance counters); don't let a diagnostic log line kill startup.
+        if (myProc == null) {
+            sb.append("Current Process: unavailable\n");
+        } else {
+            sb.append("Current Process: " + myProc.getName() + ", PID: " + myProc.getProcessID() + "\n");
+            // sb.append("  Command Line: " + myProc.getCommandLine());
+            sb.append("  Kernel Time: " + myProc.getKernelTime() + "\n");
+            sb.append("  User Time: " + myProc.getUserTime() + "\n");
+            sb.append("  Cumulative Load: " + myProc.getProcessCpuLoadCumulative() + "\n");
+            sb.append("  Up Time: " + myProc.getUpTime() + "\n");
+            sb.append("  Priority: " + myProc.getPriority() + "\n");
+            sb.append("  User: " + myProc.getUser() + "\n");
+            sb.append("  Threads: " + myProc.getThreadCount() + "\n");
+        }
 
         sb.append("Network Interfaces\n");
         for (NetworkIF iFace : hal.getNetworkIFs()) {

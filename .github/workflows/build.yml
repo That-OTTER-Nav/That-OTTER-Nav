@@ -163,6 +163,19 @@ jobs:
         run: ./gradlew photon-targeting:build photon-core:build photon-server:build -x check
       - name: Gradle Tests and Coverage
         run: ./gradlew test jacocoTestReport --stacktrace
+      # photonvision-vio: coverage gate. No PR may lower a module's line or branch coverage below
+      # devTools/testing/coverage_baseline.json (see devTools/testing/PHASE1_BASELINE.md).
+      - name: Coverage gate self-test
+        run: |
+          python3 -m pip install --user pytest
+          python3 -m pytest -q -p no:cacheprovider devTools/testing/test_coverage_gate.py
+      - name: Coverage gate
+        run: python3 devTools/testing/coverage_gate.py --json-out coverage-measured.json
+      - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
+        with:
+          name: coverage-measured
+          path: coverage-measured.json
   build-offline-docs:
     name: "Build Offline Docs"
     runs-on: ubuntu-24.04

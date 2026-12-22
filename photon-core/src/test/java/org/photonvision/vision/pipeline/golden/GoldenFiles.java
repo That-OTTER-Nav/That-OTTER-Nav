@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiFunction;
 import org.photonvision.common.util.TestUtils;
 import org.photonvision.vision.pipeline.golden.GoldenSnapshot.Corner;
 import org.photonvision.vision.pipeline.golden.GoldenSnapshot.MultiTag;
@@ -70,6 +71,16 @@ public final class GoldenFiles {
      * against the stored golden file and fails with every mismatch listed.
      */
     public static void assertMatches(Path goldenFile, Snapshot actual, Tolerances tol) {
+        assertMatches(goldenFile, actual, Snapshot.class, (e, a) -> compare(e, a, tol));
+    }
+
+    /**
+     * Generic form for any JSON-serializable record: in update mode writes {@code actual}; otherwise
+     * reads the golden file as {@code type} and fails with every difference that {@code
+     * comparator(expected, actual)} reports.
+     */
+    public static <T> void assertMatches(
+            Path goldenFile, T actual, Class<T> type, BiFunction<T, T, List<String>> comparator) {
         try {
             if (updateMode()) {
                 Files.createDirectories(goldenFile.getParent());
@@ -83,8 +94,8 @@ public final class GoldenFiles {
                                 + goldenFile
                                 + ". Run ./gradlew test -PupdateGolden to create it, then review it.");
             }
-            Snapshot expected = MAPPER.readValue(goldenFile.toFile(), Snapshot.class);
-            List<String> diffs = compare(expected, actual, tol);
+            T expected = MAPPER.readValue(goldenFile.toFile(), type);
+            List<String> diffs = comparator.apply(expected, actual);
             if (!diffs.isEmpty()) {
                 fail(
                         diffs.size()
@@ -98,6 +109,11 @@ public final class GoldenFiles {
         } catch (IOException e) {
             throw new RuntimeException("Golden file I/O failed for " + goldenFile, e);
         }
+    }
+
+    /** Adds a difference to {@code d} when {@code |e - a| > tol} (NaN only matches NaN). */
+    public static void compareNumber(List<String> d, String p, double e, double a, double tol) {
+        num(d, p, e, a, tol);
     }
 
     /** Returns a human-readable list of differences beyond tolerance (empty if they match). */

@@ -124,6 +124,11 @@ test {
     }
     forkEvery = 1
     finalizedBy jacocoTestReport
+
+    // photonvision-vio: golden-output tests. -PupdateGolden rewrites test-resources/golden/.
+    systemProperty("photonvision.updateGolden", project.hasProperty("updateGolden"))
+    inputs.files(fileTree("${rootDir}/test-resources/golden")).withPropertyName("goldenFiles")
+    outputs.upToDateWhen { !project.hasProperty("updateGolden") }
 }
 
 wpilibTools.deps.wpilibVersion = wpi.versions.wpilibVersion.get()

@@ -41,10 +41,10 @@ void ExpectPoseNear(const frc::Pose3d& expected, const frc::Pose3d& actual) {
 
 frc::Pose3d MakePose(double x, double y, double z, double roll, double pitch,
                      double yaw) {
-  return frc::Pose3d{units::meter_t{x}, units::meter_t{y}, units::meter_t{z},
-                     frc::Rotation3d{units::radian_t{roll},
-                                     units::radian_t{pitch},
-                                     units::radian_t{yaw}}};
+  return frc::Pose3d{
+      units::meter_t{x}, units::meter_t{y}, units::meter_t{z},
+      frc::Rotation3d{units::radian_t{roll}, units::radian_t{pitch},
+                      units::radian_t{yaw}}};
 }
 }  // namespace
 

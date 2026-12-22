@@ -47,7 +47,9 @@ def frac(cov_missed):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--packages", action="store_true", help="include a per-package table")
+    ap.add_argument(
+        "--packages", action="store_true", help="include a per-package table"
+    )
     ap.add_argument("--root", default=".")
     args = ap.parse_args()
 

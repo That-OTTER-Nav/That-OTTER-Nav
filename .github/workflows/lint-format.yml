@@ -110,3 +110,6 @@ jobs:
             echo "::error ::Linting failed. See https://docs.photonvision.org/en/latest/docs/contributing/linting.html"
             exit $exit_code
           fi
+      # photonvision-vio: frontend unit tests (Vitest)
+      - name: Unit Tests
+        run: pnpm run test-unit

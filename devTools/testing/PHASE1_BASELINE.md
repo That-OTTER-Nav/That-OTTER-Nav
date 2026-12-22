@@ -13,16 +13,19 @@ python devTools/testing/coverage_summary.py --packages
 
 ## 1. What runs today
 
+This table is the fork-base snapshot; later rows note what steps 1–8 changed.
+
 | Suite | Where | Result locally | Run by CI |
 |---|---|---|---|
 | Java (JUnit 5), `photon-core` | 33 classes | 122 passed, 1 skipped (`HardwareTest`, needs a Pi) | yes |
 | Java, `photon-lib` | 7 classes | 82 passed | yes |
 | Java, `photon-targeting` | 15 classes | 21 passed, 1 skipped (`FileLoggerTest`) | yes |
-| Java, `photon-server` | none | — | — |
+| Java, `photon-server` | none at the fork base; 1 class now (step 7) | 7 passed | yes |
 | C++ (GoogleTest), `photon-lib` | 6 files | passed | yes |
 | C++ (GoogleTest), `photon-targeting` | 4 files | passed | yes |
-| Python (pytest), `photonlibpy` | 6 files | **not run locally** | yes (`python.yml`) |
-| Frontend (Playwright) | 2 specs (`input.spec.ts`, `platformDependent/od.spec.ts`) | **not run locally** | yes (`build.yml`) |
+| Frontend (Vitest) | none at the fork base; 3 files now (step 7) | 18 passed | yes (`lint-format.yml`, since step 7) |
+| Python (pytest), `photonlibpy` | 6 files (7 after step 4) | run locally in a uv venv since step 4: 70 passed after one upstream test fix | yes (`python.yml`) |
+| Frontend (Playwright) | 2 specs (`input.spec.ts`, `platformDependent/od.spec.ts`); `smoke.spec.ts` added in step 7 | run locally in Chromium since step 7 (see 3g) | yes (`build.yml`) |
 
 Test data: `test-resources/` (133 MB), with images from the 2019–2026 games, AprilTag and polygon images, ChArUco and checkerboard calibration sets, RKNN/Rubik model files, hardware configs, and two old config folders for migration tests.
 
@@ -63,9 +66,9 @@ Full per-package tables are in the appendix.
 
 ## 3. Gap report against the Phase 1 plan
 
-Status: ✅ covered well enough · 🟡 partial · ❌ missing
+Status: ✅ covered well enough · 🟡 partial · ❌ missing. The text under each heading is the original gap report at the fork base; the headings show the status after steps 1–8.
 
-### 3.1 Pipeline golden-output tests 🟡
+### 3.1 Pipeline golden-output tests ✅ (done in steps 1 and 5, see 3a and 3e)
 
 What exists checks results **loosely**: corner positions within ±10 px, translation within ±0.2 m, rotation axes within ±0.1. That catches a broken pipeline, but not a regression of a few pixels or centimeters, which is the scale that matters for VIO.
 
@@ -80,25 +83,25 @@ What exists checks results **loosely**: corner positions within ±10 px, transla
 
 **Proposed:** a golden-output harness that runs every pipeline over a fixed image set from `test-resources/testimages` and compares against checked-in JSON: per-target corners, pose, ambiguity and area, plus the multi-tag result. Tolerances should be tight (around 0.5 px, 1 mm, 0.1°) and set per platform where OpenCV builds differ. A `-PupdateGolden` flag would regenerate the files on purpose.
 
-### 3.2 Calibration 🟡
+### 3.2 Calibration ✅ (done in step 3, see 3c)
 
 - `Calibrate3dPipeTest` (12) and `CalibrationRotationPipeTest` (11) exist. The main accuracy check is that the principal point lands within **10%** of the image center. There is no check of focal length, distortion or RMS reprojection error against a known result.
 - ChArUco and checkerboard image sets are already in `test-resources`.
 - **Proposed:** store reference intrinsics, distortion and RMS for each calibration set (both OpenCV and mrcal), and assert tight tolerances. This matters for VIO: Phase 3 builds on calibration, and Phase 8 compares VIO-assisted calibration against this baseline.
 
-### 3.3 NetworkTables and packet contract 🟡
+### 3.3 NetworkTables and packet contract ✅ (done in step 4, see 3d)
 
 - ✅ Packet round trips exist per language: Java `PacketTest` and the per-type serde and proto tests in `photon-targeting`, C++ `PacketTest.cpp`, Python `photonCamera_test.py`.
 - ❌ **No cross-language fixture:** no test decodes bytes produced by another language. A shared set of fixed byte files encoded in Java and decoded in C++ and Python (and the reverse) would catch serde drift.
 - ❌ **No topic-name or schema contract test** for what `photon-core` publishes (`common.dataflow.networktables` 40%, `photon-targeting` `common.networktables` 0%). Renaming a topic would not fail any test today.
 - ✅ `TimeSyncTest` exists in Java and C++. This matters later, because IMU timestamps will depend on it.
 
-### 3.4 Settings persistence and migration ✅ (minor gaps)
+### 3.4 Settings persistence and migration ✅ (round trip for all types added in step 6, see 3f)
 
 - `SQLConfigTest` (5) loads and migrates the `v2024.3.1` and `2025.3.1` config folders. `ConfigTest`, `NetworkConfigTest`, `HardwareConfigTest` and `PathManagerTest` cover load and save.
 - Gap: no round-trip test of **every** pipeline-settings type (save, reload, deep-equal). This matters because a Stereo VIO pipeline type will be added in Phase 6.
 
-### 3.5 Frontend 🟡
+### 3.5 Frontend ✅ (done in step 7, see 3g)
 
 - Two Playwright specs exist and CI runs them. No component or unit tests (Vitest is not set up).
 - **Proposed:** add Vitest for stores and settings serialization, plus Playwright smoke tests for the dashboard and camera settings, per the plan. This is lower priority than 3.1–3.3.
@@ -107,9 +110,20 @@ What exists checks results **loosely**: corner positions within ±10 px, transla
 
 None yet. Per PLAN.md, the board isn't used during development. Instead, the test suites run in a `linux/arm64` container under QEMU (Docker and WSL2 are available on the dev machine), and the Orange Pi 5B image gets an emulated smoketest like upstream's `photon-image-runner` job.
 
-### 3.6a Python tests (pytest) 🟡
+### 3.6a Python tests (pytest) ✅
 
-The photonlibpy tests are already pytest, and CI runs `pytest --import-mode=importlib photon-lib/py/test/` on Python 3.14. They can't run on the current dev machine yet: photonlibpy needs `numpy~=2.3`, so Python ≥ 3.11, and the newest installed Python is 3.10.
+The photonlibpy tests are already pytest, and CI runs `pytest --import-mode=importlib photon-lib/py/test/` on Python 3.14. Locally they now run in a uv-managed venv (no Docker needed):
+
+```bash
+python -m pip install --user uv
+cd photon-lib/py
+python -m uv venv --python 3.12 .venv      # set UV_PYTHON_INSTALL_DIR if %APPDATA% isn't writable
+python -m uv pip install --python .venv -e . pytest
+cd ../..
+photon-lib/py/.venv/Scripts/python -m pytest --import-mode=importlib photon-lib/py/test/
+```
+
+One upstream test (`test_SolvePNP_SQUARE`) failed on an angle-wrap comparison and is fixed (finding 7 in 3h).
 
 ### 3.7 Not in the plan, found here
 
@@ -170,6 +184,112 @@ Goldens: `test-resources/golden/apriltag/*.json`.
 3. **Undistortion residual.** OpenCV's iterative `undistortImagePoints` is accurate to under 0.02 px in the image center, but leaves about 0.17 px at the strongly distorted edges of a wide lens. `solvePnP` with distortion inherits this, so near-frontal close tags see up to 0.05° rotation error. This matters for VIO feature tracking near image edges.
 4. **Multi-tag accuracy at distance is limited by rotation, not depth.** For tags 3 and 4 (coplanar, 0.57 m apart, about 31 px wide at 3 m) with 0.3 px corner noise, the median camera-position error is **0.28 m single-tag vs 0.09 m multi-tag**. Most of it is rotation error (about 1.7°) times distance. Depth error alone is about 1.6 cm. This supports the plan's fusion modes: gyro heading (mode b, or WPILib in mode c) removes the dominant error term.
 
+## 3c. Calibration reference results (step 3, done)
+
+`photon-core/.../pipeline/golden/CalibrationGoldenTest.java` (38 tests). It calibrates the 6 LifeCam sets in `test-resources/calibrationSquaresImg` and `calibrationCharucoImg` (squares and ChArUco, 640×480 and 1280×720) with both **mrcal** and **OpenCV**, once per run, and stores the result in `test-resources/golden/calibration/<set>_<solver>.json` (12 files).
+
+| Check | Tolerance |
+|---|---|
+| fx, fy, cx, cy vs golden | 0.5 px |
+| Distortion vs golden | compared through projection: rays through the central 80% of the image, projected with both models, may differ by at most 0.5 px. Raw coefficients aren't compared because different coefficient sets can describe the same lens |
+| RMS reprojection error vs golden | 0.01 px |
+| Observations used | exact |
+
+Sanity checks that don't depend on the goldens: fx ≈ fy (1%), principal point within 12% of center, 0.05 < RMS < 2.5 px, at least 10 observations, horizontal FOV 45–75°, mrcal RMS ≤ OpenCV RMS, mrcal and OpenCV fx within 4%, and mrcal fx agreeing within 4% across sets of the same resolution. A guard test checks that the projection comparison catches a changed distortion.
+
+Values: mrcal RMS 0.30–0.72 px, OpenCV 0.51–2.05 px (e.g. squares 640×480: mrcal fx 697.0 / RMS 0.34, OpenCV fx 704.8 / RMS 1.06). 1280×720 mrcal fx ranges 1123–1159 across sets.
+
+## 3d. Cross-language packets and NT contract (step 4, done)
+
+**Packet fixtures.** `photon-targeting/.../PacketFixtureTest.java` builds 5 pipeline results in Java (`empty_default`, `empty_with_metadata`, `apriltag_multitag`, `object_detection`, `many_targets`), with edge values such as `Long.MAX_VALUE` pong time, `Short.MAX_VALUE` IDs and more than 4 detected corners. It writes `test-resources/golden/packets/<name>.json` (encoded bytes as hex plus every field) and `manifest.json` (message schema hash). Quaternion components are 0, ±0.5 or ±1 so all three languages agree to the last bit.
+
+| Language | Test | Checks |
+|---|---|---|
+| Java | `PacketFixtureTest` | encode = fixture bytes, decode = equal object, fields = fixture, schema hash = manifest |
+| C++ | `photon-targeting/src/test/native/cpp/PacketFixtureTest.cpp` | decode fixture bytes, every field exact, re-encode = fixture bytes, schema hash = manifest |
+| Python | `photon-lib/py/test/packetFixture_test.py` | same as C++ |
+
+Checked: changing one byte of a yaw in a fixture failed the C++ test.
+
+**NT topic contract.** `photon-lib/.../NTContractTest.java` connects a coprocessor-side `NTTopicSet` and a robot-side `PhotonCamera` on local NT instances. It finds every topic each side uses by reflection over their publisher/subscriber fields, then checks that every robot subscription is published by the coprocessor with the same type and every robot request is subscribed by it. Topics published elsewhere (`version`, LED mode, save-image commands) are an explicit allowlist that is itself checked for staleness. The coprocessor's 20 topics with types are in `test-resources/golden/nt/camera_topics.json`, and the C++ and Python clients are checked to use the same topic names. Checked: renaming `fpsLimitRequest` in `NTTopicSet` failed 2 tests.
+
+## 3e. More pipeline goldens and mocked object detection (step 5, done)
+
+`PipelineGoldenTest` (54 tests) reuses the step-1 snapshot format:
+
+| Suite | Cases | Notes |
+|---|---|---|
+| ArUco | 16 | `tag1_640_480` plus the 15 photos in `testimages/2024`, 36h11, multi-tag on the 2024 layout |
+| Reflective | 25 | all 13 WPI 2019 images (dual-target grouping) and 12 WPI 2020 blue-goal images (PnP on the 2020 high goal) |
+| Colored shape | 12 | polygon triangle/quad/custom at accuracy 30% (upstream test setting) and 95%, plus 6 powercell circle images |
+
+Known-answer checks on top of the goldens: 2 targets on the 2019 HighRes image, the 2020 `224in_Left` pose within 5 cm of its stored value, ArUco tag 1 found, triangles and quads found at accuracy 95%, every suite finding targets in more than half its cases.
+
+**Object detection without an NPU.** `common/configuration/FakeModelRegistry` (test-only) installs a scripted `Model`/`ObjectDetector` into `NeuralNetworkModelManager`. `ObjectDetectionMockTest` (5) checks the pipeline's post-processing on x86: confidence and NMS passed through, area and aspect-ratio filters, largest-first sorting, the target cap, class IDs and confidences carried through, and yaw/pitch from the box center. Golden: `test-resources/golden/objectdetection/scene.json`.
+
+## 3f. Pipeline-settings round trip (step 6, done)
+
+`common/configuration/PipelineSettingsRoundTripTest` (25 tests) covers every type listed in `CVPipelineSettings`'s `@JsonSubTypes` (ColoredShape, Reflective, DriverMode, AprilTag, Aruco, ObjectDetection), through the same Jackson path the config database uses:
+
+- defaults survive save and reload;
+- **every field** is set to a non-default value (by reflection, recursing into nested settings objects), saved and reloaded, and compared field by field: no field is lost;
+- `equals()` is checked to notice each field (see findings);
+- the default JSON of each type is a golden (`test-resources/golden/settings/<Type>.json`), so a renamed or removed field shows up in review;
+- the allowlists are checked for stale entries.
+
+A new Stereo VIO settings type added to `@JsonSubTypes` is picked up automatically.
+
+## 3g. Server and frontend tests (step 7, done)
+
+**`photon-server`** had no tests. `photon-server/src/test/java/org/photonvision/server/ServerApiTest.java` (7 tests) starts the real Javalin server on a free port with the config in a temporary folder and calls it over HTTP: status, settings export (a zip with the config database), upload validation for settings, field layout and hardware/network config, unknown camera lookups, bad JSON, unknown routes and the CORS header. Successful uploads aren't tested: they end in `restartProgram()`, which calls `System.exit` off Linux.
+
+**Vitest** is set up in `photon-client` (`vitest.config.ts`, `pnpm test-unit`, tests in `src/**/__tests__/`): 18 tests for `MathUtils`, `ColorPicker` (RGB→HSV checked against OpenCV's 8-bit HSV for 10 colors, plus range widening, expanding and shrinking) and `PhotonUtils`.
+
+**Playwright smoke tests** (`photon-client/tests/smoke.spec.ts`, 6 tests): dashboard, camera settings, settings, camera matching and not-found pages load without uncaught page errors and show their main content, plus the status endpoint. Checked: two mutated assertions failed as expected. The upstream `input.spec.ts` also passes.
+
+**Running Playwright on Windows.** `playwright.config.ts` doesn't start the backend on Windows, and `./gradlew photon-server:run` can't load `photontargetingJNI` there (the same JNI packaging quirk as `photon-core:test`). Run the shadow jar from any scratch folder instead:
+
+```bash
+./gradlew photon-server:shadowJar
+java -jar photon-server/build/libs/photonvision-<version>-winx64.jar   # from a scratch folder
+cd photon-client && pnpm exec playwright test --project=chromium
+```
+
+## 3h. Coverage gate (step 8, done)
+
+`devTools/testing/coverage_gate.py` compares each Java module's JaCoCo line and branch coverage with `devTools/testing/coverage_baseline.json` and fails on a drop of more than 0.25 percentage points. A module in the baseline with no report fails, and a new module only warns. CI's `build-gradle` job runs the gate's own tests (`test_coverage_gate.py`) and then the gate after `./gradlew test jacocoTestReport`, and uploads the measured numbers as the `coverage-measured` artifact.
+
+```bash
+./gradlew test jacocoTestReport
+python devTools/testing/coverage_gate.py            # check
+python devTools/testing/coverage_gate.py --update   # raise the baseline after adding tests; commit the JSON
+```
+
+The baseline was measured on Windows. CI runs on Linux, where a few OS-dependent branches differ; the tolerance covers that. If the first CI run disagrees by more than that, take the baseline from the `coverage-measured` artifact.
+
+**Coverage after steps 1–8** (Windows, this commit), against the fork base in §2:
+
+| Module | Lines | Line % | Branch % | Method % | Classes |
+|---|---|---|---|---|---|
+| `photon-core` | 5623/9824 | 57.2% | 41.0% | 57.1% | 243/312 |
+| `photon-lib` | 939/1480 | 63.4% | 51.1% | 59.6% | 13/14 |
+| `photon-server` | 190/1285 | 14.8% | 4.6% | 29.2% | 8/20 |
+| `photon-targeting` | 1170/3360 | 34.8% | 13.7% | 41.3% | 41/62 |
+| **All measured** | 7922/15949 | 49.7% | 31.4% | 52.4% | 305/408 |
+
+`photon-core` branch coverage went from 33.8% to 41.0% and `photon-targeting` line from 23.5% to 34.8%. The "all measured" line total fell from 51.5% (after step 2) to 49.7% only because `photon-server` now has a report and joins the denominator; no module went down.
+
+### Findings from steps 3–8
+
+1. **Polygon accuracy semantics.** `FindPolygonPipe` uses an approximation epsilon of (100 − accuracy)% of the perimeter, so the default accuracy of 10% (epsilon 90% of the perimeter) collapses every contour to a line, and triangles and quadrilaterals are never found. They're found at about 90% and above. Upstream's own test uses 30%, which also finds nothing.
+2. **Settings `equals()` ignores many fields.** `CVPipelineSettings.equals` skips auto exposure, auto white balance and `blockForFrames`. Reflective skips the contour X/Y filter ranges, DriverMode the offset point and crosshair, ObjectDetection confidence and NMS. `ArucoPipelineSettings` has no `equals()` at all. No production code calls these `equals()` methods today, so nothing breaks yet. The list is in `PipelineSettingsRoundTripTest.EQUALS_IGNORES`.
+3. **photonlibpy doesn't read camera intrinsics or distortion from NT** (`cameraIntrinsics`, `cameraDistortion`), which the Java and C++ clients do. This is an upstream gap, recorded as a known exception in `NTContractTest`.
+4. **LifeCam calibration.** The principal point sits 7–10% above center at 1280×720 on every set and with both solvers, so it's the lens, not noise. mrcal always fits better than OpenCV (RMS 0.30–0.72 vs 0.51–2.05 px).
+5. **2020 reflective poses** come out about 0.6 m beyond the distances in the image names. Upstream's test already calls these "not accurate". Worth a look in Phase 3.
+6. **Upstream bug, fixed: backend crash on Windows.** OSHI can't read the process table when Windows performance counters are broken, and `SystemMonitor.logSystemInformation` dereferenced the null result, so `Main` died before the server started. Now guarded (see `FORK_BASE.md`).
+7. **Upstream Python test failure, fixed:** `test_SolvePNP_SQUARE` compared rotation angles without wrapping, so +π vs −π failed.
+8. **Python tests now run locally** in a uv-managed venv (Python 3.12) instead of Docker; see 3.6a.
+
 ---
 
 ## 4. Proposed order of work
@@ -178,12 +298,12 @@ Goldens: `test-resources/golden/apriltag/*.json`.
 |---|---|---|
 | 1 ✅ | Golden-output harness + AprilTag (single tag **and multi-tag**) goldens | The pose path VIO will build on; tightest regression net |
 | 2 ✅ | Direct tests for `photon-targeting` `estimation` (PnP, OpenCV helpers) | Shared by AprilTag multi-tag and future VIO |
-| 3 | Calibration reference results (OpenCV + mrcal) | VIO accuracy depends on calibration; Phase 8 baseline |
-| 4 | Cross-language packet fixtures + NT topic contract test | Protects the robot-side API that modes (b) and (c) will extend |
-| 5 | Goldens for ArUco, reflective, colored shape; mocked OD post-processing | Completes the plan's pipeline list |
-| 6 | Pipeline-settings round-trip for all types | Groundwork for the new Stereo VIO pipeline type |
-| 7 | `photon-server` handler tests; Vitest/Playwright smoke tests | Lower risk for VIO work |
-| 8 | Coverage gate in CI: no PR may lower module line or branch coverage below this baseline | Locks in progress |
+| 3 ✅ | Calibration reference results (OpenCV + mrcal) | VIO accuracy depends on calibration; Phase 8 baseline |
+| 4 ✅ | Cross-language packet fixtures + NT topic contract test | Protects the robot-side API that modes (b) and (c) will extend |
+| 5 ✅ | Goldens for ArUco, reflective, colored shape; mocked OD post-processing | Completes the plan's pipeline list |
+| 6 ✅ | Pipeline-settings round-trip for all types | Groundwork for the new Stereo VIO pipeline type |
+| 7 ✅ | `photon-server` handler tests; Vitest/Playwright smoke tests | Lower risk for VIO work |
+| 8 ✅ | Coverage gate in CI: no PR may lower module line or branch coverage below this baseline | Locks in progress |
 
 ---
 

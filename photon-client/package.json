@@ -13,9 +13,9 @@
     "lint-ci": "eslint . --max-warnings 0 --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts",
     "format-ci": "prettier --check src/",
     "test": "playwright test",
+    "test-unit": "vitest run",
     "test-ui": "playwright test --ui",
     "test-setup": "playwright install --with-deps"
-
   },
   "dependencies": {
     "@fontsource/prompt": "^5.2.6",
@@ -46,6 +46,7 @@
     "sass": "^1.89.2",
     "typescript": "^5.8.3",
     "vite": "^8.0.2",
-    "vite-plugin-vuetify": "^2.1.1"
+    "vite-plugin-vuetify": "^2.1.1",
+    "vitest": "^5.1.2"
   }
 }

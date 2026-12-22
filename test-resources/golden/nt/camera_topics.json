@@ -1,0 +1,22 @@
+{
+  "{camera}/cameraDistortion" : "double[]",
+  "{camera}/cameraIntrinsics" : "double[]",
+  "{camera}/driverMode" : "boolean",
+  "{camera}/driverModeRequest" : "boolean",
+  "{camera}/fps" : "double",
+  "{camera}/fpsLimit" : "int",
+  "{camera}/fpsLimitRequest" : "int",
+  "{camera}/hasTarget" : "boolean",
+  "{camera}/heartbeat" : "int",
+  "{camera}/latencyMillis" : "double",
+  "{camera}/pipelineIndexState" : "int",
+  "{camera}/rawBytes" : "photonstruct:PhotonPipelineResult:4b2ff16a964b5e2bf04be0c1454d91c4",
+  "{camera}/result_proto" : "proto:photonvision.proto.ProtobufPhotonPipelineResult",
+  "{camera}/targetArea" : "double",
+  "{camera}/targetPitch" : "double",
+  "{camera}/targetPixelsX" : "double",
+  "{camera}/targetPixelsY" : "double",
+  "{camera}/targetPose" : "struct:Transform3d",
+  "{camera}/targetSkew" : "double",
+  "{camera}/targetYaw" : "double"
+}
