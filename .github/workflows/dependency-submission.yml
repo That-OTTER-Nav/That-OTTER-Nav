@@ -1,14 +1,17 @@
 name: Dependency Submission
 
 on:
-  push:
-    branches: [ 'main' ]
+  # photonvision-vio: push trigger turned off for now (Actions minutes in a private repo).
+  # Run it from the Actions tab instead.
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   dependency-submission:
+    # photonvision-vio: needs GitHub's dependency graph, which a private fork doesn't have enabled.
+    if: github.repository == 'PhotonVision/photonvision'
     runs-on: ubuntu-latest
     steps:
     - name: Checkout sources
