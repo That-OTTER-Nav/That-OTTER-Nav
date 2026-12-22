@@ -82,7 +82,9 @@ def material_objcolor(name, roughness=0.8, metallic=0.0, texture=True, noise_sca
     return m
 
 
-def material_carpet(seed):
+def material_carpet(path, tile_m):
+    """frcsim/carpet.py's texture (sRGB albedo, matched to FIRST's photos), repeated every tile_m
+    meters in object coordinates."""
     m = bpy.data.materials.new("carpet")
     m.use_nodes = True
     nt = m.node_tree
@@ -90,31 +92,15 @@ def material_carpet(seed):
     _set_input(b, ["Roughness"], 0.95)
     tc = nt.nodes.new("ShaderNodeTexCoord")
     mapping = nt.nodes.new("ShaderNodeMapping")
-    mapping.inputs["Location"].default_value = ((seed % 997) * 1.37, (seed % 991) * 2.11, 0.0)
+    mapping.inputs["Scale"].default_value = (1.0 / tile_m, 1.0 / tile_m, 1.0)
     nt.links.new(tc.outputs["Object"], mapping.inputs["Vector"])
-    fine = nt.nodes.new("ShaderNodeTexNoise")
-    fine.inputs["Scale"].default_value = 180.0
-    _set_input(fine, ["Detail"], 4.0)
-    coarse = nt.nodes.new("ShaderNodeTexNoise")
-    coarse.inputs["Scale"].default_value = 2.5
-    _set_input(coarse, ["Detail"], 6.0)
-    for n in (fine, coarse):
-        nt.links.new(mapping.outputs["Vector"], n.inputs["Vector"])
-    add = nt.nodes.new("ShaderNodeMath")
-    add.operation = "ADD"
-    nt.links.new(fine.outputs["Fac"], add.inputs[0])
-    nt.links.new(coarse.outputs["Fac"], add.inputs[1])
-    ramp = nt.nodes.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].position = 0.55
-    ramp.color_ramp.elements[0].color = (0.035, 0.04, 0.045, 1)
-    ramp.color_ramp.elements[1].position = 1.45
-    ramp.color_ramp.elements[1].color = (0.16, 0.17, 0.18, 1)
-    scale = nt.nodes.new("ShaderNodeMath")
-    scale.operation = "MULTIPLY"
-    scale.inputs[1].default_value = 1.0
-    nt.links.new(add.outputs["Value"], scale.inputs[0])
-    nt.links.new(scale.outputs["Value"], ramp.inputs["Fac"])
-    nt.links.new(ramp.outputs["Color"], b.inputs["Base Color"])
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(path, check_existing=True)
+    tex.image.colorspace_settings.name = "sRGB"
+    tex.interpolation = "Cubic"
+    tex.extension = "REPEAT"
+    nt.links.new(mapping.outputs["Vector"], tex.inputs["Vector"])
+    nt.links.new(tex.outputs["Color"], b.inputs["Base Color"])
     return m
 
 
@@ -297,7 +283,8 @@ def build_scene(man, base_dir):
     bg.inputs["Strength"].default_value = man["world"]["strength"]
     scene.world = world
 
-    carpet = material_carpet(f.get("carpet_seed", 0))
+    ct = f["carpet_texture"]
+    carpet = material_carpet(ct["file"] if os.path.isabs(ct["file"]) else os.path.join(base_dir, ct["file"]), ct["tile_m"])
     floor = add_object("carpet", mesh_box("carpet", L + 40, W + 40, 0.02), Matrix.Translation((L / 2, W / 2, -0.01)), material=carpet)
     floor.data.polygons.foreach_set("use_smooth", [False] * len(floor.data.polygons))
     tape = material_objcolor("tape", roughness=0.6, texture=False)
@@ -305,7 +292,7 @@ def build_scene(man, base_dir):
              ((0.03, W / 2), (0.05, W)), ((L - 0.03, W / 2), (0.05, W))]
     for k, ((x, y), (sx, sy)) in enumerate(lines):
         add_object(f"tape{k}", mesh_box(f"tape{k}", sx, sy, 0.002), Matrix.Translation((x, y, 0.001)),
-                   color=(0.85, 0.85, 0.85) if k != 2 else (0.9, 0.9, 0.9), material=tape)
+                   color=tuple(f["tape"]["white"]), material=tape)
 
     mats = {
         "diffuse": material_objcolor("diffuse"),

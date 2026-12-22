@@ -12,7 +12,8 @@ robot:
   imu: {preset: pigeon2}
   cameras:
     mount: {xyz_m: [0.3, 0.0, 0.45], tilt_up_deg: 8}
-    distortion: [-0.09, 0.02, 0.0004, -0.0003, 0.0]
+    sensor: ov9281
+    lens: fisheye_120
 conditions: {lighting: arena}
 disturbances:
   lens_obstruction: {coverage: 0.12, cams: [cam0]}

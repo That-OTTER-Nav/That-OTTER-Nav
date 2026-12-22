@@ -40,8 +40,10 @@ plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
 - **Calibration:** `sensor.yaml` follows the EuRoC/Kalibr fields: `camera_model: pinhole`,
   `intrinsics: [fu, fv, cu, cv]`, `distortion_model: radial-tangential` (or `equidistant`),
   `distortion_coefficients`, `resolution: [w, h]`, `rate_hz`, and `T_BS` as a 4x4 row-major
-  `data:` list.
-- **Images:** PNG, lossless. Stereo frames from a triggered pair share a timestamp; free-running
+  `data:` list. Radial-tangential may add `distortion_k3` and `distortion_rational: [k4, k5, k6]`,
+  which together give OpenCV's 8-coefficient rational model (k1, k2, p1, p2, k3, k4, k5, k6).
+- **Images:** PNG, lossless: one channel for mono cameras, BGR for color ones
+  (`photonvision.json` `cameras.color`). Stereo frames from a triggered pair share a timestamp; free-running
   cameras keep their own timestamps and are paired by `StereoSynchronizer`.
 
 - **Angles:** yaw columns (`imu0/heading.csv`, `odometry0/data.csv`) are wrapped to [-pi, pi);
@@ -67,7 +69,12 @@ plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
 ```
 
 The simulator adds `scenario`, `field_variant`, `tag_family`, `tag_size_m` (black-border edge),
-`shutter`, `exposure_ms` and `drivetrain`; `frcsim augment` appends an `augmentations` list.
+`shutter`, `exposure_ms`, `drivetrain` and `cameras`; `frcsim augment` appends an `augmentations` list.
+`cameras` describes the sensor and lens: `sensor` (preset name or null), `color` (`gray` or
+`color`), `cfa` (Bayer order, color only), `bit_depth`, `gamma` (output transfer curve; 1 is
+linear), `resolution`, and `lens` (`projection`, `hfov_deg`, `vignetting_power`, `blur_px`
+[center, corner], `lateral_ca_px`, and `fit_error_px`, how far the calibration in sensor.yaml is
+from the lens's ideal projection).
 
 `seed` (and the scenario files it refers to) must reproduce the dataset exactly. Dataset files are
 git-ignored (`devTools/datasets/data/`); only converters, scenario definitions and small test

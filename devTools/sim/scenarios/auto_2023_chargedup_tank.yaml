@@ -2,7 +2,7 @@
 name: auto_2023_chargedup_tank
 seed: 2023
 description: 2023 field, tank, navX-MXP, arena lighting
-field: {year: 2023}
+field: {year: 2023, cad: true}
 robot:
   drivetrain: tank
   motion:
@@ -11,6 +11,6 @@ robot:
       - waypoints: [[6.2, 4.7], [4.2, 4.8], [2.8, 4.5], [1.9, 4.4]]
       - {waypoints: [[1.9, 4.4], [3.0, 4.55], [4.3, 4.3], [5.4, 3.0], [6.4, 2.4]], reverse: true}
   imu: {preset: navx_mxp}
-  cameras: {mount: {xyz_m: [0.25, 0.0, 0.35], tilt_up_deg: 5}}
+  cameras: {mount: {xyz_m: [0.25, 0.0, 0.35], tilt_up_deg: 5}, sensor: ar0234, lens: standard_70}
 conditions: {lighting: arena}
 disturbances: {vibration: {preset: auto, scale: 1.2}}

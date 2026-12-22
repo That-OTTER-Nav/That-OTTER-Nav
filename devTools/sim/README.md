@@ -62,14 +62,14 @@ scenario.yaml + seed ──> scenario.build ──> Trajectory (planar path/trac
 
 | Item | Where | Notes |
 |---|---|---|
-| Fields 2022–2026 + pre-tag | `fields.py` | Tag layouts from WPILib (`AprilTagFields`), checked tag by tag against FIRST's field drawings (`tests/first_tag_tables.py`); families and sizes from FIRST: 2023 16h5 6 in, 2024–2026 36h11 6.5 in. FIRST's 2022 field had no AprilTags, so 2022 loads as a tagless field with its real dimensions. Procedural field: carpet, tape, perimeter, a panel and post behind each tag, clutter. Official field CAD can't be committed; `field.mesh:` imports a local glTF/OBJ/STL/FBX instead |
+| Fields 2022–2026 + pre-tag | `fields.py`, `fieldcad.py` | Tag layouts from WPILib (`AprilTagFields`), checked tag by tag against FIRST's field drawings (`tests/first_tag_tables.py`); families and sizes from FIRST: 2023 16h5 6 in, 2024–2026 36h11 6.5 in. FIRST's 2022 field had no AprilTags, so 2022 loads as a tagless field with its real dimensions. Procedural field: carpet, tape, perimeter, a panel and post behind each tag, clutter. FIRST's official field CAD (`field.cad: true`, Isaac) is downloaded, converted and aligned locally; see *FIRST field CAD* below |
 | Robot | `motion.py`, `scenario.py` | Swerve (heading keyframes, fixed or tangent) or tank (tangent only; turn-in-place not modeled); stereo rig height, tilt, yaw, baseline; IMU offset and mounting yaw |
-| Cameras | `camera.py`, `postprocess.py` | Resolution, HFOV, radial-tangential distortion, exposure (motion blur), full-well/read noise, gamma, gray or color, rolling-shutter toggle (Blender/Cycles) as a negative control |
+| Cameras | `camera.py`, `optics.py`, `camera_presets.yaml`, `postprocess.py` | Sensor presets (OV9281, OV2311 mono; OV9782, AR0234 color; OV5647 rolling) and lens presets (50° rectilinear to 120° f-theta), or set by hand: resolution, exposure (motion blur), full-well/read noise, ADC depth, gamma, rolling-shutter toggle (Blender/Cycles) as a negative control. See *Cameras* below |
 | Conditions | `manifest.py`, `postprocess.py` | Lighting presets `arena`, `stage`, `glare`, `dim`, `dark`; 120 Hz flicker integrated over each exposure (per row with a rolling shutter); crowd density; clutter |
-| Disturbances | `disturbances.py`, `odometry.py` | Speed-locked vibration spectra per drivetrain; impacts (smooth high-g spike + recovery + angular kicks; scripted or Poisson); wheel slip in `odometry0`; other robots as moving occluders; partial lens obstruction |
+| Disturbances | `disturbances.py`, `odometry.py` | Speed-locked vibration spectra per drivetrain; impacts (smooth high-g spike + recovery + angular kicks; scripted or Poisson); wheel slip in `odometry0`; other robots as moving occluders; partial lens obstruction; mid-match faults (`camfaults.py`): dust landing on a lens, camera dropouts (monocular gaps), both listed in `photonvision.json` |
 | IMU devices | `imu_presets.yaml` | ideal, Pigeon 2, Pigeon 1, navX-MXP, navX2-MXP, Canandgyro, ADIS16470, ADXRS450 (heading only). **Placeholder noise values** until Phase 3's device models land |
 | Scenario library | `scenarios/` | 10 scenarios covering every field year; see [scenarios/README.md](scenarios/README.md) |
-| Modify datasets | `augment.py` | IMU vibration/shocks from ground-truth speed, photometric changes, AprilTag insertion from ground truth (validated with the stock detector) |
+| Modify datasets | `augment.py`, `realtags.py` | IMU vibration/shocks from ground-truth speed, photometric changes, AprilTag insertion from ground truth (validated with the stock detector). For real stereo datasets, `--layout auto` places tags on real surfaces and `--occlusion` hides them behind real objects; see *Tags in real datasets* |
 
 ## Validation (spike step 5)
 
@@ -154,12 +154,134 @@ and answering the prompt. Then `frcsim generate ... --backend isaac` renders thr
 (`FRCSIM_ISAAC_PYTHON` points elsewhere if needed). The download cache `D:\isaac-sim\.uv-cache`
 is only needed to reinstall.
 
+## Cameras
+
+`robot.cameras.sensor` and `robot.cameras.lens` pick presets from `frcsim/camera_presets.yaml`;
+keys set in the scenario override them.
+
+- **Lenses** are defined by their projection (rectilinear, equidistant/f-theta, equisolid,
+  stereographic, or a blend with rectilinear) and their horizontal field of view. The dataset's
+  `sensor.yaml` carries the OpenCV model fitted to that projection: 5 coefficients when they fit
+  to 0.02 px, else the 8-coefficient rational model (`distortion_rational: [k4, k5, k6]`),
+  which PhotonVision's OPENCV8 calibration also uses. The 5-term model is 6 px off for a 100° f-theta lens
+  and non-monotonic at 120°; the rational fit is within 0.02 px for every preset. Lenses also
+  set vignetting (cos^p of the ray angle), a Gaussian blur growing from center to corner, and
+  lateral chromatic aberration (color sensors).
+- **Resampling.** Renderers draw an undistorted image; post-processing remaps it through the lens
+  with Lanczos, pre-blurring where a wide lens compresses the render so the corners don't alias.
+  (Bilinear resampling softened edges enough to raise the corner error from 0.32 to 0.40 px.)
+- **Mono sensors** record luminance. **Color sensors** see camera RGB (scene sRGB through a
+  crosstalk matrix, times each channel's sensitivity). They sample it through their Bayer filter,
+  add shot and read noise per photosite and quantize at their ADC depth. The result is
+  demosaiced (OpenCV edge-aware), white balanced and color corrected, and written as BGR. Bayer
+  order, noise and sensitivities are nominal values, not datasheet figures.
+- **Gamma and blur.** Lens blur happens in linear light and the sensor's gamma curve comes after,
+  so an edge's 50% crossing moves toward the dark side: a blurred tag's detected corners land
+  inward, by about the blur size. With gamma 2.2 the mean corner error grows from 0.26 px
+  (no blur) to 0.68 (sigma 0.6) and 0.97 (0.9). With a linear output it stays at 0.13–0.15.
+  Real cameras whose ISP applies gamma should show the same effect. `frcsim validate` therefore
+  detects on images linearized with the sensor's gamma (recorded in `photonvision.json`), which
+  measures geometry; `--as-recorded` detects on the images as written.
+- **Check** (`tests/test_optics.py`, OpenCV renderer, linearized). Mean corner error is
+  0.12–0.20 px for OV9281/OV9782/OV2311/AR0234 with 50°, 70°, 100° and 120° lenses, with no
+  decodable view missed.
+
+## Tags in real datasets
+
+`frcsim augment tags SRC DST --layout auto --occlusion` works on any stereo dataset with
+calibration and ground truth (plan item 4.4).
+
+- **Placement** (`realtags.place_tags`). Stereo depth (SGBM on the rectified pair) on sampled
+  frames gives candidate patches that are planar to within 1 cm over a tag's footprint, near
+  vertical, and facing the camera. A candidate is kept when the other views that should see it
+  agree with its depth; moving objects, glass and reflections fail that. Its plane is then refit
+  over three times the tag's footprint in each agreeing view and averaged.
+- **Check** (simulated field, true surfaces known). Tag centers land 0.4–2.0 mm from the real
+  wall. Normals are 0.5–3.8° off, one tag 8.4°.
+- **Occlusion** (`realtags.OcclusionMasker`). Per frame, stereo depth more than 5 cm + 3% in
+  front of the tag's plane hides it there. A stereo hole takes the majority of the valid pixels
+  around it. The disparity search covers objects down to 0.4 m. Against the true geometry of a
+  robot crossing in front of the tags: 49 of 84 mostly hidden views caught, 5 of ~740 clear views
+  wrongly hidden by over 20%, mean error 0.05 of a tag's area. The misses are where the robot
+  sits in the image band only one camera sees, where stereo can't tell a near object from
+  unmatched background; there tags stay drawn.
+- **One surface per tag.** The whole footprint must lie on the surface at its center (95% of
+  stereo points within the plane's noise); a tag hanging over a board's edge onto the wall a few cm
+  behind it is rejected. The plane fit starts from the window's center and trims by median
+  absolute deviation, which such a step can't inflate.
+- **Real data.** EuRoC V1_01_easy: see `devTools/datasets/README.md`.
+- **Light.** Tags are drawn in linear light using the dataset's gamma (`photonvision.json`
+  `cameras.gamma`; real datasets without it are taken as linear, as EuRoC's MT9V034 is).
+
+## FIRST field CAD (Isaac only)
+
+`field: {cad: true}` renders FIRST's official field model instead of the procedural one. FIRST's
+CAD can't be committed, so it is downloaded and converted locally into `FRCSIM_FIELD_CAD`
+(default `devTools/datasets/data/field_cad`, git-ignored). A scenario converts and aligns its
+season on first use; to do it ahead of time:
+
+```powershell
+.venv\Scripts\python -m frcsim field convert 2023 2024 2025 2026   # fetch STEP, convert to USD (~3-6 min each)
+.venv\Scripts\python -m frcsim field align 2025 --variant welded
+.venv\Scripts\python -m frcsim field status
+```
+
+- **Conversion.** NVIDIA's CAD converter in Isaac Sim (`render/isaac_cad.py`) turns the STEP
+  into USD, keeping the CAD's appearance colors. It then lists the tag parts (FE-00083 in 2024–2026,
+  FE-00081 in 2023, GE24224 on the 2024 stage), the carpet sheets, and each body's FIRST part number.
+- **Alignment.** The CAD's own frame (inches, Y up, origin at field center) is fitted to the
+  WPILib field frame from its tag faces (the vinyl sheets): a label-free rigid fit, with the CAD's
+  tag labels used only to break the tie of a point-symmetric field. Residuals: 2023 0.3 mm,
+  2024 1.6 mm rms (4.3 max), 2025 1.0 mm (2.8 max), 2026 0.1 mm. Labels aren't trusted: the 2025 CAD
+  labels the red processor tag 16 instead of 3. FIRST publishes one CAD per season. In 2025
+  and 2026 it matches the welded field; the AndyMark layouts differ from it by up to 70 mm
+  (2025) and 20 mm (2026), so `cad: true` with `variant: andymark` is refused.
+- **Rendering.** The aligned CAD is referenced into the Isaac stage. Its tag parts and carpet
+  are hidden: the manifest still draws each tag and a 10.5 in backing panel exactly at the official
+  pose, plus the textured carpet. The CAD supplies the walls, field elements and tape, so the
+  procedural walls, clutter and tape lines are dropped. Materials: see *Field appearance*.
+- **Check.** Close-range renders validate on every CAD season: mean corner error 0.35 px (2023),
+  0.19 (2024), 0.19 (2025), 0.16 (2026), with no decodable view missed (`tests/test_fieldcad.py`).
+  Under the `arena` preset the 2023 driver-station wall clips to white at the reference exposure.
+
+## Field appearance
+
+Colors and textures are calibrated on FIRST's field photo albums (2023–2026, linked from FIRST's
+playing field and archived games pages). The albums were downloaded, measured and deleted; the
+numbers live in `frcsim/carpet.py` and `frcsim/appearance.py`, with how each was measured.
+
+- **References in the photos.** Each AprilTag detected in an album gives a white (paper, 0.8) and
+  a black (ink, 0.04) in the same light as the panel around it. The tag's black/white ratio also
+  gives the camera's contrast curve: a power of 1.1–1.5 on linear light (JPEG and phone tone
+  mapping), which is taken out. White tape does the same for the carpet.
+- **Carpet.** Mean albedo 0.08. Its texture matches the photos' contrast at every scale from 1 mm
+  to 32 mm (std/mean of block averages: 0.41 at 1 mm, 0.18 at 4 mm, 0.09 at 16 mm). The old
+  procedural carpet had nothing finer than ~2 cm and too much contrast at 1–3 cm. One 4.1 m tile
+  at 1 mm/px (`carpet.py`), written per render with the raw frames and repeated; both Isaac and
+  Blender use it.
+- **Materials from FIRST's drawings.** FIRST's CAD colors are display colors: alliance red at
+  0.8 albedo, aluminum as matte near-white. Every season's drawing package gives each FIRST part's
+  material, and for HDPE its color (black, white, natural, red, blue). 2026's drawings are scans;
+  their OCR text is parsed too. The packages are downloaded, read and deleted (2026's is 300 MB);
+  `source/drawing_cells.json` keeps the text. Drawings cover 14–29% of CAD bodies (1070 in 2025,
+  1584 in 2026); fasteners and bought parts keep the CAD's color, mapped to a material when it is a
+  known SolidWorks appearance (`CAD_COLOR_CLASSES`).
+- **Albedos.** Black HDPE 0.06 (reef base 2025, tower 2026), natural HDPE 0.55 (2026 trench),
+  white panels 0.75 (2023), alliance red ~(0.2, 0.05, 0.03) and blue ~(0.03, 0.1, 0.25) linear RGB
+  (within ~50%). Metals and polycarbonate keep physically based values. 2024's tags sit behind
+  polycarbonate, whose glare spoils the reference; 2024 readings aren't used.
+- **Instances.** RTX takes an instanced part's material from its prototype and ignores bindings
+  above it, so bodies that get a drawing material are de-instanced (1004 instances in 2025). The
+  2025 reef base went from albedo ~0.20 to ~0.08 in the render.
+
 ## Layout
 
 ```
 frcsim/            package: scenario, motion, disturbances, trajectory, imu (+ imu_presets.yaml),
-                   odometry, camera, fields, manifest, postprocess, export, validate, augment, cli
-frcsim/render/     blender_scene.py (runs in Blender), isaac_scene.py (runs in Isaac Sim),
+                   odometry, camera (+ camera_presets.yaml), optics, fields, fieldcad, carpet,
+                   appearance, manifest, postprocess, camfaults, export, validate, augment,
+                   realtags, cli
+frcsim/render/     blender_scene.py (runs in Blender), isaac_scene.py and isaac_cad.py (run in Isaac Sim),
                    opencv_backend.py, *_backend.py launchers
 scenarios/         scenario library (+ traces/ for replayed teleop logs)
 tests/             pytest

@@ -9,7 +9,7 @@ sRGB-encoded linear light, padded camera resolution), so the frcsim post-process
 
 Matching the Blender backend: surfaces carry the same fractal-noise albedo modulation (Blender's
 procedural noise shaders are baked here into tileable textures with the same spatial scales and
-ramps, on meshes with metric UVs), the carpet has the same two-scale noise and tape lines, and
+ramps, on meshes with metric UVs), the carpet is frcsim/carpet.py's texture with tape lines, and
 motion blur averages the frame's sub-sample poses across the exposure. Not yet: rolling shutter.
 Light intensities are scaled by LIGHT_SCALE, calibrated against Blender (see README).
 """
@@ -18,6 +18,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 import time
 
@@ -26,7 +27,6 @@ LIGHT_SCALE = 230.0  # manifest watts -> USD intensity, calibrated against Blend
 # Blender's noise materials: noise scale (1/m) per material kind (blender_scene.material_objcolor).
 NOISE_SCALE = {"diffuse": 6.0, "metal": 20.0, "crowd": 30.0, "robot": 12.0}
 NOISE_GAIN = 1.2  # textures store multiplier / NOISE_GAIN; the shader's scale input restores it
-CARPET_ALBEDO_SCALE = 0.25
 
 
 def log(msg):
@@ -57,7 +57,7 @@ def main():
     import numpy as np
     import omni.replicator.core as rep
     import omni.usd
-    from pxr import Gf, Sdf, UsdGeom, UsdLux, UsdShade, Vt
+    from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade, Vt
 
     t0 = time.time()
     stage = omni.usd.get_context().get_stage()
@@ -111,12 +111,6 @@ def main():
                                16.0 / NOISE_SCALE.get(kind, 6.0))  # (file, tile in meters): 8 blobs of ~2/scale
         return noise_tex[kind]
 
-    def carpet_texture(seed):
-        """Blender: fine (scale 180) + coarse (2.5) noise summed, ramp 0.55 -> 0.035, 1.45 -> 0.16."""
-        n, tile = 2048, 8.0
-        v = 1.0 + 0.1 * fractal(n, tile * 180 / 8, seed + 1, 3) + 0.1 * fractal(n, tile * 2.5, seed + 2)
-        alb = 0.035 + np.clip((v - 0.55) / 0.9, 0, 1) * (0.16 - 0.035)
-        return write_gray(os.path.join(tex_dir, "carpet.png"), alb / CARPET_ALBEDO_SCALE), tile
 
     def material(key, color, roughness=0.8, metallic=0.0, opacity=1.0, texture=None, scale=None, wrap="clamp"):
         k = (key, tuple(round(c, 3) for c in color), texture)
@@ -245,15 +239,92 @@ def main():
     f = man["field"]
     L, W = f["length"], f["width"]
     ident = [1, 0, 0, L / 2, 0, 1, 0, W / 2, 0, 0, 1, -0.01, 0, 0, 0, 1]
-    ctex, ctile = carpet_texture(int(f.get("carpet_seed", 0)))
-    carpet = box_mesh("/World/carpet", ident, (L + 40, W + 40, 0.02), ctile)
-    bind(carpet.GetPrim(), material("carpet", (1, 1, 1), 0.95, texture=ctex, scale=[CARPET_ALBEDO_SCALE] * 3, wrap="repeat"))
-    # Tape lines, as in blender_scene.py.
-    lines = [((L / 2, 0.03), (L, 0.05)), ((L / 2, W - 0.03), (L, 0.05)), ((L / 2, W / 2), (0.05, W)),
+    # The carpet texture (frcsim/carpet.py, matched to FIRST's photos): sRGB-encoded albedo.
+    ct = f["carpet_texture"]
+    ctex = (ct["file"] if os.path.isabs(ct["file"]) else os.path.join(base_dir, ct["file"])).replace("\\", "/")
+    carpet = box_mesh("/World/carpet", ident, (L + 40, W + 40, 0.02), ct["tile_m"])
+    bind(carpet.GetPrim(), material("carpet", (1, 1, 1), 0.95, texture=ctex, wrap="repeat"))
+    # Tape lines, as in blender_scene.py. FIRST's CAD has its own (exact) tape.
+    lines = [] if f.get("cad") else [((L / 2, 0.03), (L, 0.05)), ((L / 2, W - 0.03), (L, 0.05)), ((L / 2, W / 2), (0.05, W)),
              ((0.03, W / 2), (0.05, W)), ((L - 0.03, W / 2), (0.05, W))]
     for k, ((x, y), (sx, sy)) in enumerate(lines):
         tape = box_mesh(f"/World/tape{k}", [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, 0.001, 0, 0, 0, 1], (sx, sy, 0.002), 1.0)
-        bind(tape.GetPrim(), material("tape", (0.85,) * 3 if k != 2 else (0.9,) * 3, 0.6))
+        bind(tape.GetPrim(), material("tape", tuple(f["tape"]["white"]), 0.6))
+    cad = f.get("cad")
+    if cad:
+        # FIRST's field CAD (converted to USD, stage units e.g. inches), placed by the transform the
+        # alignment fitted. The wrapper carries that transform so the file's own transforms still
+        # apply inside it. Its tag parts are deactivated: the manifest draws tags and panels.
+        wrap = UsdGeom.Xform.Define(stage, "/World/fieldcad")
+        wrap.AddTransformOp().Set(gfm(cad["T"]))
+        inner = stage.DefinePrim("/World/fieldcad/cad", "Xform")
+        inner.GetReferences().AddReference(cad["usd"].replace("\\", "/"))
+        root = cad["default_prim"] or ""
+        hidden = 0
+        for path in cad["hide"]:
+            q = stage.GetPrimAtPath("/World/fieldcad/cad" + path[len(root):])
+            if q and q.IsValid():
+                q.SetActive(False)
+                hidden += 1
+        # Appearance (frcsim/appearance.py, calibrated on FIRST's field photos): the CAD's colors
+        # are display colors. Known FIRST appearance colors become their material; other colors are
+        # sRGB, which the converter stores as linear albedo: converted, and capped.
+        look = cad["appearance"]
+        fixed = mapped = 0
+        for q in Usd.PrimRange(inner):
+            hit = re.fullmatch(r"Color_([0-9A-Fa-f]{6})(_\d+)?", q.GetName()) if q.IsA(UsdShade.Material) else None
+            if not hit:
+                continue
+            hexc = hit.group(1).upper()
+            cls = look["color_classes"].get(hexc)
+            if cls:
+                c, rough, metal, opac = look["classes"][cls]
+                inp = {"diffuseColor": Gf.Vec3f(*map(float, c)), "roughness": float(rough), "metallic": float(metal),
+                       "opacity": float(opac)}
+                mapped += 1
+            else:
+                srgb = np.array([int(hexc[i:i + 2], 16) / 255 for i in (0, 2, 4)])
+                lin = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+                lin *= min(1.0, look["max_albedo"] / max(lin.max(), 1e-6))
+                inp = {"diffuseColor": Gf.Vec3f(*map(float, lin)), "roughness": 0.5}
+                fixed += 1
+            mq = UsdShade.Material(q)
+            sh = next((UsdShade.Shader(p) for p in Usd.PrimRange(q) if p.IsA(UsdShade.Shader)), None)
+            for name, v in inp.items():
+                i = mq.GetInput(name)
+                if i:
+                    i.Set(v)
+                elif sh is not None:
+                    tn = Sdf.ValueTypeNames.Color3f if name == "diffuseColor" else Sdf.ValueTypeNames.Float
+                    si = sh.GetInput(name)
+                    if not (si and si.HasConnectedSource()):
+                        sh.CreateInput(name, tn).Set(v)
+        def uninstance(q):
+            """RTX takes an instance's materials from its prototype, ignoring bindings above it, so
+            a body that gets its own material must not be instanced."""
+            n = 0
+            while True:
+                inst = [p for p in Usd.PrimRange(q) if p.IsInstance()]
+                if not inst:
+                    return n
+                for p in inst:
+                    p.SetInstanceable(False)
+                n += len(inst)
+
+        classes = {}
+        uninstanced = 0
+        for path, cls in cad.get("materials", {}).items():
+            q = stage.GetPrimAtPath("/World/fieldcad/cad" + path[len(root):])
+            if not (q and q.IsValid()) or q.IsInstanceProxy():
+                continue
+            uninstanced += uninstance(q)
+            if cls not in classes:
+                c, rough, metal, opac = look["classes"][cls]
+                classes[cls] = material("cad_" + cls, c, rough, metal, opac)
+            UsdShade.MaterialBindingAPI.Apply(q).Bind(classes[cls], UsdShade.Tokens.strongerThanDescendants)
+        log(f"field CAD {os.path.basename(cad['usd'])}: hid {hidden} of {len(cad['hide'])} parts (tags, carpet), "
+            f"{mapped} CAD colors as materials, {fixed} as albedo, {len(cad.get('materials', {}))} bodies by drawing material ({uninstanced} instances expanded), "
+            f"alignment rms {cad['align_rms_m'] * 1000:.1f} mm")
     for k, o in enumerate(man["objects"]):
         if o["type"] == "cylinder":
             cylinder(f"/World/obj{k}", o["T"], max(o["size"][:2]) / 2, o["size"][2], o["color"])

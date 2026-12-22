@@ -43,7 +43,7 @@ def _gen(args):
 def _validate(args):
     from . import validate
 
-    rep = validate.validate(args.dataset, stride=args.stride, max_frames=args.max_frames)
+    rep = validate.validate(args.dataset, stride=args.stride, max_frames=args.max_frames, as_recorded=args.as_recorded)
     if args.json:
         Path(args.json).write_text(json.dumps(rep, indent=2), encoding="utf-8")
     ok = validate.passes(rep, args.mean_px, args.p95_px)
@@ -84,8 +84,16 @@ def _augment(args):
                                     noise_e=args.noise_e, flicker_depth=args.flicker_depth,
                                     obstruction=args.obstruction)
     elif args.kind == "tags":
-        augment.insert_tags(args.src, args.dst, args.layout, family=args.family, tag_size=args.tag_size,
-                            blur_sigma=args.blur_sigma)
+        layout = args.layout
+        if not layout or layout == "auto":
+            from . import realtags
+
+            lay = realtags.place_tags(args.src, n_tags=args.n_tags, tag_size=args.tag_size, family=args.family, seed=args.seed)
+            Path(args.dst).parent.mkdir(parents=True, exist_ok=True)
+            layout = realtags.write_layout(lay, Path(str(args.dst).rstrip("/\\") + ".layout.json"))
+            print(f"[augment] tag layout on real surfaces: {layout}")
+        augment.insert_tags(args.src, args.dst, layout, family=args.family, tag_size=args.tag_size,
+                            blur_sigma=args.blur_sigma, occlusion=args.occlusion)
     return 0
 
 
@@ -99,6 +107,25 @@ def _info(args):
     from .render.isaac_backend import find_isaac_python
 
     print("isaac sim python:", find_isaac_python() or "not found (set FRCSIM_ISAAC_PYTHON)")
+    return 0
+
+
+def _field(args):
+    from . import fieldcad
+
+    years = args.years or sorted(fieldcad.SOURCES)
+    for y in years:
+        if args.action == "fetch":
+            print(fieldcad.fetch(y))
+        elif args.action == "convert":
+            fieldcad.convert(y, lod=args.lod, inspect_only=args.inspect_only)
+        elif args.action == "align":
+            fieldcad.align(y, args.variant)
+        else:
+            d = fieldcad.year_dir(y)
+            have = [n for n in ("source", "field.usd", "field.info.json") if (d / n).exists()]
+            aligned = sorted(p.name for p in d.glob("align-*.json"))
+            print(f"{y}: {d} has {', '.join(have) or 'nothing'}; {', '.join(aligned) or 'not aligned'}")
     return 0
 
 
@@ -125,6 +152,8 @@ def main(argv=None):
     v.add_argument("--mean-px", type=float, default=0.5)
     v.add_argument("--p95-px", type=float, default=1.0)
     v.add_argument("--json")
+    v.add_argument("--as-recorded", action="store_true",
+                   help="detect on the images as written (default: linearized with the sensor gamma, to check geometry)")
     v.set_defaults(func=_validate)
 
     lib = sub.add_parser("library", help="generate every scenario in a directory")
@@ -148,12 +177,23 @@ def main(argv=None):
     a.add_argument("--noise-e", type=float, default=0.0, help="added read noise, electrons of an 8000 e- well")
     a.add_argument("--flicker-depth", type=float, default=0.0)
     a.add_argument("--obstruction", type=float, default=0.0, help="lens obstruction coverage fraction")
-    a.add_argument("--layout", help="WPILib field layout JSON, in the dataset's world frame (tags)")
+    a.add_argument("--layout", help="WPILib field layout JSON in the dataset's world frame, or 'auto' (default) to "
+                                    "place tags on real surfaces found by stereo")
+    a.add_argument("--n-tags", type=int, default=8, help="tags to place with --layout auto")
+    a.add_argument("--occlusion", action="store_true", help="hide tags behind real objects (stereo depth)")
     a.add_argument("--family", default="tag36h11")
     a.add_argument("--tag-size", type=float, default=0.1651)
     a.add_argument("--blur-sigma", type=float, default=0.3,
                    help="optical blur of inserted tags, px; the detector moves corners ~1 px per px of blur")
     a.set_defaults(func=_augment)
+
+    fc = sub.add_parser("field", help="FIRST field CAD: fetch, convert to USD (Isaac), align to the WPILib frame")
+    fc.add_argument("action", choices=["fetch", "convert", "align", "status"])
+    fc.add_argument("years", type=int, nargs="*")
+    fc.add_argument("--variant", help="layout variant to align against (e.g. welded)")
+    fc.add_argument("--lod", type=int, default=2, help="tessellation level of detail (0 coarse .. 4 fine)")
+    fc.add_argument("--inspect-only", action="store_true", help="re-read an existing USD's tag parts, floors, materials")
+    fc.set_defaults(func=_field)
 
     i = sub.add_parser("info", help="list fields, IMU presets and the renderer found")
     i.set_defaults(func=_info)
