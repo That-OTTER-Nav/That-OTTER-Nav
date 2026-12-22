@@ -19,6 +19,7 @@ package org.photonvision.vision.pipe.impl;
 
 import org.opencv.core.Mat;
 import org.opencv.imgproc.Imgproc;
+import org.photonvision.common.hardware.compute.ImageOps;
 import org.photonvision.vision.pipe.CVPipe;
 
 public class GrayscalePipe extends CVPipe<Mat, Mat, GrayscalePipe.GrayscaleParams> {
@@ -27,7 +28,7 @@ public class GrayscalePipe extends CVPipe<Mat, Mat, GrayscalePipe.GrayscaleParam
         var outputMat = new Mat();
         // We can save a copy here by sending the output of cvtcolor to outputMat directly
         // rather than copying. Free performance!
-        Imgproc.cvtColor(in, outputMat, Imgproc.COLOR_BGR2GRAY, 3);
+        ImageOps.get().cvtColor(in, outputMat, Imgproc.COLOR_BGR2GRAY, 3);
 
         return outputMat;
     }

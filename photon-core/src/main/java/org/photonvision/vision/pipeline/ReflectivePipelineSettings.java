@@ -18,6 +18,7 @@
 package org.photonvision.vision.pipeline;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
+import java.util.Objects;
 
 @JsonTypeName("ReflectivePipelineSettings")
 public class ReflectivePipelineSettings extends AdvancedPipelineSettings {
@@ -29,5 +30,21 @@ public class ReflectivePipelineSettings extends AdvancedPipelineSettings {
         pipelineType = PipelineType.Reflective;
         cameraExposureRaw = 6;
         cameraGain = 20;
+    }
+
+    // photonvision-vio: equals/hashCode cover every persisted field (see
+    // PipelineSettingsRoundTripTest).
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!super.equals(o)) return false;
+        ReflectivePipelineSettings that = (ReflectivePipelineSettings) o;
+        return Objects.equals(contourFilterRangeX, that.contourFilterRangeX)
+                && Objects.equals(contourFilterRangeY, that.contourFilterRangeY);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(super.hashCode(), contourFilterRangeX, contourFilterRangeY);
     }
 }

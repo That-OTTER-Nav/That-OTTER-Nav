@@ -18,6 +18,7 @@
 package org.photonvision.vision.pipeline;
 
 import com.fasterxml.jackson.annotation.JsonTypeName;
+import java.util.Objects;
 import org.photonvision.common.util.numbers.IntegerCouple;
 import org.photonvision.vision.apriltag.AprilTagFamily;
 import org.photonvision.vision.target.TargetModel;
@@ -49,5 +50,46 @@ public class ArucoPipelineSettings extends AdvancedPipelineSettings {
         cameraExposureRaw = 20;
         cameraAutoExposure = true;
         ledMode = false;
+    }
+
+    // photonvision-vio: equals/hashCode cover every persisted field (see
+    // PipelineSettingsRoundTripTest).
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!super.equals(o)) return false;
+        ArucoPipelineSettings that = (ArucoPipelineSettings) o;
+        return Objects.equals(tagFamily, that.tagFamily)
+                && Objects.equals(threshWinSizes, that.threshWinSizes)
+                && Objects.equals(threshStepSize, that.threshStepSize)
+                && Objects.equals(threshConstant, that.threshConstant)
+                && Objects.equals(debugThreshold, that.debugThreshold)
+                && Objects.equals(useCornerRefinement, that.useCornerRefinement)
+                && Objects.equals(refineNumIterations, that.refineNumIterations)
+                && Objects.equals(refineMinErrorPx, that.refineMinErrorPx)
+                && Objects.equals(useAruco3, that.useAruco3)
+                && Objects.equals(aruco3MinMarkerSideRatio, that.aruco3MinMarkerSideRatio)
+                && Objects.equals(aruco3MinCanonicalImgSide, that.aruco3MinCanonicalImgSide)
+                && Objects.equals(doMultiTarget, that.doMultiTarget)
+                && Objects.equals(doSingleTargetAlways, that.doSingleTargetAlways);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(
+                super.hashCode(),
+                tagFamily,
+                threshWinSizes,
+                threshStepSize,
+                threshConstant,
+                debugThreshold,
+                useCornerRefinement,
+                refineNumIterations,
+                refineMinErrorPx,
+                useAruco3,
+                aruco3MinMarkerSideRatio,
+                aruco3MinCanonicalImgSide,
+                doMultiTarget,
+                doSingleTargetAlways);
     }
 }

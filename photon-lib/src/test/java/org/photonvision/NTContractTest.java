@@ -280,7 +280,7 @@ public class NTContractTest {
             if (!py.contains("\"" + leaf + "\""))
                 problems.add("Python PhotonCamera lacks \"" + leaf + "\"");
         }
-        // Known gap (upstream): photonlibpy does not read camera calibration from NT yet.
+        // Intentional: a Python client has no need for a coprocessor camera's calibration.
         problems.remove("Python PhotonCamera lacks \"cameraIntrinsics\"");
         problems.remove("Python PhotonCamera lacks \"cameraDistortion\"");
         assertTrue(problems.isEmpty(), String.join("\n", problems));

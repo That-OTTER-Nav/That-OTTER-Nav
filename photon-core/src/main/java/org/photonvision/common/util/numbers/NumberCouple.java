@@ -56,6 +56,12 @@ public abstract class NumberCouple<T extends Number> {
                 && couple.second.equals(second);
     }
 
+    // photonvision-vio: equals() was overridden without hashCode().
+    @Override
+    public int hashCode() {
+        return java.util.Objects.hash(first, second);
+    }
+
     @JsonIgnore
     public boolean isEmpty() {
         return first.intValue() == 0 && second.intValue() == 0;

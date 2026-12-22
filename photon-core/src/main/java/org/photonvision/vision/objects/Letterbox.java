@@ -26,6 +26,7 @@ import org.opencv.core.RotatedRect;
 import org.opencv.core.Scalar;
 import org.opencv.core.Size;
 import org.opencv.imgproc.Imgproc;
+import org.photonvision.common.hardware.compute.ImageOps;
 import org.photonvision.vision.pipe.impl.NeuralNetworkPipeResult;
 
 public class Letterbox {
@@ -59,7 +60,7 @@ public class Letterbox {
         var newUnpad = new Size(Math.round(frameSize.width * r), Math.round(frameSize.height * r));
 
         if (!(frameSize.equals(newUnpad))) {
-            Imgproc.resize(frame, letterboxed, newUnpad, Imgproc.INTER_LINEAR);
+            ImageOps.get().resize(frame, letterboxed, newUnpad, Imgproc.INTER_LINEAR);
         } else {
             frame.copyTo(letterboxed);
         }

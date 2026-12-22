@@ -233,7 +233,7 @@ Known-answer checks on top of the goldens: 2 targets on the 2019 HighRes image, 
 
 - defaults survive save and reload;
 - **every field** is set to a non-default value (by reflection, recursing into nested settings objects), saved and reloaded, and compared field by field: no field is lost;
-- `equals()` is checked to notice each field (see findings);
+- `equals()` must notice every field and `hashCode()` must match after a reload (see finding 2);
 - the default JSON of each type is a golden (`test-resources/golden/settings/<Type>.json`), so a renamed or removed field shows up in review;
 - the allowlists are checked for stale entries.
 
@@ -282,8 +282,8 @@ The baseline was measured on Windows. CI runs on Linux, where a few OS-dependent
 ### Findings from steps 3–8
 
 1. **Polygon accuracy semantics.** `FindPolygonPipe` uses an approximation epsilon of (100 − accuracy)% of the perimeter, so the default accuracy of 10% (epsilon 90% of the perimeter) collapses every contour to a line, and triangles and quadrilaterals are never found. They're found at about 90% and above. Upstream's own test uses 30%, which also finds nothing.
-2. **Settings `equals()` ignores many fields.** `CVPipelineSettings.equals` skips auto exposure, auto white balance and `blockForFrames`. Reflective skips the contour X/Y filter ranges, DriverMode the offset point and crosshair, ObjectDetection confidence and NMS. `ArucoPipelineSettings` has no `equals()` at all. No production code calls these `equals()` methods today, so nothing breaks yet. The list is in `PipelineSettingsRoundTripTest.EQUALS_IGNORES`.
-3. **photonlibpy doesn't read camera intrinsics or distortion from NT** (`cameraIntrinsics`, `cameraDistortion`), which the Java and C++ clients do. This is an upstream gap, recorded as a known exception in `NTContractTest`.
+2. **Settings `equals()` ignored many fields: fixed.** `CVPipelineSettings.equals` skipped auto exposure, auto white balance and `blockForFrames`, and Reflective, DriverMode, ObjectDetection and ArUco settings had no `equals()` of their own, so their fields were invisible. All now compare and hash every persisted field (and `NumberCouple` gained the `hashCode()` its `equals()` lacked). `PipelineSettingsRoundTripTest` now requires `equals()` to see every field and `hashCode()` to survive a reload.
+3. **photonlibpy doesn't subscribe to `cameraIntrinsics` / `cameraDistortion`.** By design: a Python client doesn't need a coprocessor camera's calibration. `NTContractTest` lists it as an intentional difference.
 4. **LifeCam calibration.** The principal point sits 7–10% above center at 1280×720 on every set and with both solvers, so it's the lens, not noise. mrcal always fits better than OpenCV (RMS 0.30–0.72 vs 0.51–2.05 px).
 5. **2020 reflective poses** come out about 0.6 m beyond the distances in the image names. Upstream's test already calls these "not accurate". Worth a look in Phase 3.
 6. **Upstream bug, fixed: backend crash on Windows.** OSHI can't read the process table when Windows performance counters are broken, and `SystemMonitor.logSystemInformation` dereferenced the null result, so `Main` died before the server started. Now guarded (see `FORK_BASE.md`).

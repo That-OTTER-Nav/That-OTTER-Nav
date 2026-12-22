@@ -84,7 +84,11 @@ public class CVPipelineSettings implements Cloneable {
                 && pipelineNickname.equals(that.pipelineNickname)
                 && streamingFrameDivisor == that.streamingFrameDivisor
                 && inputShouldShow == that.inputShouldShow
-                && outputShouldShow == that.outputShouldShow;
+                && outputShouldShow == that.outputShouldShow
+                // photonvision-vio: these three were missing from equals/hashCode
+                && cameraAutoExposure == that.cameraAutoExposure
+                && cameraAutoWhiteBalance == that.cameraAutoWhiteBalance
+                && blockForFrames == that.blockForFrames;
     }
 
     @Override
@@ -106,7 +110,10 @@ public class CVPipelineSettings implements Cloneable {
                 streamingFrameDivisor,
                 ledMode,
                 inputShouldShow,
-                outputShouldShow);
+                outputShouldShow,
+                cameraAutoExposure,
+                cameraAutoWhiteBalance,
+                blockForFrames);
     }
 
     @Override

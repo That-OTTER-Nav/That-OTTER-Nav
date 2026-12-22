@@ -21,6 +21,7 @@ import org.opencv.core.Core;
 import org.opencv.core.Mat;
 import org.opencv.core.Scalar;
 import org.opencv.imgproc.Imgproc;
+import org.photonvision.common.hardware.compute.ImageOps;
 import org.photonvision.common.util.numbers.IntegerCouple;
 import org.photonvision.vision.pipe.CVPipe;
 
@@ -30,7 +31,7 @@ public class HSVPipe extends CVPipe<Mat, Mat, HSVPipe.HSVParams> {
         var outputMat = new Mat();
         // We can save a copy here by sending the output of cvtcolor to outputMat directly
         // rather than copying. Free performance!
-        Imgproc.cvtColor(in, outputMat, Imgproc.COLOR_BGR2HSV, 3);
+        ImageOps.get().cvtColor(in, outputMat, Imgproc.COLOR_BGR2HSV, 3);
 
         if (params.hueInverted()) {
             // In Java code we do this by taking an image thresholded

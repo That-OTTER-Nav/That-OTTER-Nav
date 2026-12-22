@@ -28,6 +28,8 @@ import org.photonvision.common.configuration.ConfigManager;
 import org.photonvision.common.dataflow.DataChangeService;
 import org.photonvision.common.dataflow.events.OutgoingUIEvent;
 import org.photonvision.common.dataflow.websocket.UIPhotonConfiguration;
+import org.photonvision.common.hardware.compute.ComputeManager;
+import org.photonvision.common.hardware.compute.ThreadRole;
 import org.photonvision.common.logging.LogGroup;
 import org.photonvision.common.logging.Logger;
 import org.photonvision.vision.camera.QuirkyCamera;
@@ -131,6 +133,9 @@ public class VisionRunner {
     }
 
     private void update() {
+        // photonvision-vio: pin this thread per compute.json (no-op by default)
+        ComputeManager.getInstance().applyToCurrentThread(ThreadRole.VISION);
+
         // wait for the camera to connect
         while (!frameSupplier.checkCameraConnected() && !Thread.interrupted()) {
             // yield

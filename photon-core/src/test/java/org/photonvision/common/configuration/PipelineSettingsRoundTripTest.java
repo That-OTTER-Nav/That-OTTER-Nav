@@ -155,6 +155,7 @@ public class PipelineSettingsRoundTripTest {
         var back = roundTrip(s);
         assertEquals(type, back.getClass());
         assertEquals(s, back, type.getSimpleName() + " defaults: equals() after reload");
+        assertEquals(s.hashCode(), back.hashCode(), type.getSimpleName() + " defaults: hashCode()");
         for (Field f : persistedFields(type)) {
             assertEquals(tree(f.get(s)), tree(f.get(back)), type.getSimpleName() + "." + f.getName());
         }
@@ -185,41 +186,12 @@ public class PipelineSettingsRoundTripTest {
                 lost.isEmpty(),
                 type.getSimpleName() + " lost values on reload:\n" + String.join("\n", lost));
         assertEquals(s, back, "equals() after reload");
+        assertEquals(s.hashCode(), back.hashCode(), "hashCode() after reload");
         for (String u : unmutated) {
             assertTrue(
                     UNMUTATED_OK.contains(u), "no non-default value for " + u + "; extend different()");
         }
     }
-
-    /**
-     * Fields that {@code equals()} ignores: a change to one of them would not be seen by code that
-     * compares settings. Found here, listed explicitly; see PHASE1_BASELINE.md.
-     */
-    static final Set<String> EQUALS_IGNORES =
-            Set.of(
-                    "CVPipelineSettings.cameraAutoExposure",
-                    "CVPipelineSettings.cameraAutoWhiteBalance",
-                    "CVPipelineSettings.blockForFrames",
-                    "ReflectivePipelineSettings.contourFilterRangeX",
-                    "ReflectivePipelineSettings.contourFilterRangeY",
-                    "DriverModePipelineSettings.offsetPoint",
-                    "DriverModePipelineSettings.crosshair",
-                    "ObjectDetectionPipelineSettings.confidence",
-                    "ObjectDetectionPipelineSettings.nms",
-                    // ArucoPipelineSettings has no equals() of its own.
-                    "ArucoPipelineSettings.tagFamily",
-                    "ArucoPipelineSettings.threshWinSizes",
-                    "ArucoPipelineSettings.threshStepSize",
-                    "ArucoPipelineSettings.threshConstant",
-                    "ArucoPipelineSettings.debugThreshold",
-                    "ArucoPipelineSettings.useCornerRefinement",
-                    "ArucoPipelineSettings.refineNumIterations",
-                    "ArucoPipelineSettings.refineMinErrorPx",
-                    "ArucoPipelineSettings.useAruco3",
-                    "ArucoPipelineSettings.aruco3MinMarkerSideRatio",
-                    "ArucoPipelineSettings.aruco3MinCanonicalImgSide",
-                    "ArucoPipelineSettings.doMultiTarget",
-                    "ArucoPipelineSettings.doSingleTargetAlways");
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("types")
@@ -235,9 +207,9 @@ public class PipelineSettingsRoundTripTest {
             if (base.equals(changed))
                 ignored.add(f.getDeclaringClass().getSimpleName() + "." + f.getName());
         }
-        var unexpected = new ArrayList<>(ignored);
-        unexpected.removeAll(EQUALS_IGNORES);
-        assertTrue(unexpected.isEmpty(), type.getSimpleName() + ": equals() ignores " + unexpected);
+        // Every persisted field must be seen by equals(); fixed in photonvision-vio, where the base
+        // class skipped three fields and four subclasses had no equals() of their own.
+        assertTrue(ignored.isEmpty(), type.getSimpleName() + ": equals() ignores " + ignored);
     }
 
     @ParameterizedTest(name = "{0}")

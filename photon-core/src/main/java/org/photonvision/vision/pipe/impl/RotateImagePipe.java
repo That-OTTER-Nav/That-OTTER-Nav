@@ -17,8 +17,8 @@
 
 package org.photonvision.vision.pipe.impl;
 
-import org.opencv.core.Core;
 import org.opencv.core.Mat;
+import org.photonvision.common.hardware.compute.ImageOps;
 import org.photonvision.vision.opencv.ImageRotationMode;
 import org.photonvision.vision.pipe.MutatingPipe;
 
@@ -40,7 +40,7 @@ public class RotateImagePipe extends MutatingPipe<Mat, RotateImagePipe.RotateIma
      */
     @Override
     protected Void process(Mat in) {
-        Core.rotate(in, in, params.rotation().value);
+        ImageOps.get().rotate(in, in, params.rotation().value);
         return null;
     }
 

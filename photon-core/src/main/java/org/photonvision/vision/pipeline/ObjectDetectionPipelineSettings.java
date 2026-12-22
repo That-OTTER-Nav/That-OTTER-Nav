@@ -17,6 +17,7 @@
 
 package org.photonvision.vision.pipeline;
 
+import java.util.Objects;
 import org.photonvision.common.configuration.NeuralNetworkModelManager;
 import org.photonvision.common.configuration.NeuralNetworkModelsSettings;
 import org.photonvision.vision.objects.Model;
@@ -40,5 +41,22 @@ public class ObjectDetectionPipelineSettings extends AdvancedPipelineSettings {
                         .getDefaultModel()
                         .map(Model::getProperties)
                         .orElse(null);
+    }
+
+    // photonvision-vio: equals/hashCode cover every persisted field (see
+    // PipelineSettingsRoundTripTest).
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!super.equals(o)) return false;
+        ObjectDetectionPipelineSettings that = (ObjectDetectionPipelineSettings) o;
+        return Objects.equals(confidence, that.confidence)
+                && Objects.equals(nms, that.nms)
+                && Objects.equals(model, that.model);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(super.hashCode(), confidence, nms, model);
     }
 }

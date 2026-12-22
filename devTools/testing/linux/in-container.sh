@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# photonvision-vio: runs inside the Linux test container (see run.sh).
+#   /src   the repository, read-only (a Windows or Linux checkout)
+#   /work  persistent volume: synced copy of the repo, Python venv
+#   /out   results written back to the host
+# Usage: in-container.sh [java] [cpp] [python] [smoketest]   (default: java cpp python)
+set -uo pipefail
+
+SUITES=("$@")
+[ ${#SUITES[@]} -eq 0 ] && SUITES=(java cpp python)
+ARCH=$(uname -m)
+REPO=/work/repo
+mkdir -p /out
+SUMMARY=/out/summary.txt
+: > "$SUMMARY"
+log() { echo "$*" | tee -a "$SUMMARY"; }
+status=0
+
+log "== photonvision-vio Linux tests: $ARCH, suites: ${SUITES[*]}"
+log "   $(java -version 2>&1 | head -1); $(gcc --version | head -1); $(python3 --version)"
+
+# 1. Sync the working tree (uncommitted changes included). Build outputs stay in the volume.
+mkdir -p "$REPO"
+rsync -a --delete \
+    --exclude '/build/' --exclude '*/build/' --exclude '.gradle/' --exclude 'node_modules/' \
+    --exclude '.venv/' --exclude '/photon-client/dist/' --exclude 'photonvision_config/' \
+    --exclude '/photon-server/src/main/resources/web/' \
+    /src/ "$REPO/"
+cd "$REPO"
+
+# 2. A Windows checkout has CRLF working files. Restore LF for text files that git stores as LF
+#    (shell scripts such as gradlew don't run with CRLF), and for new untracked text files.
+git ls-files --eol 2>/dev/null \
+    | awk '$1=="i/lf" && ($2=="w/crlf" || $2=="w/mixed") {sub(/^[^\t]*\t/, ""); print}' \
+    | tr '\n' '\0' | xargs -0 -r sed -i 's/\r$//'
+git ls-files --others --exclude-standard -z 2>/dev/null \
+    | while IFS= read -r -d '' f; do grep -Iq . "$f" && grep -q $'\r' "$f" && sed -i 's/\r$//' "$f"; done
+chmod +x gradlew
+
+run() {  # run <suite> <command...>
+    local name=$1; shift
+    log "-- $name: $*"
+    local t0=$SECONDS
+    if "$@" > "/out/$name.log" 2>&1; then
+        log "   PASS ($((SECONDS - t0)) s)"
+    else
+        log "   FAIL ($((SECONDS - t0)) s), see $name.log"; tail -30 "/out/$name.log"; status=1
+    fi
+}
+
+has() { [[ " ${SUITES[*]} " == *" $1 "* ]]; }
+
+if has java; then
+    # JAVA_TASKS overrides the Gradle tasks, e.g. "photon-targeting:test --tests jni.*".
+    # shellcheck disable=SC2086
+    run java ./gradlew ${JAVA_TASKS:-test jacocoTestReport} --console=plain --continue
+    rm -rf /out/test-results && mkdir -p /out/test-results
+    for d in */build/test-results/test; do
+        [ -d "$d" ] && cp -r "$d" "/out/test-results/${d%%/*}"
+    done
+    if [ -z "${JAVA_TASKS:-}" ]; then
+        if python3 devTools/testing/coverage_gate.py --json-out /out/coverage.json > /out/coverage-gate.log 2>&1; then
+            log "   coverage gate: passed"
+        else
+            log "   coverage gate: FAILED, see coverage-gate.log"; status=1
+        fi
+        python3 devTools/testing/coverage_summary.py > /out/coverage.md 2>/dev/null || true
+    fi
+fi
+
+if has cpp; then
+    plat=$([ "$ARCH" = "aarch64" ] && echo linuxarm64 || echo linuxx86-64)
+    run cpp-build ./gradlew \
+        "photon-targeting:installPhotontargetingTest${plat^}DebugGoogleTestExe" \
+        "photon-lib:installPhotonlibTest${plat^}DebugGoogleTestExe" --console=plain
+    for mod in photon-targeting:photontargetingTest photon-lib:photonlibTest; do
+        dir="${mod%%:*}/build/install/${mod##*:}/$plat/debug/lib"
+        run "cpp-${mod##*:}" bash -c "cd '$dir' && LD_LIBRARY_PATH=. ./${mod##*:}"
+        grep -E '^\[  (PASSED|FAILED) ' "/out/cpp-${mod##*:}.log" | sed 's/^/   /' | tee -a "$SUMMARY"
+    done
+fi
+
+if has python; then
+    VENV=/work/venv
+    [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"
+    run python-setup "$VENV/bin/pip" install -q -e photon-lib/py pytest
+    run python "$VENV/bin/python" -m pytest --import-mode=importlib -q -p no:cacheprovider \
+        photon-lib/py/test/ devTools/testing/test_coverage_gate.py
+    tail -1 /out/python.log | sed 's/^/   /' | tee -a "$SUMMARY"
+fi
+
+if has smoketest; then
+    run smoketest-build ./gradlew photon-targeting:jar photon-server:shadowJar -x buildAndCopyUI --console=plain
+    jar=$(ls photon-server/build/libs/photonvision-*-linux*.jar | head -1)
+    # On arm64, claim to be an RK3588 as upstream's Orange Pi image smoketest does (SMOKE_PLATFORM
+    # overrides; empty means auto-detect).
+    plat_default=$([ "$ARCH" = "aarch64" ] && echo LINUX_RK3588_64 || echo "")
+    smoke_plat=${SMOKE_PLATFORM-$plat_default}
+    run smoketest bash -c "cd \$(mktemp -d) && java -jar '$REPO/$jar' --smoketest ${smoke_plat:+--platform=$smoke_plat}"
+    grep -E "smoketest complete|Overrode platform|ERROR" /out/smoketest.log | head -5 | sed 's/^/   /' | tee -a "$SUMMARY"
+fi
+
+if [ $status -eq 0 ]; then log "== ALL PASSED"; else log "== FAILURES (see logs in this folder)"; fi
+exit $status

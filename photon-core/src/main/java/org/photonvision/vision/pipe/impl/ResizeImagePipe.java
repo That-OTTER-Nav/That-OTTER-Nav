@@ -20,6 +20,7 @@ package org.photonvision.vision.pipe.impl;
 import org.opencv.core.Mat;
 import org.opencv.core.Size;
 import org.opencv.imgproc.Imgproc;
+import org.photonvision.common.hardware.compute.ImageOps;
 import org.photonvision.vision.frame.FrameDivisor;
 import org.photonvision.vision.pipe.MutatingPipe;
 
@@ -34,7 +35,7 @@ public class ResizeImagePipe extends MutatingPipe<Mat, ResizeImagePipe.ResizeIma
     protected Void process(Mat in) {
         int width = in.cols() / params.divisor().value;
         int height = in.rows() / params.divisor().value;
-        Imgproc.resize(in, in, new Size(width, height));
+        ImageOps.get().resize(in, in, new Size(width, height), Imgproc.INTER_LINEAR);
 
         return null;
     }

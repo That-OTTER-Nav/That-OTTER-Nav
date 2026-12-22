@@ -98,6 +98,10 @@ Java_org_photonvision_jni_QueuedFileLogger_getNewLines
   CHECK_PTR_RETURN(handle, nullptr);
   QueuedFileLogger* logger = reinterpret_cast<QueuedFileLogger*>(handle);
 
-  return env->NewStringUTF(logger->SwapData().data());
+  // photonvision-vio: the buffer isn't null-terminated; passing data() straight to NewStringUTF
+  // read past its end.
+  std::vector<char> data = logger->SwapData();
+  std::string str(data.begin(), data.end());
+  return env->NewStringUTF(str.c_str());
 }
 }  // extern "C"

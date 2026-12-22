@@ -30,11 +30,13 @@ import org.photonvision.common.LoadJNI.JNITypes;
 import org.photonvision.common.configuration.CameraConfiguration;
 import org.photonvision.common.configuration.ConfigManager;
 import org.photonvision.common.configuration.NeuralNetworkModelManager;
+import org.photonvision.common.configuration.PathManager;
 import org.photonvision.common.dataflow.networktables.NetworkTablesManager;
 import org.photonvision.common.hardware.HardwareManager;
 import org.photonvision.common.hardware.OsImageData;
 import org.photonvision.common.hardware.PiVersion;
 import org.photonvision.common.hardware.Platform;
+import org.photonvision.common.hardware.compute.ComputeManager;
 import org.photonvision.common.hardware.metrics.SystemMonitor;
 import org.photonvision.common.logging.KernelLogLogger;
 import org.photonvision.common.logging.LogGroup;
@@ -313,6 +315,9 @@ public class Main {
 
         logger.debug("Loading ConfigManager...");
         ConfigManager.getInstance().load(); // init config manager
+
+        // photonvision-vio: thread pinning, OpenCV threads and image-op backend (compute.json)
+        ComputeManager.initialize(PathManager.getInstance().getRootFolder());
         ConfigManager.getInstance().requestSave();
 
         logger.info("Loading ML models...");

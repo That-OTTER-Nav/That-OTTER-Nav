@@ -1,0 +1,57 @@
+# Dataset format (Phase 4 internal format)
+
+Every dataset photonvision-vio uses, real or simulated, is converted to this layout. It is the
+**EuRoC MAV / ASL** layout used by most VIO datasets and tools (EuRoC, TUM-VI, `evo`, Kalibr),
+plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
+(`photon-core/.../vision/stereo/`); converters and the simulator write it.
+
+```
+<dataset>/
+  mav0/
+    cam0/                      left camera (the reference camera)
+      data.csv                 "#timestamp [ns],filename"
+      data/<timestamp>.png     8-bit grayscale (or BGR) images
+      sensor.yaml              intrinsics, distortion, T_BS (body->sensor), rate, resolution
+    cam1/                      right camera, same files
+    imu0/                      optional (mode a needs no IMU)
+      data.csv                 "#timestamp [ns],w_RS_S_x [rad s^-1],w_RS_S_y,w_RS_S_z,a_RS_S_x [m s^-2],a_RS_S_y,a_RS_S_z"
+      sensor.yaml              noise densities, random walks, T_BS, rate
+    state_groundtruth_estimate0/   optional
+      data.csv                 "#timestamp [ns],p_RS_R_x [m],p_RS_R_y,p_RS_R_z,q_RS_w,q_RS_x,q_RS_y,q_RS_z[,v...,b_w...,b_a...]"
+  photonvision.json            photonvision-vio metadata (below)
+  field.json                   optional: AprilTag field layout (WPILib AprilTagFieldLayout JSON)
+```
+
+## Conventions
+
+- **Timestamps:** integer nanoseconds, one clock for all sensors. A camera frame's timestamp is the
+  middle of its exposure. Simulated data uses a clock starting at 0 or at 1 s.
+- **Frames:** ground truth is the pose of the body (IMU) frame `S` in the world frame `R`, as in
+  EuRoC. For FRC data, `R` is the WPILib field frame (origin at the blue alliance wall corner, x
+  toward red, z up), so ground truth compares directly with `Pose3d` results.
+- **Calibration:** `sensor.yaml` follows the EuRoC/Kalibr fields: `camera_model: pinhole`,
+  `intrinsics: [fu, fv, cu, cv]`, `distortion_model: radial-tangential` (or `equidistant`),
+  `distortion_coefficients`, `resolution: [w, h]`, `rate_hz`, and `T_BS` as a 4x4 row-major
+  `data:` list.
+- **Images:** PNG, lossless. Stereo frames from a triggered pair share a timestamp; free-running
+  cameras keep their own timestamps and are paired by `StereoSynchronizer`.
+
+## photonvision.json
+
+```json
+{
+  "format": "photonvision-vio-dataset",
+  "version": 1,
+  "source": "isaac-sim | blender | euroc | tum-vi | penncosyvio | ...",
+  "license": "license of the source data",
+  "seed": 1234,
+  "field_year": 2024,
+  "stereo": {"trigger": "hardware | free-run", "baseline_m": 0.1},
+  "imu_model": "name of the Phase 3 IMU preset used to synthesize imu0, or null",
+  "notes": "free text: scenario, conditions, known issues"
+}
+```
+
+`seed` (and the scenario files it refers to) must reproduce the dataset exactly. Dataset files are
+git-ignored (`devTools/datasets/data/`); only converters, scenario definitions and small test
+fixtures are committed.

@@ -176,6 +176,32 @@ jobs:
         with:
           name: coverage-measured
           path: coverage-measured.json
+  # photonvision-vio: Java, C++ and Python suites plus the smoketest (as an RK3588) on arm64 under
+  # QEMU, the Orange Pi 5B's CPU architecture. Same script developers run locally
+  # (devTools/testing/linux/run.sh). Functional only: QEMU timing is not representative.
+  test-linux-arm64-emulated:
+    name: "Tests - linux/arm64 (QEMU)"
+    runs-on: ubuntu-24.04
+    needs: [validation]
+    timeout-minutes: 300
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Fetch tags
+        run: git fetch --tags --force
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Run tests in an arm64 container
+        run: bash devTools/testing/linux/run.sh arm64 java cpp python smoketest
+      - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
+        with:
+          name: linux-arm64-test-results
+          path: build/linux-tests/arm64/
   build-offline-docs:
     name: "Build Offline Docs"
     runs-on: ubuntu-24.04
