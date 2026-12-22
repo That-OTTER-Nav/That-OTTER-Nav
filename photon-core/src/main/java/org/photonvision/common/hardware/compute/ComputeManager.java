@@ -40,11 +40,19 @@ public class ComputeManager {
     private final ThreadAffinity affinity;
     private final ImageOps imageOps;
 
+    /**
+     * CPUs the process may use, read once at construction (before any pinning), or empty if unknown.
+     * A systemd {@code AllowedCPUs=} or {@code taskset} limits these; the stock Orange Pi image's
+     * service allows only the A76 cores (4-7).
+     */
+    private final Optional<CpuSet> allowed;
+
     ComputeManager(ComputeConfig config, CpuTopology topology, ThreadAffinity affinity) {
         this.config = config;
         this.topology = topology;
         this.affinity = affinity;
         this.imageOps = selectImageOps(config.imageOps);
+        this.allowed = affinity.isSupported() ? affinity.getForCurrentThread() : Optional.empty();
     }
 
     public static synchronized ComputeManager getInstance() {
@@ -130,7 +138,39 @@ public class ComputeManager {
                 set = CpuSet.of(keep);
             }
         }
+        if (allowed.isPresent() && !set.isEmpty()) {
+            var keep = new java.util.TreeSet<>(set.cpus());
+            keep.retainAll(allowed.get().cpus());
+            if (keep.isEmpty()) {
+                logger.warn(
+                        "Core selection "
+                                + set
+                                + " for "
+                                + role
+                                + " is outside the CPUs this process may use ("
+                                + allowed.get()
+                                + ", e.g. from the service's AllowedCPUs); "
+                                + role
+                                + " not pinned");
+                return Optional.empty();
+            }
+            if (keep.size() != set.size()) {
+                logger.warn(
+                        "Core selection "
+                                + set
+                                + " for "
+                                + role
+                                + " limited to the CPUs this process may use: "
+                                + CpuSet.of(keep));
+            }
+            set = CpuSet.of(keep);
+        }
         return set.isEmpty() ? Optional.empty() : Optional.of(set);
+    }
+
+    /** The CPUs this process may use, if known. */
+    public Optional<CpuSet> allowedCpus() {
+        return allowed;
     }
 
     /**
@@ -182,6 +222,7 @@ public class ComputeManager {
                 .append(config.opencvThreads < 0 ? "default" : config.opencvThreads);
         sb.append(", imageOps=").append(imageOps.name());
         sb.append(", pinning ").append(affinity.isSupported() ? "supported" : "unsupported");
+        allowed.ifPresent(a -> sb.append(", process allowed CPUs ").append(a));
         return sb.toString();
     }
 }

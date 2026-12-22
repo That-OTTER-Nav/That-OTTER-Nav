@@ -23,8 +23,7 @@ log "   $(java -version 2>&1 | head -1); $(gcc --version | head -1); $(python3 -
 mkdir -p "$REPO"
 rsync -a --delete \
     --exclude '/build/' --exclude '*/build/' --exclude '.gradle/' --exclude 'node_modules/' \
-    --exclude '.venv/' --exclude '/photon-client/dist/' --exclude 'photonvision_config/' \
-    --exclude '/photon-server/src/main/resources/web/' \
+    --exclude '.venv/' --exclude 'photonvision_config/' \
     /src/ "$REPO/"
 cd "$REPO"
 
@@ -95,14 +94,20 @@ if has python; then
 fi
 
 if has smoketest; then
+    # The web UI is the same on every platform and the container has no Node: the jar includes the
+    # UI the host last built (photon-client/dist, from ./gradlew photon-server:buildAndCopyUI).
+    [ -f photon-client/dist/index.html ] || log "   note: no UI built on the host; the jar has no web UI"
     run smoketest-build ./gradlew photon-targeting:jar photon-server:shadowJar -x buildAndCopyUI --console=plain
-    jar=$(ls photon-server/build/libs/photonvision-*-linux*.jar | head -1)
+    # Newest jar: the build volume keeps jars from earlier versions.
+    jar=$(ls -t photon-server/build/libs/photonvision-*-linux*.jar | head -1)
     # On arm64, claim to be an RK3588 as upstream's Orange Pi image smoketest does (SMOKE_PLATFORM
     # overrides; empty means auto-detect).
     plat_default=$([ "$ARCH" = "aarch64" ] && echo LINUX_RK3588_64 || echo "")
     smoke_plat=${SMOKE_PLATFORM-$plat_default}
     run smoketest bash -c "cd \$(mktemp -d) && java -jar '$REPO/$jar' --smoketest ${smoke_plat:+--platform=$smoke_plat}"
     grep -E "smoketest complete|Overrode platform|ERROR" /out/smoketest.log | head -5 | sed 's/^/   /' | tee -a "$SUMMARY"
+    # Keep the jar: devTools/image/ puts the arm64 one into the Orange Pi image.
+    cp "$REPO/$jar" /out/ && log "   jar: build/linux-tests/$(uname -m | sed 's/aarch64/arm64/;s/x86_64/amd64/')/$(basename "$jar")"
 fi
 
 if [ $status -eq 0 ]; then log "== ALL PASSED"; else log "== FAILURES (see logs in this folder)"; fi
