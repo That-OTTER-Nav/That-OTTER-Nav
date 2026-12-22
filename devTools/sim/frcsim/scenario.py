@@ -27,7 +27,7 @@ DEFAULTS = {
     "name": "unnamed",
     "seed": 0,
     "description": "",
-    "field": {"year": 2024, "variant": None, "tags": True, "mesh": None},
+    "field": {"year": 2024, "variant": None, "tags": True, "mesh": None, "cad": False},
     "timing": {"start_s": 1.0, "lead_s": 0.5, "hold_s": 0.5, "duration_s": None},
     "robot": {
         "drivetrain": "swerve",
@@ -74,8 +74,12 @@ DEFAULTS = {
         "wheel_slip": {},
         "occluders": {"robots": [], "random_robots": 0},
         "lens_obstruction": None,
+        "dust": [],
+        "random_dust": None,
+        "dropouts": [],
+        "random_dropouts": None,
     },
-    "render": {"backend": "blender", "engine": "cycles", "samples": 32, "denoise": True, "max_frames": None},
+    "render": {"backend": "isaac", "engine": "cycles", "samples": 32, "denoise": True, "max_frames": None},
     "outputs": {"gt_rate_hz": 200.0, "odometry_rate_hz": 50.0, "images": True},
 }
 
@@ -100,13 +104,28 @@ def load(path_or_dict, seed=None, overrides=None) -> dict:
     else:
         raw = dict(path_or_dict)
         base_dir = Path.cwd()
+    raw = _expand_presets(raw)
     cfg = deep_merge(DEFAULTS, raw)
     if overrides:
-        cfg = deep_merge(cfg, overrides)
+        cfg = deep_merge(cfg, _expand_presets(overrides))
     if seed is not None:
         cfg["seed"] = int(seed)
     cfg["_base_dir"] = str(base_dir.resolve())
     return cfg
+
+
+def _expand_presets(raw: dict) -> dict:
+    """Camera sensor/lens presets sit between the defaults and what the scenario sets itself."""
+    cams = ((raw or {}).get("robot") or {}).get("cameras")
+    if not cams or not ("sensor" in cams or "lens" in cams):
+        return raw
+    from . import optics
+
+    if cams.get("lens") is not None and ({"hfov_deg", "distortion"} & set(cams)):
+        raise ValueError("robot.cameras: set either lens (which defines hfov and distortion) or hfov_deg/distortion")
+    out = copy.deepcopy(raw)
+    out["robot"]["cameras"] = optics.expand_camera(cams)
+    return out
 
 
 def rng_for(seed: int, name: str) -> np.random.Generator:
@@ -219,7 +238,14 @@ def build(cfg: dict) -> Sim:
 
     cc = rc["cameras"]
     w, h = cc["resolution"]
-    model = cam.CameraModel.from_hfov(w, h, cc["hfov_deg"], cc["distortion"])
+    if cc.get("lens"):
+        from . import optics
+
+        lens = optics.Lens.from_config(cc["lens"])
+        f, coeffs, _ = optics.fit_lens(lens, w, h)
+        model = cam.CameraModel(int(w), int(h), f, f, (w - 1) / 2.0, (h - 1) / 2.0, coeffs)
+    else:
+        model = cam.CameraModel.from_hfov(w, h, cc["hfov_deg"], cc["distortion"])
     mount = cc["mount"]
     rig = cam.StereoRig(
         model,

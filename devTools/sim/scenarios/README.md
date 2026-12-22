@@ -8,14 +8,14 @@ tag-bearing structures, and that every WPILib field year is covered.
 | Scenario | Field | Drivetrain, IMU | Conditions and disturbances |
 |---|---|---|---|
 | `spike_2024` | 2024 | swerve, navX2 | arena; the Phase 5 spike (validated, see ../README.md) |
-| `rolling_shutter_2024_negative_control` | 2024 | swerve, navX2 | spike path with a 12 ms rolling-shutter readout |
-| `teleop_trace_2024` | 2024 | swerve (replayed trace), Pigeon 2 | 2 other robots |
+| `rolling_shutter_2024_negative_control` | 2024 | swerve, navX2 | spike path with a 12 ms rolling-shutter readout (Blender) |
+| `teleop_trace_2024` | 2024 CAD | swerve (replayed trace), Pigeon 2 | OV9782 color, 100° lens; 2 other robots |
 | `auto_2022_rapidreact_tank` | 2022 (no AprilTags) | tank, ADXRS450 (heading only) | dim |
-| `auto_2023_chargedup_tank` | 2023 (16h5) | tank, navX-MXP | arena, 1.2x vibration |
-| `teleop_2025_welded_reef` | 2025 welded | swerve, Pigeon 2 | stage lighting, 3 other robots, random impacts |
-| `auto_2025_andymark_coral` | 2025 AndyMark | swerve, Canandgyro | glare, 120 Hz flicker |
-| `auto_2026_welded_tower` | 2026 welded | swerve, ADIS16470 | dim, flicker, 3 ms exposure |
-| `auto_2026_andymark_tank` | 2026 AndyMark | tank, Pigeon 2 | lens distortion, smudged left lens, 1.5x vibration |
+| `auto_2023_chargedup_tank` | 2023 CAD (16h5) | tank, navX-MXP | AR0234 color, 70° lens; arena, 1.2x vibration |
+| `teleop_2025_welded_reef` | 2025 welded CAD | swerve, Pigeon 2 | OV9281 mono, 70° lens; stage lighting, 3 other robots, random impacts, dust lands mid-run |
+| `auto_2025_andymark_coral` | 2025 AndyMark | swerve, Canandgyro | OV9782 color, 70° lens; glare, 120 Hz flicker |
+| `auto_2026_welded_tower` | 2026 welded CAD | swerve, ADIS16470 | OV2311 mono, 50° lens; dim, flicker, 3 ms exposure, camera dropouts (monocular gaps) |
+| `auto_2026_andymark_tank` | 2026 AndyMark | tank, Pigeon 2 | OV9281 mono, 120° f-theta lens, smudged left lens, 1.5x vibration |
 | `vo_pretag_loop` | none (pre-tag) | swerve, navX2 | no tags, 2x vibration, random impacts, crowd |
 
 ## Schema
@@ -32,6 +32,7 @@ field:
   year: 2024                 # 2022..2026 (2022 has no tags), or null for a pre-tag field
   variant: welded            # 2025/2026: welded | andymark
   tags: true                 # false: same field without tags
+  cad: true                  # FIRST's field CAD (Isaac; 2023, 2024, 2025/2026 welded); see ../README.md
   mesh: path/to/field.glb    # optional local field CAD (glTF/OBJ/STL/FBX), Blender backend
 timing: {start_s: 1.0, lead_s: 0.5, hold_s: 0.5, duration_s: null}   # robot rests lead_s before moving
 robot:
@@ -53,13 +54,18 @@ robot:
   cameras:
     mount: {xyz_m: [0.25, 0, 0.45], tilt_up_deg: 15, yaw_deg: 0, roll_deg: 0}
     baseline_m: 0.10
+    sensor: ov9281           # preset (camera_presets.yaml): resolution, color, cfa, bit_depth, shutter, noise, qe
+    lens: wide_100           # preset name, or {preset: ..., projection, hfov_deg, blend, vignetting_power,
+                             #   blur_px: [center, corner], lateral_ca_px}; replaces hfov_deg and distortion
     resolution: [1280, 800]
-    hfov_deg: 70
+    hfov_deg: 70             # without lens: pinhole
     fps: 60
     exposure_ms: 1.0
-    distortion: [k1, k2, p1, p2, k3]
+    distortion: [k1, k2, p1, p2, k3]   # without lens
     shutter: {type: global}  # or {type: rolling, readout_ms: 12}
     color: gray              # gray | color
+    cfa: RGGB                # color: RGGB | BGGR | GRBG | GBRG
+    bit_depth: 10            # ADC; omit for none
     noise: {full_well_e: 8000, read_noise_e: 3.0, gamma: 2.2}
 conditions:
   lighting: arena            # arena | stage | glare | dim | dark
@@ -75,7 +81,11 @@ disturbances:
   random_impacts: {rate_hz: 0.2, dv_range: [0.2, 1.0], peak_g_range: [3, 12], kick_dps: 60}
   wheel_slip: {scale_error_sigma: 0.02, slip_rate_hz: 0.1}   # see frcsim/odometry.py
   occluders: {random_robots: 2, robots: [{segments: [...], size_m: [0.9, 0.9, 1.0], delay_s: 0}]}
+  dust: [{cam: cam0, t_s: 12.0, radius_px: 30, opacity: 0.6}]   # a speck lands mid-run (xy_px optional)
+  random_dust: {count: 1, cams: [cam0, cam1], radius_px: [12, 45], opacity: [0.35, 0.8]}
+  dropouts: [{cam: cam1, t0_s: 5.0, t1_s: 6.5}]   # the camera delivers no frames
+  random_dropouts: {rate_hz: 0.1, duration_s: [0.2, 2.0], both: false}   # both: false keeps one camera alive
   lens_obstruction: {coverage: 0.1, cams: [cam0], opacity: 0.85}
-render: {backend: blender, engine: cycles, samples: 32, denoise: true, max_frames: null}
+render: {backend: isaac, engine: cycles, samples: 32, denoise: true, max_frames: null}  # isaac | blender (rolling shutter) | opencv
 outputs: {gt_rate_hz: 200, odometry_rate_hz: 50, images: true}
 ```

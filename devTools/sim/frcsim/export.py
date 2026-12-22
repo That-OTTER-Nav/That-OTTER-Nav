@@ -31,6 +31,40 @@ def _T_yaml(T):
     return ", ".join(f"{x:.12g}" for x in np.asarray(T).reshape(-1))
 
 
+def _dust_meta(sim):
+    from .camfaults import dust_events
+
+    return [{"cam": e["cam"], "t_ns": int(round(e["t_s"] * 1e9)), "radius_px": e["radius_px"], "opacity": e["opacity"],
+             "xy_px": e["xy_px"]} for e in dust_events(sim)]
+
+
+def _dropouts(sim):
+    from .camfaults import dropouts
+
+    return dropouts(sim)
+
+
+def _camera_meta(sim) -> dict:
+    """What the dataset's cameras are: sensor, color filter, ADC depth, output gamma, and the lens
+    (its projection, and how far the reported OpenCV calibration is from it)."""
+    cc = sim.cfg["robot"]["cameras"]
+    m = {"sensor": cc.get("sensor"), "color": cc.get("color", "gray"), "gamma": float(cc["noise"].get("gamma", 2.2)),
+         "bit_depth": cc.get("bit_depth"), "resolution": [sim.rig.cam.width, sim.rig.cam.height]}
+    if m["color"] == "color":
+        m["cfa"] = cc.get("cfa", "RGGB")
+    if cc.get("lens"):
+        from . import optics
+
+        lens = optics.Lens.from_config(cc["lens"])
+        _, dist, err = optics.fit_lens(lens, sim.rig.cam.width, sim.rig.cam.height)
+        m["lens"] = {"preset": cc["lens"].get("preset"), "projection": lens.projection, "blend": lens.blend,
+                     "hfov_deg": lens.hfov_deg, "vignetting_power": lens.vignetting_power, "blur_px": list(lens.blur_px),
+                     "lateral_ca_px": lens.lateral_ca_px, "distortion_terms": int(dist.size), "fit_error_px": err}
+    else:
+        m["lens"] = {"projection": "rectilinear", "hfov_deg": cc["hfov_deg"], "distortion": "as configured"}
+    return m
+
+
 def write_metadata(sim, out: Path, source: str, extra_notes: str = ""):
     mav = out / "mav0"
     mav.mkdir(parents=True, exist_ok=True)
@@ -57,6 +91,10 @@ def write_metadata(sim, out: Path, source: str, extra_notes: str = ""):
         "field_variant": sim.field.variant,
         "tag_family": sim.field.family if sim.field.tags else None,
         "tag_size_m": sim.field.tag_size if sim.field.tags else None,
+        "cameras": _camera_meta(sim),
+        "lens_dust": _dust_meta(sim),
+        "camera_dropouts": [{"cam": g["cam"], "t0_ns": int(round(g["t0_s"] * 1e9)), "t1_ns": int(round(g["t1_s"] * 1e9))}
+                            for g in _dropouts(sim)],
         "shutter": cc["shutter"],
         "exposure_ms": cc["exposure_ms"],
         "drivetrain": cfg["robot"]["drivetrain"],
@@ -145,10 +183,15 @@ def write_motion(sim, out: Path):
 
 
 def write_frame_index(sim, out: Path, written: list[int]):
+    from .camfaults import dropped, dropouts
+
+    gaps = dropouts(sim)
     for i in (0, 1):
         d = out / "mav0" / f"cam{i}"
         with open(d / "data.csv", "w", newline="\n", encoding="utf-8") as f:
             f.write("#timestamp [ns],filename\n")
             for k in written:
+                if dropped(gaps, f"cam{i}", sim.frame_times[k]):
+                    continue
                 t = int(round(sim.frame_times[k] * 1e9))
                 f.write(f"{t},{t}.png\n")

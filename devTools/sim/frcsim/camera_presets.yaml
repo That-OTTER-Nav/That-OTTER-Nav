@@ -1,0 +1,92 @@
+# Camera sensors and lenses for `robot.cameras.sensor` / `robot.cameras.lens` (see optics.py).
+#
+# Sensors: resolution, mono/color, shutter type and ADC depth follow each sensor's public product
+# brief. The Bayer order (cfa), noise (full well, read noise) and the color channels' sensitivity
+# relative to the mono variant of the same pixel are nominal values, not datasheet figures; the
+# Bayer order changes only which demosaicing artifacts appear where. Explicit keys in a scenario's
+# `cameras` override the preset.
+#
+# Lenses: a projection (how ray angle maps to image radius) and the horizontal field of view across
+# the sensor width. `blend` mixes rectilinear (0) with the named projection (1); real M12 lenses sit
+# between them. The OpenCV distortion the dataset reports is fitted to the projection (8-term
+# rational model past ~80 degrees, as PhotonVision's OPENCV8 calibration uses).
+# vignetting_power: relative illumination cos(theta)^p. blur_px: Gaussian PSF sigma at the center and
+# at the corner. lateral_ca_px: red-to-green shift at the corner, blue the opposite way (color only).
+
+sensors:
+  ov9281:
+    comment: OmniVision OV9281, 1 MP mono global shutter (common FRC coprocessor camera)
+    resolution: [1280, 800]
+    color: gray
+    bit_depth: 10
+    shutter: {type: global, readout_ms: 0.0}
+    noise: {full_well_e: 8000.0, read_noise_e: 3.0, gamma: 2.2}
+  ov9782:
+    comment: OmniVision OV9782, 1 MP color global shutter (the OV9281's color sibling)
+    resolution: [1280, 800]
+    color: color
+    cfa: RGGB
+    bit_depth: 10
+    shutter: {type: global, readout_ms: 0.0}
+    noise: {full_well_e: 8000.0, read_noise_e: 3.0, gamma: 2.2}
+    qe: [0.45, 0.6, 0.4]  # R, G, B relative to the mono pixel
+  ov2311:
+    comment: OmniVision OV2311, 2 MP mono global shutter
+    resolution: [1600, 1300]
+    color: gray
+    bit_depth: 10
+    shutter: {type: global, readout_ms: 0.0}
+    noise: {full_well_e: 8000.0, read_noise_e: 3.0, gamma: 2.2}
+  ar0234:
+    comment: onsemi AR0234, 2.3 MP color global shutter
+    resolution: [1920, 1200]
+    color: color
+    cfa: GRBG
+    bit_depth: 10
+    shutter: {type: global, readout_ms: 0.0}
+    noise: {full_well_e: 8000.0, read_noise_e: 3.0, gamma: 2.2}
+    qe: [0.45, 0.6, 0.4]
+  ov5647_rolling:
+    comment: OmniVision OV5647 (Raspberry Pi camera v1), color rolling shutter, 1280x720 binned mode
+    resolution: [1280, 720]
+    color: color
+    cfa: BGGR
+    bit_depth: 10
+    shutter: {type: rolling, readout_ms: 20.0}
+    noise: {full_well_e: 4500.0, read_noise_e: 3.0, gamma: 2.2}
+    qe: [0.45, 0.6, 0.4]
+
+lenses:
+  pinhole:
+    projection: rectilinear
+    hfov_deg: 70.0
+    vignetting_power: 0.0
+    blur_px: [0.0, 0.0]
+    lateral_ca_px: 0.0
+  narrow_50:
+    projection: rectilinear
+    hfov_deg: 50.0
+    vignetting_power: 4.0
+    blur_px: [0.4, 0.6]
+    lateral_ca_px: 0.2
+  standard_70:
+    projection: equidistant
+    blend: 0.3
+    hfov_deg: 70.0
+    vignetting_power: 3.5
+    blur_px: [0.4, 0.7]
+    lateral_ca_px: 0.3
+  wide_100:
+    projection: equidistant
+    blend: 0.8
+    hfov_deg: 100.0
+    vignetting_power: 3.0
+    blur_px: [0.5, 0.9]
+    lateral_ca_px: 0.6
+  fisheye_120:
+    projection: equidistant
+    blend: 1.0
+    hfov_deg: 120.0
+    vignetting_power: 2.5
+    blur_px: [0.5, 1.1]
+    lateral_ca_px: 0.8

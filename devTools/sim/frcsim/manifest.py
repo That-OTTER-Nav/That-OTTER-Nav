@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import fields
+from . import appearance, fields
 from .camera import CameraModel
 
 MANIFEST_VERSION = 1
@@ -82,9 +82,26 @@ def build(sim, texture_paths: dict[int, str] | None = None) -> dict:
     path_xy = sim.trajectory.planar.eval(path_t).xy
 
     objects = []
+    cad = None
+    if cfg["field"].get("cad"):
+        from . import fieldcad
+
+        a = fieldcad.load(field.year, field.variant)
+        cad = {"usd": a["usd"], "default_prim": a["default_prim"], "T": _T_list(np.array(a["T_field_cad"])),
+               "hide": a["hide"], "materials": a.get("materials", {}), "align_rms_m": a["rms_m"], "align_max_m": a["max_m"],
+               "appearance": appearance.manifest_entry()}
+    if cad:
+        # FIRST's CAD supplies the perimeter and field elements. Its tag parts are hidden; each tag
+        # gets a backing panel exactly at its official pose (FE-00083: 10.5 in polycarbonate).
+        panel, th = 10.5 * fields.INCH, 0.25 * fields.INCH
+        for t in field.tags:
+            back = t.pose @ np.array([[1, 0, 0, -(th / 2 + 0.0005)], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]])
+            objects.append({"type": "box", "name": f"tag{t.id}_panel", "T": _T_list(back), "size": [th, panel, panel],
+                            "color": [0.82, 0.82, 0.8], "material": "diffuse"})
     # Perimeter: kick plates and alliance walls, pushed behind any tag mounted at the edge (some
     # layouts place wall tags a few cm outside the nominal field boundary, e.g. the 2024 speakers).
     wall_h, th = 0.5, 0.05
+    procedural = cad is None
     txyz = np.array([t.pose[:3, 3] for t in field.tags]) if field.tags else np.zeros((0, 3))
     gap = 0.09  # tag face to wall surface: room for the tag's backing panel
     x_blue = min([0.0] + [x - gap for x in txyz[:, 0] if x < 0.3]) if len(txyz) else 0.0
@@ -92,12 +109,15 @@ def build(sim, texture_paths: dict[int, str] | None = None) -> dict:
     y_s = min([0.0] + [y - gap for y in txyz[:, 1] if y < 0.3]) if len(txyz) else 0.0
     y_n = max([W] + [y + gap for y in txyz[:, 1] if y > W - 0.3]) if len(txyz) else W
     span_x = x_red - x_blue
-    objects.append(_box("wall_south", [L / 2, y_s - th / 2, wall_h / 2], [span_x + 2 * th, th, wall_h], [0.55, 0.55, 0.58], material="metal"))
-    objects.append(_box("wall_north", [L / 2, y_n + th / 2, wall_h / 2], [span_x + 2 * th, th, wall_h], [0.55, 0.55, 0.58], material="metal"))
-    objects.append(_box("wall_blue", [x_blue - th / 2, W / 2, 1.0], [th, y_n - y_s, 2.0], [0.15, 0.25, 0.7]))
-    objects.append(_box("wall_red", [x_red + th / 2, W / 2, 1.0], [th, y_n - y_s, 2.0], [0.7, 0.15, 0.15]))
-    objects.append(_box("poly_south", [L / 2, y_s - th / 2, wall_h + 0.4], [span_x, 0.01, 0.8], [0.9, 0.92, 0.95], material="glass"))
-    objects.append(_box("poly_north", [L / 2, y_n + th / 2, wall_h + 0.4], [span_x, 0.01, 0.8], [0.9, 0.92, 0.95], material="glass"))
+    perimeter = []
+    perimeter.append(_box("wall_south", [L / 2, y_s - th / 2, wall_h / 2], [span_x + 2 * th, th, wall_h], [0.55, 0.55, 0.58], material="metal"))
+    perimeter.append(_box("wall_north", [L / 2, y_n + th / 2, wall_h / 2], [span_x + 2 * th, th, wall_h], [0.55, 0.55, 0.58], material="metal"))
+    perimeter.append(_box("wall_blue", [x_blue - th / 2, W / 2, 1.0], [th, y_n - y_s, 2.0], [0.15, 0.25, 0.7]))
+    perimeter.append(_box("wall_red", [x_red + th / 2, W / 2, 1.0], [th, y_n - y_s, 2.0], [0.7, 0.15, 0.15]))
+    perimeter.append(_box("poly_south", [L / 2, y_s - th / 2, wall_h + 0.4], [span_x, 0.01, 0.8], [0.9, 0.92, 0.95], material="glass"))
+    perimeter.append(_box("poly_north", [L / 2, y_n + th / 2, wall_h + 0.4], [span_x, 0.01, 0.8], [0.9, 0.92, 0.95], material="glass"))
+    if procedural:
+        objects += perimeter
 
     # Structures behind each tag (tags are mounted on field elements), down to the floor.
     tag_list = []
@@ -111,7 +131,7 @@ def build(sim, texture_paths: dict[int, str] | None = None) -> dict:
         yaw = float(np.arctan2(normal[1], normal[0]))
         panel = full * 1.8
         tilt = abs(normal[2]) > 0.3
-        if not tilt:
+        if procedural and not tilt:
             objects.append(_box(f"tag{t.id}_panel", [back[0], back[1], back[2]], [0.05, panel, panel], [0.82, 0.82, 0.8], yaw=yaw))
             base_h = max(back[2] - panel / 2, 0.0)
             if base_h > 0.05:
@@ -130,7 +150,7 @@ def build(sim, texture_paths: dict[int, str] | None = None) -> dict:
     tag_xy = np.array([t.pose[:2, 3] for t in field.tags]) if field.tags else np.zeros((0, 2))
     placed = 0
     tries = 0
-    while placed < int(cond.get("clutter", 0)) and tries < 2000:
+    while procedural and placed < int(cond.get("clutter", 0)) and tries < 2000:
         tries += 1
         xy = np.array([rng.uniform(0.5, L - 0.5), rng.uniform(0.5, W - 0.5)])
         if np.min(np.linalg.norm(path_xy - xy, axis=1)) < 1.3:
@@ -215,7 +235,8 @@ def build(sim, texture_paths: dict[int, str] | None = None) -> dict:
         "name": cfg["name"],
         "seed": cfg["seed"],
         "field": {"length": L, "width": W, "year": field.year, "variant": field.variant,
-                  "mesh": cfg["field"].get("mesh"), "carpet_seed": int(rng.integers(0, 1 << 30))},
+                  "mesh": cfg["field"].get("mesh"), "cad": cad, "carpet_seed": int(rng.integers(0, 1 << 30)),
+                  "tape": {k: list(v) for k, v in appearance.TAPE.items()}},
         "tags": tag_list,
         "objects": objects,
         "crowd": crowd,

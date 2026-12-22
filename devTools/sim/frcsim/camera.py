@@ -23,7 +23,8 @@ class CameraModel:
     fy: float
     cx: float
     cy: float
-    # OpenCV order (k1, k2, p1, p2, k3); EuRoC sensor.yaml takes the first four.
+    # OpenCV order (k1, k2, p1, p2, k3[, k4, k5, k6]); EuRoC sensor.yaml takes the first four,
+    # k3 and the rational k4..k6 go in distortion_k3 / distortion_rational.
     distortion: np.ndarray = field(default_factory=lambda: np.zeros(5))
 
     @classmethod
@@ -103,6 +104,7 @@ class CameraModel:
             "distortion_model: radial-tangential\n"
             f"distortion_coefficients: [{d[0]:.12g}, {d[1]:.12g}, {d[2]:.12g}, {d[3]:.12g}]\n"
             f"distortion_k3: {d[4]:.12g}\n"
+            + (f"distortion_rational: [{d[5]:.12g}, {d[6]:.12g}, {d[7]:.12g}]\n" if d.size > 5 and np.any(d[5:] != 0) else "")
         )
 
 

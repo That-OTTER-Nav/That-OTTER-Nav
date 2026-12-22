@@ -39,7 +39,8 @@ def read_sensor_yaml(path: Path):
     w, h = d["resolution"]
     dist = list(d.get("distortion_coefficients", [0, 0, 0, 0]))
     dist = dist + [0.0] * (4 - len(dist)) + [float(d.get("distortion_k3", 0.0))]
-    model = CameraModel(int(w), int(h), fu, fv, cu, cv, np.asarray(dist[:5], dtype=float))
+    dist = dist[:5] + [float(x) for x in d.get("distortion_rational", [])]
+    model = CameraModel(int(w), int(h), fu, fv, cu, cv, np.asarray(dist, dtype=float))
     T_BS = np.asarray(d["T_BS"]["data"], dtype=float).reshape(4, 4)
     return model, T_BS
 
@@ -98,16 +99,38 @@ def make_detector(family):
     return det
 
 
+SIM_SOURCES = ("blender", "isaac-sim", "frcsim-opencv", "frcsim")
+
+
+def sensor_gamma(meta: dict) -> float:
+    """The output transfer curve's gamma of a dataset's cameras: recorded in photonvision.json
+    (cameras.gamma); older simulated datasets used 2.2; anything else is taken as linear."""
+    g = (meta.get("cameras") or {}).get("gamma")
+    if g is not None:
+        return float(g)
+    return 2.2 if meta.get("source") in SIM_SOURCES else 1.0
+
+
 def validate(root, cams=(0, 1), stride=1, max_frames=None, border_px=6, min_margin=20.0, min_px_per_cell=4.5,
-             log=print) -> dict:
+             as_recorded=False, log=print) -> dict:
+    """Detect tags and compare their corners with the ground-truth projection.
+
+    By default each image is first linearized with the sensor's gamma, so the check measures
+    geometry. Blur in linear light followed by a gamma curve moves edges toward the dark side, so
+    on gamma-encoded images a blurred tag's corners land inward by roughly the blur size (about 1 px
+    per px of sigma past 0.3 px) on real cameras too. as_recorded=True detects on the images as
+    written, to measure that."""
     root = Path(root)
     meta = json.loads((root / "photonvision.json").read_text(encoding="utf-8"))
+    gamma = 1.0 if as_recorded else sensor_gamma(meta)
+    lut = np.round(255 * (np.arange(256) / 255.0) ** gamma).astype(np.uint8) if gamma != 1.0 else None
     family = meta.get("tag_family") or "tag36h11"
     size = meta.get("tag_size_m") or 0.1651
     tags = read_field(root / "field.json")
     det = make_detector(family)
     min_edge = min_px_per_cell * _FAMILY_CELLS[family][0]
     report = {"dataset": str(root), "family": family, "detector_pixel_offset": DETECTOR_PIXEL_OFFSET,
+              "linearized_gamma": gamma,
               "min_tag_edge_px": min_edge, "cams": {}}
     all_err = []
     for c in cams:
@@ -122,6 +145,8 @@ def validate(root, cams=(0, 1), stride=1, max_frames=None, border_px=6, min_marg
         errs, signed, per_tag, missed, spurious, n_vis = [], [], {}, 0, 0, 0
         for (ts, fname), T in zip(rows, T_wc):
             img = cv2.imread(str(root / "mav0" / f"cam{c}" / "data" / fname.strip()), cv2.IMREAD_GRAYSCALE)
+            if lut is not None:
+                img = cv2.LUT(img, lut)
             expected = {}
             in_view = set()  # facing the camera and in front, checked or not
             for tag in tags:

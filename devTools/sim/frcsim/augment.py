@@ -8,11 +8,12 @@
   obstruction on every camera image.
 - insert_tags: draw AprilTags from a WPILib layout (in the dataset's world frame) into the images,
   through the ground-truth camera pose, intrinsics and distortion, brightness-matched to the local
-  image. Tags are always drawn in front (no occlusion by real objects). Writes field.json so
-  `frcsim validate` checks the result against the stock detector. Keep blur_sigma small: the
-  AprilTag detector moves corners outward or inward by roughly 1 px per px of Gaussian blur
-  (measured: sigma 0.3 -> 0.32 px mean error, 0.6 -> 0.69 px, 1.0 -> 1.07 px), symmetric around
-  the tag, so blur biases range more than bearing.
+  image, in linear light (the dataset's gamma from photonvision.json). With occlusion=True, real
+  objects in front of a tag (from stereo depth, realtags.OcclusionMasker) hide it; otherwise tags
+  are always drawn in front. realtags.place_tags finds a layout on the scene's real surfaces.
+  Writes field.json so `frcsim validate` checks the result against the stock detector. Blur in
+  linear light followed by the gamma curve pulls corners inward by about the blur size on
+  gamma-encoded images (see README, *Cameras*); validation linearizes, so it measures geometry.
 
 The source dataset is never modified: the destination is a copy (images hard-linked where the
 filesystem allows, until a step rewrites them).
@@ -160,8 +161,12 @@ def augment_photometric(src, dst, seed=0, gain=1.0, gamma=1.0, noise_e=0.0, flic
     log(f"[augment] photometric: {n} images -> {dst}")
 
 
-def insert_tags(src, dst, layout, family="tag36h11", tag_size=0.1651, blur_sigma=0.3, log=print):
+def insert_tags(src, dst, layout, family="tag36h11", tag_size=0.1651, blur_sigma=0.3, occlusion=False, log=print):
     src, dst = _copy_dataset(src, dst)
+    from .realtags import OcclusionMasker
+    from .validate import sensor_gamma
+
+    gamma = sensor_gamma(json.loads((dst / "photonvision.json").read_text(encoding="utf-8")))
     from .fields import _FAMILY_CELLS
 
     black, total = _FAMILY_CELLS[family]
@@ -178,10 +183,11 @@ def insert_tags(src, dst, layout, family="tag36h11", tag_size=0.1651, blur_sigma
         cam_d = {"fx": pad.fx, "fy": pad.fy, "cx": pad.cx, "cy": pad.cy}
         frames = _frames(dst, cam)
         T_wc, _ = camera_poses(dst, c, np.array([f[0] for f in frames], dtype=np.int64))
+        masker = OcclusionMasker(src, c) if occlusion else None
         for (ts, fn), T in zip(frames, T_wc):
             p = dst / "mav0" / cam / "data" / fn
             img = cv2.imread(str(p), cv2.IMREAD_UNCHANGED)
-            lin = (img.astype(np.float32) / 255.0) ** 2.2
+            lin = (img.astype(np.float32) / 255.0) ** gamma
             gray = lin if lin.ndim == 2 else lin.mean(axis=2)
 
             def shade(tag, gray=gray, T=T):
@@ -200,13 +206,16 @@ def insert_tags(src, dst, layout, family="tag36h11", tag_size=0.1651, blur_sigma
             if alpha.max() <= 0:
                 continue
             color, alpha = dmap.apply(color), dmap.apply(alpha)
+            if masker is not None:
+                vis = masker.visible(ts, fn, T, tag_dicts)
+                color, alpha = color * vis, alpha * vis
             if blur_sigma > 0:
                 color = cv2.GaussianBlur(color, (0, 0), blur_sigma)
                 alpha = cv2.GaussianBlur(alpha, (0, 0), blur_sigma)
             if lin.ndim == 3:
                 color, alpha = color[..., None], alpha[..., None]
             out = lin * (1 - alpha) + color
-            out = np.clip(np.clip(out, 0, 1) ** (1 / 2.2) * 255, 0, 255).round().astype(img.dtype)
+            out = np.clip(np.clip(out, 0, 1) ** (1 / gamma) * 255, 0, 255).round().astype(img.dtype)
             ok, buf = cv2.imencode(".png", out)
             _rewrite(p, buf.tobytes())
             n += 1
@@ -214,5 +223,6 @@ def insert_tags(src, dst, layout, family="tag36h11", tag_size=0.1651, blur_sigma
     if fj.exists():
         fj.unlink()
     shutil.copy2(layout, fj)
-    _meta_note(dst, f"inserted {len(tags)} {family} tags from {layout.name}", tag_family=family, tag_size_m=tag_size)
+    _meta_note(dst, f"inserted {len(tags)} {family} tags from {layout.name}" + (" with stereo occlusion" if occlusion else ""),
+               tag_family=family, tag_size_m=tag_size)
     log(f"[augment] tags: drew into {n} images -> {dst}")

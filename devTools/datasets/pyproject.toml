@@ -1,0 +1,20 @@
+[project]
+name = "vioconv"
+version = "0.1.0"
+description = "photonvision-vio dataset converters: public VIO datasets -> the internal EuRoC-layout format (development only)"
+requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+dependencies = ["numpy>=2.0", "pyyaml>=6.0"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["vioconv*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
