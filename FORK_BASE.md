@@ -31,6 +31,7 @@ git cherry-pick -x <commit>
 | `shared/common.gradle` | Test task: the `photonvision.updateGolden` system property (set by `-PupdateGolden`), `test-resources/golden/` declared as a test input, and the test task never up to date in update mode. Used by the golden-output tests. |
 | `photon-client/pnpm-workspace.yaml` | Added, copied from upstream `main`. It lets the build scripts of `@parcel/watcher`, `core-js` and `vue-demi` run. Without it, current pnpm 10.x stops with `ERR_PNPM_IGNORED_BUILDS`. |
 | `photon-core/.../objects/RubikObjectDetector.java` | `RubikJNI.create` called with only the model path, matching rubik_jni `v2026.0.1`. The model-version argument from upstream #2325 is dropped. This affects only the Rubik Pi NPU, which this fork doesn't target. |
+| `photon-targeting/.../estimation/RotTrlTransform3d.java` and `RotTrlTransform3d.h` | **Bug fix.** The two-pose constructor `RotTrlTransform3d(initial, last)` now computes R_last·R_initial⁻¹, so `apply(initial)` returns `last`. Upstream used `last − initial` (R_initial⁻¹·R_last), which is wrong unless the rotations commute (about 26° off in a general 3D case). Nothing in this repo calls it; it changes results only for external photon-lib users of that constructor. Python has no such constructor. Regression tests are in `EstimationGeometryTest` and `RotTrlTransform3dTest.cpp`. Worth offering upstream. |
 
 ## Upstream commits cherry-picked since the fork
 

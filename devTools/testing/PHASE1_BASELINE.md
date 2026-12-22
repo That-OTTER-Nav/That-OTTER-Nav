@@ -147,12 +147,37 @@ Goldens: `test-resources/golden/apriltag/*.json`.
 
 ---
 
+## 3b. Estimation tests (step 2, done)
+
+`photon-targeting/src/test/java/org/photonvision/estimation/`: 47 synthetic known-answer tests. Each projects tag corners from a known camera pose through a known camera, then checks that the code recovers the pose. No images are involved.
+
+| File | Covers |
+|---|---|
+| `EstimationTestUtil` | 1280×800 camera (fx 600), an optional OPENCV5 wide-lens distortion, projection that fails on off-image corners, noise, pose asserts |
+| `OpenCVHelpTest` | NWU↔EDN axis mapping and round trips (including near 180°), Mat conversions, `reorderCircular`, corner/point helpers, bounding shapes, exact projection of known points, `distortPoints` vs OpenCV, undistortion |
+| `SolvePnpTest` | IPPE square on 6 camera poses (0.6–6 m, oblique, pitched, rolled), with and without distortion; alternate-solution behavior; noise statistics; degenerate input; SQPnP with two tags |
+| `VisionEstimationTest` | `getVisibleLayoutTags`; `estimateCamPosePNP` invalid inputs, single tag and multi-tag on the **2024 field**, unknown tags ignored, multi-tag vs single-tag under noise; **constrained solvePnP** (native), heading free and gyro-weighted |
+| `EstimationGeometryTest` | `RotTrlTransform3d`, `CameraTargetRelation`, `TargetModel` |
+
+**Coverage:** `org.photonvision.estimation` went from 0% to **90.8% line / 68.4% branch**. `photon-targeting` went from 23.5% to 34.6% line, and all Java from 48.4% to **51.5%**.
+
+**Tolerances (clean corners):** 0.02% of distance in translation, 0.02° in rotation, 0.01 px reprojection. With lens distortion: 0.1° and 0.05 px (see finding 3).
+
+### Findings
+
+1. **Upstream bug, fixed in this fork: `RotTrlTransform3d(Pose3d initial, Pose3d last)`** (Java and C++). It set `rot = last − initial` (R_initial⁻¹·R_last), but `apply()` left-multiplies, so mapping `initial` onto `last` needs R_last·R_initial⁻¹. It was correct only when the rotations commute, such as pure yaw; a general 3D case was about 26° off. Nothing in this repo calls it, but it's public photon-lib API, so the fix is listed in `FORK_BASE.md`. Regression tests: `EstimationGeometryTest.twoPoseConstructor*` and `photon-targeting/src/test/native/cpp/RotTrlTransform3dTest.cpp`.
+2. **IPPE degeneracy: an exactly head-on, centered tag.** With perfect corners of a tag exactly fronto-parallel on the optical axis, `solvePNP_SQUARE` returns a 180°-flipped pose for both solutions, with about 35 px reprojection error. It does report `ambiguity = 1.0`, so ambiguity filtering rejects it. A 1 cm offset avoids it. Real noise makes the exact case unlikely, but VIO code reusing this solver should check ambiguity and reprojection error.
+3. **Undistortion residual.** OpenCV's iterative `undistortImagePoints` is accurate to under 0.02 px in the image center, but leaves about 0.17 px at the strongly distorted edges of a wide lens. `solvePnP` with distortion inherits this, so near-frontal close tags see up to 0.05° rotation error. This matters for VIO feature tracking near image edges.
+4. **Multi-tag accuracy at distance is limited by rotation, not depth.** For tags 3 and 4 (coplanar, 0.57 m apart, about 31 px wide at 3 m) with 0.3 px corner noise, the median camera-position error is **0.28 m single-tag vs 0.09 m multi-tag**. Most of it is rotation error (about 1.7°) times distance. Depth error alone is about 1.6 cm. This supports the plan's fusion modes: gyro heading (mode b, or WPILib in mode c) removes the dominant error term.
+
+---
+
 ## 4. Proposed order of work
 
 | # | Work | Why first |
 |---|---|---|
 | 1 ✅ | Golden-output harness + AprilTag (single tag **and multi-tag**) goldens | The pose path VIO will build on; tightest regression net |
-| 2 | Direct tests for `photon-targeting` `estimation` (PnP, OpenCV helpers) | Shared by AprilTag multi-tag and future VIO |
+| 2 ✅ | Direct tests for `photon-targeting` `estimation` (PnP, OpenCV helpers) | Shared by AprilTag multi-tag and future VIO |
 | 3 | Calibration reference results (OpenCV + mrcal) | VIO accuracy depends on calibration; Phase 8 baseline |
 | 4 | Cross-language packet fixtures + NT topic contract test | Protects the robot-side API that modes (b) and (c) will extend |
 | 5 | Goldens for ArUco, reflective, colored shape; mocked OD post-processing | Completes the plan's pipeline list |

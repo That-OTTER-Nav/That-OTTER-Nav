@@ -45,8 +45,17 @@ public class RotTrlTransform3d {
         this.trl = trl;
     }
 
+    /**
+     * The rotation-translation transformation that maps {@code initial} onto {@code last}, i.e.
+     * {@code new RotTrlTransform3d(initial, last).apply(initial)} equals {@code last}.
+     *
+     * @param initial The pose before the transformation
+     * @param last The pose after the transformation
+     */
     public RotTrlTransform3d(Pose3d initial, Pose3d last) {
-        this.rot = last.getRotation().minus(initial.getRotation());
+        // apply() left-multiplies rotations, so this must be R_last * R_initial^-1. (Upstream used
+        // last.minus(initial) = R_initial^-1 * R_last, which is only right for commuting rotations.)
+        this.rot = initial.getRotation().unaryMinus().rotateBy(last.getRotation());
         this.trl = last.getTranslation().minus(initial.getTranslation().rotateBy(rot));
     }
 
