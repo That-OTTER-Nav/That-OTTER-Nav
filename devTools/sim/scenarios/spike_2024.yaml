@@ -1,0 +1,33 @@
+# Phase 5 spike (devTools/sim/PHASE5_START.md): 2024 field, stereo 1280x800 ~70 deg HFOV, 10 cm
+# baseline, triggered together; a ~10 s loop around the blue stage passing the amp and speaker at ~2 m/s with turns.
+# Exports cam0/cam1 at 60 FPS, ground truth at 200 Hz, and validates tag corners.
+name: spike_2024
+seed: 1234
+description: Phase 5 spike - 2024 field loop around the blue stage, swerve, arena lighting
+field: {year: 2024}
+robot:
+  drivetrain: swerve
+  motion:
+    type: path
+    max_speed: 2.0
+    max_accel: 3.0
+    max_lateral_accel: 3.0
+    segments:
+      - waypoints: [[6.5, 6.6], [3.0, 6.9], [1.7, 6.0], [1.6, 4.6], [2.6, 3.0], [5.6, 2.2], [7.2, 3.2], [6.4, 5.4], [3.4, 5.6]]
+    heading: {keyframes: [[1.5, 160], [3.5, 120], [5.0, 180], [7.0, 210], [9.5, 170], [11.5, 180]]}
+  imu: {preset: navx2_mxp, offset_m: [0.05, 0.02, 0.18]}
+  cameras:
+    mount: {xyz_m: [0.3, 0.0, 0.45], tilt_up_deg: 12}
+    baseline_m: 0.10
+    resolution: [1280, 800]
+    hfov_deg: 70
+    fps: 60
+    exposure_ms: 1.0
+conditions:
+  lighting: arena
+  motion_blur: true
+  crowd_density: 0.5
+  clutter: 10
+disturbances:
+  vibration: {preset: auto, scale: 1.0}
+render: {backend: blender, engine: cycles, samples: 24, denoise: true}

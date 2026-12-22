@@ -19,6 +19,7 @@ package org.photonvision.vision.pipe.impl;
 
 import edu.wpi.first.apriltag.AprilTagDetection;
 import edu.wpi.first.apriltag.AprilTagDetector;
+import java.util.ArrayList;
 import java.util.List;
 import org.photonvision.vision.apriltag.AprilTagFamily;
 import org.photonvision.vision.opencv.CVMat;
@@ -54,7 +55,47 @@ public class AprilTagDetectionPipe
             return List.of();
         }
 
-        return List.of(ret);
+        var out = new ArrayList<AprilTagDetection>(ret.length);
+        for (var det : ret) {
+            out.add(toOpenCvPixelConvention(det));
+        }
+        return out;
+    }
+
+    /**
+     * The AprilTag library places pixel centers at half-integer coordinates (the first pixel spans
+     * [0, 1) and its center is at 0.5). OpenCV, camera calibration and every downstream consumer
+     * (solvePnP, the homography pose estimator, the published target corners) place pixel centers at
+     * integer coordinates. Left as is, every corner is biased by half a pixel down and to the right,
+     * which shows up as a small, consistent angular bias in every pose estimate.
+     */
+    static final double PIXEL_CENTER_OFFSET = 0.5;
+
+    /**
+     * Returns a copy of the detection with its corners, center and homography moved from the AprilTag
+     * library's pixel convention into OpenCV's (subtract 0.5 px in x and y).
+     */
+    static AprilTagDetection toOpenCvPixelConvention(AprilTagDetection det) {
+        double[] corners = det.getCorners().clone();
+        for (int i = 0; i < corners.length; i++) {
+            corners[i] -= PIXEL_CENTER_OFFSET;
+        }
+        // Row-major 3x3 homography H mapping ideal tag coordinates to pixels. Translating the
+        // pixel frame by -0.5 px is H' = T * H with T = [[1, 0, -0.5], [0, 1, -0.5], [0, 0, 1]].
+        double[] h = det.getHomography().clone();
+        for (int col = 0; col < 3; col++) {
+            h[col] -= PIXEL_CENTER_OFFSET * h[6 + col];
+            h[3 + col] -= PIXEL_CENTER_OFFSET * h[6 + col];
+        }
+        return new AprilTagDetection(
+                det.getFamily(),
+                det.getId(),
+                det.getHamming(),
+                det.getDecisionMargin(),
+                h,
+                det.getCenterX() - PIXEL_CENTER_OFFSET,
+                det.getCenterY() - PIXEL_CENTER_OFFSET,
+                corners);
     }
 
     @Override

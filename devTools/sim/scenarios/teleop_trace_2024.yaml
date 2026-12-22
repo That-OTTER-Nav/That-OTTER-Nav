@@ -1,0 +1,13 @@
+# Replayed teleop trace (scenarios/traces/teleop_2024_blue.csv): any (t, x, y, yaw) log, e.g. an
+# AdvantageScope odometry export, drives the robot; the trace is smoothed and spline-fitted.
+name: teleop_trace_2024
+seed: 4242
+description: 2024 field, replayed teleop trace (synthetic fixture), swerve, Pigeon 2, 2 other robots
+field: {year: 2024, cad: true}
+robot:
+  drivetrain: swerve
+  motion: {type: trace, trace_csv: traces/teleop_2024_blue.csv, smooth_s: 0.06}
+  imu: {preset: pigeon2}
+  cameras: {mount: {xyz_m: [0.3, 0.0, 0.45], tilt_up_deg: 12}, sensor: ov9782, lens: wide_100}
+conditions: {lighting: arena}
+disturbances: {occluders: {random_robots: 2}}

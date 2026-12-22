@@ -1,0 +1,37 @@
+[project]
+name = "frcsim"
+version = "0.1.0"
+description = "photonvision-vio simulation: FRC field scenarios exported as EuRoC-layout datasets (development only)"
+requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "opencv-python-headless>=4.9",
+    "pyyaml>=6.0",
+    # WPILib's AprilTag detector and field layouts: the same native library PhotonVision calls.
+    "robotpy-apriltag>=2026.2.1,<2027",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+frcsim = "frcsim.cli:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["frcsim*"]
+
+[tool.setuptools.package-data]
+frcsim = ["*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "blender: renders with Blender (skipped when Blender is not installed)",
+    "isaac: renders with Isaac Sim (skipped when Isaac Sim is not installed)",
+]

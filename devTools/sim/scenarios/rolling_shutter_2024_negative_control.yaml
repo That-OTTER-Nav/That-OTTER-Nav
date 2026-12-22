@@ -1,0 +1,19 @@
+# Negative control: the spike scenario with a rolling shutter (12 ms readout). Global-shutter
+# VIO should degrade here; if it doesn't, the benchmark isn't sensitive to shutter effects.
+name: rolling_shutter_2024_negative_control
+seed: 1234
+description: spike_2024 path with a 12 ms rolling-shutter readout (negative control)
+field: {year: 2024}
+robot:
+  drivetrain: swerve
+  motion:
+    max_speed: 2.0
+    segments:
+      - waypoints: [[6.5, 6.6], [3.0, 6.9], [1.7, 6.0], [1.6, 4.6], [2.6, 3.0], [5.6, 2.2], [7.2, 3.2], [6.4, 5.4], [3.4, 5.6]]
+    heading: {keyframes: [[1.5, 160], [3.5, 120], [5.0, 180], [7.0, 210], [9.5, 170], [11.5, 180]]}
+  imu: {preset: navx2_mxp, offset_m: [0.05, 0.02, 0.18]}
+  cameras:
+    mount: {xyz_m: [0.3, 0.0, 0.45], tilt_up_deg: 12}
+    shutter: {type: rolling, readout_ms: 12.0}
+conditions: {lighting: arena}
+render: {backend: blender}  # Cycles: Isaac Sim has no rolling shutter

@@ -16,10 +16,18 @@ plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
     imu0/                      optional (mode a needs no IMU)
       data.csv                 "#timestamp [ns],w_RS_S_x [rad s^-1],w_RS_S_y,w_RS_S_z,a_RS_S_x [m s^-2],a_RS_S_y,a_RS_S_z"
       sensor.yaml              noise densities, random walks, T_BS, rate
+      heading.csv              optional: "#timestamp [ns],yaw [rad],yaw_rate [rad s^-1]", the device's fused
+                               heading (FRC IMUs that report only yaw have this and no data.csv)
     state_groundtruth_estimate0/   optional
       data.csv                 "#timestamp [ns],p_RS_R_x [m],p_RS_R_y,p_RS_R_z,q_RS_w,q_RS_x,q_RS_y,q_RS_z[,v...,b_w...,b_a...]"
+    odometry0/                 optional: wheel odometry of the chassis (WPILib robot frame)
+      data.csv                 "#timestamp [ns],x [m],y [m],yaw [rad],vx [m s^-1],vy [m s^-1],omega [rad s^-1]"
+                               (pose in the field frame; velocities measured, in the robot frame)
+      sensor.yaml              T_BS: body (IMU) -> chassis frame, rate
   photonvision.json            photonvision-vio metadata (below)
   field.json                   optional: AprilTag field layout (WPILib AprilTagFieldLayout JSON)
+  sim/                         simulated datasets only: scenario.yaml (resolved, with seed), manifest.json,
+                               camera_poses.csv (exact world-from-optical pose per frame), validation.json
 ```
 
 ## Conventions
@@ -32,9 +40,17 @@ plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
 - **Calibration:** `sensor.yaml` follows the EuRoC/Kalibr fields: `camera_model: pinhole`,
   `intrinsics: [fu, fv, cu, cv]`, `distortion_model: radial-tangential` (or `equidistant`),
   `distortion_coefficients`, `resolution: [w, h]`, `rate_hz`, and `T_BS` as a 4x4 row-major
-  `data:` list.
-- **Images:** PNG, lossless. Stereo frames from a triggered pair share a timestamp; free-running
+  `data:` list. Radial-tangential may add `distortion_k3` and `distortion_rational: [k4, k5, k6]`,
+  which together give OpenCV's 8-coefficient rational model (k1, k2, p1, p2, k3, k4, k5, k6).
+- **Images:** PNG, lossless: one channel for mono cameras, BGR for color ones
+  (`photonvision.json` `cameras.color`). Stereo frames from a triggered pair share a timestamp; free-running
   cameras keep their own timestamps and are paired by `StereoSynchronizer`.
+
+- **Angles:** yaw columns (`imu0/heading.csv`, `odometry0/data.csv`) are wrapped to [-pi, pi);
+  take differences with wrap-around. Orientations in ground truth are quaternions.
+- **Pixel coordinates:** `sensor.yaml` intrinsics use the OpenCV convention (the first pixel's
+  center is (0, 0)). The AprilTag detector reports corners with pixel centers at +0.5; subtract
+  0.5 before using its corners with these intrinsics (see devTools/sim/README.md, *Validation*).
 
 ## photonvision.json
 
@@ -51,6 +67,14 @@ plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
   "notes": "free text: scenario, conditions, known issues"
 }
 ```
+
+The simulator adds `scenario`, `field_variant`, `tag_family`, `tag_size_m` (black-border edge),
+`shutter`, `exposure_ms`, `drivetrain` and `cameras`; `frcsim augment` appends an `augmentations` list.
+`cameras` describes the sensor and lens: `sensor` (preset name or null), `color` (`gray` or
+`color`), `cfa` (Bayer order, color only), `bit_depth`, `gamma` (output transfer curve; 1 is
+linear), `resolution`, and `lens` (`projection`, `hfov_deg`, `vignetting_power`, `blur_px`
+[center, corner], `lateral_ca_px`, and `fit_error_px`, how far the calibration in sensor.yaml is
+from the lens's ideal projection).
 
 `seed` (and the scenario files it refers to) must reproduce the dataset exactly. Dataset files are
 git-ignored (`devTools/datasets/data/`); only converters, scenario definitions and small test

@@ -1,0 +1,285 @@
+"""Scenario files (YAML) -> fully resolved simulation objects.
+
+A scenario plus a seed determines the dataset. Every random choice draws from a named stream,
+`rng(name)`, seeded from (seed, crc32(name)), so streams don't shift when another part of the
+scenario changes. See scenarios/README.md for the schema.
+"""
+
+from __future__ import annotations
+
+import copy
+import zlib
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import yaml
+
+from . import camera as cam
+from . import disturbances as dist
+from . import fields
+from . import geometry as geo
+from . import imu
+from .motion import ScriptedPath, TeleopTrace
+from .trajectory import Trajectory
+
+DEFAULTS = {
+    "name": "unnamed",
+    "seed": 0,
+    "description": "",
+    "field": {"year": 2024, "variant": None, "tags": True, "mesh": None, "cad": False},
+    "timing": {"start_s": 1.0, "lead_s": 0.5, "hold_s": 0.5, "duration_s": None},
+    "robot": {
+        "drivetrain": "swerve",
+        "frame_m": [0.8, 0.8, 0.25],
+        "motion": {
+            "type": "path",
+            "max_speed": 2.0,
+            "max_accel": 3.0,
+            "max_lateral_accel": 3.0,
+            "pause_s": 0.3,
+            "heading": "tangent",
+            "segments": [],
+            "trace_csv": None,
+            "trace_yaw_degrees": False,
+            "smooth_s": 0.05,
+        },
+        "imu": {"preset": "navx2_mxp", "offset_m": [0.0, 0.0, 0.15], "yaw_deg": 0.0, "overrides": {}},
+        "cameras": {
+            "mount": {"xyz_m": [0.25, 0.0, 0.45], "tilt_up_deg": 15.0, "yaw_deg": 0.0, "roll_deg": 0.0},
+            "baseline_m": 0.10,
+            "resolution": [1280, 800],
+            "hfov_deg": 70.0,
+            "fps": 60.0,
+            "exposure_ms": 1.0,
+            "distortion": [0.0, 0.0, 0.0, 0.0, 0.0],
+            "shutter": {"type": "global", "readout_ms": 0.0},
+            "color": "gray",
+            "noise": {"full_well_e": 8000.0, "read_noise_e": 3.0, "gamma": 2.2},
+        },
+    },
+    "conditions": {
+        "lighting": "arena",
+        "brightness": 1.0,
+        "flicker": {"hz": 120.0, "depth": 0.0},
+        "motion_blur": True,
+        "crowd_density": 0.5,
+        "clutter": 12,
+        "background": "stands",
+    },
+    "disturbances": {
+        "vibration": {"preset": "auto", "scale": 1.0},
+        "impacts": [],
+        "random_impacts": None,
+        "wheel_slip": {},
+        "occluders": {"robots": [], "random_robots": 0},
+        "lens_obstruction": None,
+        "dust": [],
+        "random_dust": None,
+        "dropouts": [],
+        "random_dropouts": None,
+    },
+    "render": {"backend": "isaac", "engine": "cycles", "samples": 32, "denoise": True, "max_frames": None},
+    "outputs": {"gt_rate_hz": 200.0, "odometry_rate_hz": 50.0, "images": True},
+}
+
+
+def deep_merge(base, over):
+    out = copy.deepcopy(base)
+    for k, v in (over or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = deep_merge(out[k], v)
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def load(path_or_dict, seed=None, overrides=None) -> dict:
+    if isinstance(path_or_dict, (str, Path)):
+        p = Path(path_or_dict)
+        with open(p, encoding="utf-8") as f:
+            raw = yaml.safe_load(f) or {}
+        raw.setdefault("name", p.stem)
+        base_dir = p.parent
+    else:
+        raw = dict(path_or_dict)
+        base_dir = Path.cwd()
+    raw = _expand_presets(raw)
+    cfg = deep_merge(DEFAULTS, raw)
+    if overrides:
+        cfg = deep_merge(cfg, _expand_presets(overrides))
+    if seed is not None:
+        cfg["seed"] = int(seed)
+    cfg["_base_dir"] = str(base_dir.resolve())
+    return cfg
+
+
+def _expand_presets(raw: dict) -> dict:
+    """Camera sensor/lens presets sit between the defaults and what the scenario sets itself."""
+    cams = ((raw or {}).get("robot") or {}).get("cameras")
+    if not cams or not ("sensor" in cams or "lens" in cams):
+        return raw
+    from . import optics
+
+    if cams.get("lens") is not None and ({"hfov_deg", "distortion"} & set(cams)):
+        raise ValueError("robot.cameras: set either lens (which defines hfov and distortion) or hfov_deg/distortion")
+    out = copy.deepcopy(raw)
+    out["robot"]["cameras"] = optics.expand_camera(cams)
+    return out
+
+
+def rng_for(seed: int, name: str) -> np.random.Generator:
+    return np.random.default_rng([int(seed) & 0xFFFFFFFF, zlib.crc32(name.encode())])
+
+
+@dataclass
+class Occluder:
+    """Another robot moving through the scene (a box)."""
+
+    size: tuple
+    color: tuple
+    path: ScriptedPath
+
+
+@dataclass
+class Sim:
+    cfg: dict
+    field: fields.FieldSpec
+    trajectory: Trajectory
+    rig: cam.StereoRig
+    T_CS: np.ndarray
+    imu_params: dict
+    t0: float
+    t1: float
+    frame_times: np.ndarray
+    occluders: list
+
+    def rng(self, name) -> np.random.Generator:
+        return rng_for(self.cfg["seed"], name)
+
+    def T_S_cam(self, i):
+        return geo.inv_T(self.T_CS) @ self.rig.T_chassis_cam(i)
+
+    def T_world_cam(self, i, t):
+        """World-from-camera (optical) at times t, shape (N, 4, 4)."""
+        b = self.trajectory.body(t)
+        return b.T @ self.T_S_cam(i)
+
+
+def build(cfg: dict) -> Sim:
+    seed = cfg["seed"]
+    fc = cfg["field"]
+    field = fields.load_field(fc["year"], fc.get("variant"), tags=bool(fc.get("tags", True)))
+    rc = cfg["robot"]
+    mc = rc["motion"]
+    timing = cfg["timing"]
+    t_motion = timing["start_s"] + timing["lead_s"]
+    if mc["type"] == "path":
+        if not mc["segments"]:
+            raise ValueError("motion.type path needs at least one segment")
+        planar = ScriptedPath(
+            mc["segments"],
+            rc["drivetrain"],
+            mc["heading"],
+            mc["max_speed"],
+            mc["max_accel"],
+            mc["max_lateral_accel"],
+            mc["pause_s"],
+            start_time_s=t_motion,
+        )
+    elif mc["type"] == "trace":
+        csv = Path(cfg["_base_dir"]) / mc["trace_csv"]
+        planar = TeleopTrace.from_csv(csv, smooth_s=mc["smooth_s"], yaw_in_degrees=mc["trace_yaw_degrees"], start_time_s=t_motion)
+    else:
+        raise ValueError(f"unknown motion type {mc['type']!r}")
+
+    t0 = float(timing["start_s"])
+    t1 = planar.end_time + float(timing["hold_s"])
+    if timing.get("duration_s"):
+        t1 = t0 + float(timing["duration_s"])
+
+    ic = rc["imu"]
+    T_CS = geo.mount_transform(ic["offset_m"], 0.0, 0.0, ic["yaw_deg"])
+
+    dc = cfg["disturbances"]
+    disturbances = []
+    vc = dc.get("vibration") or {}
+    vpreset = vc.get("preset", "auto")
+    if vpreset == "auto":
+        vpreset = rc["drivetrain"]
+    if vpreset != "none" and vc.get("scale", 1.0) > 0:
+        disturbances.append(
+            dist.Vibration(
+                vpreset,
+                float(vc.get("scale", 1.0)),
+                t0 - 0.1,
+                t1 + 0.1,
+                lambda t: np.linalg.norm(planar.eval(t).vxy, axis=1),
+                lambda t: planar.eval(t).dyaw,
+                rng_for(seed, "vibration"),
+            )
+        )
+    for imp in dc.get("impacts") or []:
+        disturbances.append(dist.Impact(**imp))
+    ri = dc.get("random_impacts")
+    if ri:
+        disturbances.extend(
+            dist.random_impacts(
+                rng_for(seed, "impacts"),
+                t_motion,
+                planar.end_time,
+                ri.get("rate_hz", 0.2),
+                tuple(ri.get("dv_range", (0.2, 1.0))),
+                tuple(ri.get("peak_g_range", (3.0, 12.0))),
+                ri.get("kick_dps", 60.0),
+            )
+        )
+    traj = Trajectory(planar, disturbances, T_CS)
+
+    cc = rc["cameras"]
+    w, h = cc["resolution"]
+    if cc.get("lens"):
+        from . import optics
+
+        lens = optics.Lens.from_config(cc["lens"])
+        f, coeffs, _ = optics.fit_lens(lens, w, h)
+        model = cam.CameraModel(int(w), int(h), f, f, (w - 1) / 2.0, (h - 1) / 2.0, coeffs)
+    else:
+        model = cam.CameraModel.from_hfov(w, h, cc["hfov_deg"], cc["distortion"])
+    mount = cc["mount"]
+    rig = cam.StereoRig(
+        model,
+        float(cc["baseline_m"]),
+        cam.rig_mount(mount["xyz_m"], mount.get("tilt_up_deg", 0.0), mount.get("yaw_deg", 0.0), mount.get("roll_deg", 0.0)),
+    )
+    fps = float(cc["fps"])
+    n_frames = int(np.floor((t1 - t0) * fps)) + 1
+    frame_times = t0 + np.arange(n_frames) / fps
+    mf = cfg["render"].get("max_frames")
+    if mf:
+        frame_times = frame_times[: int(mf)]
+
+    occ = _occluders(cfg, field, rng_for(seed, "occluders"), t_motion, t1)
+    return Sim(cfg, field, traj, rig, T_CS, imu.preset(ic["preset"], ic.get("overrides")), t0, t1, frame_times, occ)
+
+
+def _occluders(cfg, field, rng, t_start, t_end):
+    oc = cfg["disturbances"].get("occluders") or {}
+    out = []
+    colors = [(0.7, 0.1, 0.1), (0.1, 0.2, 0.7)]
+    for r in oc.get("robots") or []:
+        p = ScriptedPath(r["segments"], "swerve", "tangent", r.get("max_speed", 2.5), r.get("max_accel", 3.0), 3.0,
+                         r.get("pause_s", 0.3), start_time_s=t_start + r.get("delay_s", 0.0))
+        out.append(Occluder(tuple(r.get("size_m", [0.9, 0.9, 1.0])), tuple(r.get("color", colors[len(out) % 2])), p))
+    for k in range(int(oc.get("random_robots", 0))):
+        pts = np.column_stack([rng.uniform(1.5, field.length - 1.5, 4), rng.uniform(1.0, field.width - 1.0, 4)])
+        p = ScriptedPath([{"waypoints": pts.tolist()}], "swerve", "tangent", rng.uniform(1.5, 3.0), 3.0, 3.0, 0.0,
+                         start_time_s=t_start + rng.uniform(0, 1.0))
+        size = (rng.uniform(0.75, 1.0), rng.uniform(0.75, 1.0), rng.uniform(0.5, 1.2))
+        out.append(Occluder(size, colors[k % 2], p))
+    return out
+
+
+def resolved_yaml(cfg: dict) -> str:
+    c = {k: v for k, v in cfg.items() if not k.startswith("_")}
+    return yaml.safe_dump(c, sort_keys=False)
