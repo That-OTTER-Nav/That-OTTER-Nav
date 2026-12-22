@@ -53,8 +53,15 @@ public class ComputeManagerTest {
         final boolean supported;
         final List<CpuSet> calls = new ArrayList<>();
 
+        final Optional<CpuSet> allowed;
+
         FakeAffinity(boolean supported) {
+            this(supported, Optional.empty());
+        }
+
+        FakeAffinity(boolean supported, Optional<CpuSet> allowed) {
             this.supported = supported;
+            this.allowed = allowed;
         }
 
         public boolean isSupported() {
@@ -67,7 +74,7 @@ public class ComputeManagerTest {
         }
 
         public Optional<CpuSet> getForCurrentThread() {
-            return Optional.empty();
+            return allowed;
         }
     }
 
@@ -104,6 +111,21 @@ public class ComputeManagerTest {
         assertEquals(Optional.of(CpuSet.parse("0-7")), m.applyToCurrentThread(ThreadRole.VIO));
         assertEquals(Optional.of(CpuSet.parse("0-3")), m.applyToCurrentThread(ThreadRole.BACKGROUND));
         assertEquals(List.of(CpuSet.parse("4-7"), CpuSet.parse("0-7"), CpuSet.parse("0-3")), aff.calls);
+    }
+
+    /** The stock Orange Pi image's service runs with AllowedCPUs=4-7 (the A76 cores). */
+    @Test
+    public void selectionsStayWithinTheProcessAllowedCpus() {
+        var aff = new FakeAffinity(true, Optional.of(CpuSet.parse("4-7")));
+        var m = new ComputeManager(cfg("big", "2-5", "little"), RK3588, aff);
+        assertEquals(Optional.of(CpuSet.parse("4-7")), m.allowedCpus());
+        assertEquals(Optional.of(CpuSet.parse("4-7")), m.applyToCurrentThread(ThreadRole.VISION));
+        // Partly allowed: limited to the allowed part.
+        assertEquals(Optional.of(CpuSet.parse("4-5")), m.applyToCurrentThread(ThreadRole.VIO));
+        // Entirely outside (the A55s): left unpinned rather than failing in sched_setaffinity.
+        assertEquals(Optional.empty(), m.applyToCurrentThread(ThreadRole.BACKGROUND));
+        assertEquals(List.of(CpuSet.parse("4-7"), CpuSet.parse("4-5")), aff.calls);
+        assertTrue(m.describe().contains("process allowed CPUs 4-7"), m.describe());
     }
 
     @Test

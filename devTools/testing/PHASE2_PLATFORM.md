@@ -5,10 +5,38 @@ used.
 
 | Step | Status |
 |---|---|
-| 1. Image build from PhotonVision's OPi5 tooling, 5B config, radio off | ⏳ smoketest script ready (`devTools/testing/linux/image-smoketest.sh`); waiting on the image download and the image tooling (`PhotonVision/photon-image-modifier`) |
+| 1. Image build from PhotonVision's OPi5 tooling, 5B config, radio off | ✅ `devTools/image/` (below); booting it on the board is step 4 |
 | 2. Compute paths: threading, core affinity, accelerators behind interfaces with CPU fallbacks | ✅ |
 | 3. Synchronized dual-camera capture, one monotonic clock, replay with injected faults | ✅ (sync, replay and capture threads; virtual V4L2 not available, see below) |
+
+Steps 2 and 3 pass on Windows, Linux x86-64 and emulated arm64 (`devTools/testing/linux/`).
 | 4. Hardware check | deferred |
+
+## Step 1: Orange Pi 5B image
+
+`devTools/image/` builds photonvision-vio's image from PhotonVision's v2026.1.3 Orange Pi 5B release,
+verifies it (25 checks) and smoketests it under QEMU. Details in [devTools/image/README.md](../image/README.md).
+
+| | Stock PhotonVision image | photonvision-vio image |
+|---|---|---|
+| Base | Ubuntu 24.04.1 for Rockchip, kernel 6.1.0-1025-rockchip | same |
+| Board | `rk3588s-orangepi-5b.dtb`; boots from microSD, `ubuntu-rockchip-install` copies to eMMC | same |
+| Jar | PhotonVision v2026.1.3 | the fork's arm64 jar (UI included, offline docs not) |
+| Wi-Fi (AP6275P, `bcmdhd`) | **loads** | refused (modprobe config and kernel command line) |
+| Bluetooth (`hci_uart`, `btbcm`) | **loads**; setup service masked | refused; services masked |
+| `wpa_supplicant` | **enabled** | masked |
+| rfkill default | unblocked | blocked |
+| Smoketest as `LINUX_RK3588_64` under QEMU | passes | passes |
+
+Finding: **the stock Orange Pi 5B image leaves Wi-Fi on.** Its install script masks only the
+Bluetooth setup service, and PhotonVision's newer Armbian-based script blacklists `brcmfmac` but not
+`bcmdhd`, the driver the 5B's AP6275P actually uses on the vendor kernel. FRC teams using the stock
+image rely on the radio never being configured.
+
+Found while building the image: the service's `AllowedCPUs=4-7` limits which CPUs PhotonVision may
+use, so `compute.json` selections are now limited to the process's allowed CPUs. A selection
+entirely outside them (`"little"` on the stock service) leaves the role unpinned with a warning,
+instead of failing in `sched_setaffinity` at every thread start.
 
 ## Step 2: compute paths
 

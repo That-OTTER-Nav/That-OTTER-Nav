@@ -46,16 +46,6 @@ doesn't match the shared file within tolerance, and deletes variants that are no
 results land in `build/linux-tests/arm64/golden/`; copy the `*.arm64.json` files (and any deletions)
 into `test-resources/golden/` and review the diff.
 
-## OS image smoketest
+## OS image
 
-`image-smoketest.sh` runs the smoketest inside a PhotonVision OS image's own root filesystem (its
-Java and libraries), like upstream CI's `photon-image-runner` step, without loop devices or a
-privileged container:
-
-```bash
-# the image: https://github.com/PhotonVision/photon-image-modifier/releases (photonvision_opi5b.img.xz)
-devTools/testing/linux/image-smoketest.sh build/os-images/photonvision_opi5b.img.xz
-```
-
-It extracts the root partition with 7-Zip, imports it as a `linux/arm64` Docker image (cached), and
-runs the newest `photonvision-*-linuxarm64.jar` with `--smoketest --platform=LINUX_RK3588_64`.
+Building, checking and smoketesting the Orange Pi 5B image lives in [devTools/image](../../image/README.md).
