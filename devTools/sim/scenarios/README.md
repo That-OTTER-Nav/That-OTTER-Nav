@@ -9,7 +9,8 @@ tag-bearing structures, and that every WPILib field year is covered.
 |---|---|---|---|
 | `spike_2024` | 2024 | swerve, navX2 | arena; the Phase 5 spike (validated, see ../README.md) |
 | `rolling_shutter_2024_negative_control` | 2024 | swerve, navX2 | spike path with a 12 ms rolling-shutter readout (Blender) |
-| `teleop_trace_2024` | 2024 CAD | swerve (replayed trace), Pigeon 2 | OV9782 color, 100° lens; 2 other robots |
+| `teleop_trace_2024` | 2024 CAD | swerve, replayed real teleop (2204 q59), ADIS16470 | OV9782 color, 100° lens; 2 other robots |
+| `auto_trace_2024` | 2024 CAD | swerve, replayed real autonomous (1741 Columbus q57), navX-MXP | OV9281 mono, 70° lens; 1 other robot |
 | `auto_2022_rapidreact_tank` | 2022 (no AprilTags) | tank, ADXRS450 (heading only) | dim |
 | `auto_2023_chargedup_tank` | 2023 CAD (16h5) | tank, navX-MXP | AR0234 color, 70° lens; arena, 1.2x vibration |
 | `teleop_2025_welded_reef` | 2025 welded CAD | swerve, Pigeon 2 | OV9281 mono, 70° lens; stage lighting, 3 other robots, random impacts, dust lands mid-run |
@@ -49,6 +50,7 @@ robot:
       - {waypoints: [...], reverse: true, max_speed: 1.0}   # tank: drive backward
     heading: tangent         # tangent | {fixed_deg: 180} | {keyframes: [[t_s, deg], ...]} (swerve)
     trace_csv: traces/x.csv  # type: trace; rows t, x, y, yaw (rad, or trace_yaw_degrees: true)
+    trace_window_s: [30, 60] # optional: replay only this part of the trace (trace time, s)
     smooth_s: 0.05
   imu: {preset: navx2_mxp, offset_m: [0, 0, 0.15], yaw_deg: 0, overrides: {rate_hz: 200}}
   cameras:

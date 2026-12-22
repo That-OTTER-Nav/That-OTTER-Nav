@@ -3,6 +3,11 @@
     python -m vioconv list
     python -m vioconv fetch euroc_vicon_room1           # download + unpack into data/<source>/raw
     python -m vioconv euroc SEQ_DIR_OR_NAME [--out DIR] # convert one sequence (or 'all')
+    python -m vioconv frclogs                           # FRC log collections and what is on disk
+    python -m vioconv imu NAME|all [--max-logs N]       # characterize the IMU from a collection's logs
+
+FRC log collections live under $FRC_LOG_ROOT (default D:/frc-log-collection); results go to
+<root>/results/imu_<name>.json.
 """
 
 from __future__ import annotations
@@ -57,6 +62,36 @@ def _euroc(args):
     return 0
 
 
+def _frclogs(args):
+    from .frclogs import COLLECTIONS, root
+
+    print(f"root: {root()}")
+    for c in COLLECTIONS.values():
+        n = len(c.logs()) if c.path.exists() else 0
+        print(f"{c.name:15s} {c.season} {c.license:12s} {c.use:7s} imu {c.imu:10s} {n:4d} logs  {c.repo}")
+    return 0
+
+
+def _imu(args):
+    from .frclogs import COLLECTIONS, root
+    from .imuchar import characterize, dumps
+
+    names = list(COLLECTIONS) if args.name == "all" else [args.name]
+    out = root() / "results"
+    out.mkdir(parents=True, exist_ok=True)
+    for n in names:
+        if not COLLECTIONS[n].path.exists():
+            print(f"{n}: not downloaded ({COLLECTIONS[n].path})")
+            continue
+        print(f"{n}:")
+        s = characterize(n, max_logs=args.max_logs)
+        (out / f"imu_{n}.json").write_text(dumps(s))
+        f = s.get("allan_yaw_fit", {})
+        print(f"  {s['still_stretches']} still stretches ({s['still_s']:.0f} s); drift rms {s.get('drift_dps_rms', float('nan')):.4f} deg/s; "
+              f"ARW {f.get('arw_rad_s_rthz', float('nan')):.2e} rad/s/rtHz; update {s.get('yaw_update_hz')} Hz")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="vioconv", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -69,6 +104,11 @@ def main(argv=None):
     e.add_argument("seq")
     e.add_argument("--out")
     e.set_defaults(func=_euroc)
+    sub.add_parser("frclogs").set_defaults(func=_frclogs)
+    m = sub.add_parser("imu")
+    m.add_argument("name")
+    m.add_argument("--max-logs", type=int)
+    m.set_defaults(func=_imu)
     args = ap.parse_args(argv)
     return args.func(args)
 

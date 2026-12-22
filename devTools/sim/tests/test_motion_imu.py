@@ -156,7 +156,9 @@ def test_vibration_scales_with_speed():
     pl = sim.trajectory.planar
     rest = (s.t_true < pl.start_time - 0.05) | (s.t_true > pl.end_time + 0.05)
     assert np.std(az[rest]) < 1e-6
-    assert 0.3 < np.std(az[speed > 1.5]) < 5.0
+    # Raw (unfiltered) vertical vibration: the log-fitted 4-22 Hz band (9.8 m/s^2 RMS at 3 m/s)
+    # plus the tones and the 60-250 Hz band.
+    assert 0.3 < np.std(az[speed > 1.5]) < 15.0
 
 
 def test_heading_keyframes_take_the_shortest_turn():

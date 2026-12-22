@@ -44,3 +44,101 @@ python -m vioconv euroc all                         # -> data/converted/euroc_<s
 - **Limits.** A surface only a few cm in front of a tag (a board leaning on the mats it is
   mounted on) doesn't hide it: the occlusion margin (5 cm + 3%) is set so stereo noise doesn't hide
   visible tags.
+
+## FRC robot logs (`.wpilog`)
+
+Public match logs give real FRC motion, IMU and odometry for learning parameters (IMU noise,
+vibration, wheel slip, teleop motion statistics) and for replaying traces in the simulator.
+
+**License rule.** Only logs with an explicit license are ever committed to this repository, as
+examples. Unlicensed logs are used locally only, to learn parameters, and never redistributed.
+
+**Storage.** The collections are cloned outside the repository, under `$FRC_LOG_ROOT` (default
+`D:/frc-log-collection`), in `licensed/` and `local/` by that rule; results go to `<root>/results/`.
+The registry is `vioconv/frclogs.py`:
+
+    git clone --depth 1 https://github.com/<owner>/<repo> D:/frc-log-collection/licensed/<owner>_<repo>
+    python -m vioconv frclogs            # collections, license, device, logs on disk
+    python -m vioconv imu all            # IMU characterization -> results/imu_<name>.json
+
+`vioconv/wpilog.py` reads `.wpilog` and `.wpilog.gz` (AdvantageKit and NetworkTables captures,
+WPILib structs decoded); `frclogs.channels()` gives each log's enabled/auto state, yaw (the 250 Hz
+odometry queue when logged), pitch, roll, accelerometer and pose in SI units.
+
+### IMU characterization (Phase 4 step 3)
+
+`vioconv/imuchar.py` finds stretches where the robot sits still (disabled, yaw and accelerometer
+quiet, 20 s or more) and fits heading drift, quantization, the yaw-rate Allan deviation (angle
+random walk N, rate random walk K) and accelerometer noise; it also measures how often the device
+delivers a fresh value and the in-band vibration while driving. Results (2026-12-22):
+
+| Device (team, season) | Logs | Still | Yaw step | Fresh rate | Drift while still, RMS | ARW N (rad/s/√Hz) |
+|---|---|---|---|---|---|---|
+| navX-MXP (1257 2024) | 155 | 4.1 h | 0.01° | 61 Hz | 0.0027°/s | 9.9e-5 |
+| navX-MXP (1741 2024, 2023) | 147 | 10.9 h | 0.01° | (50 Hz log) | 0.0014, 0.0009°/s | 5.8e-5, 4.9e-5 |
+| navX-MXP, inferred (StuyPulse 2024) | 16 | 0.8 h | 0.01° | (50 Hz log) | 0.0010°/s | 5.0e-5 |
+| ADIS16470 (2204 2024) | 19 | 0.55 h | 5.7e-5° | (50 Hz log) | 0.023°/s, mean +0.021 | 7.5e-5 |
+| Pigeon 2 (3467 2026) | 56 | 4.3 h | 0.00275° | 200 Hz | 0.0013°/s | 4.5e-5 |
+| Pigeon 2 (2151 2026) | 7 | 0.4 h | 0.00275° | 200 Hz | 0.014°/s | 8.8e-5 |
+
+- Devices were identified from each team's robot code (navX for StuyPulse is inferred from the
+  0.01° yaw step and drift behaviour). The navX and Pigeon 2 re-zero their bias when still, so
+  their still drift and long-τ terms are lower bounds; the ADIS16470 (WPILib's integrated yaw)
+  does not, and drifts with a consistent sign after its 4 s startup calibration.
+- Accelerometers are leveled first: the mean reading while still gives the mount rotation
+  (gravity should read +9.81 m/s² on level z), and readings are rotated as if mounted level.
+  3467's Pigeon 2 mounts tilt 1.1° (median, up to 3.0°; only X/Y logged, so z is taken as the
+  rest of g). StuyPulse's three axes average ~0.01 m/s² at rest: gravity is already removed
+  (navX world-frame linear acceleration, leveled by the navX), so those are used as logged.
+- Pigeon 2 (3467) velocity random walk 1.25e-3 m/s²/√Hz (still std 0.010–0.012 m/s² at 50 Hz). While driving, the 2–25 Hz band carries ~3.1 m/s² RMS per horizontal axis (3467
+  and StuyPulse) and ~6.4 m/s² vertical (StuyPulse only), spread evenly over 4–22 Hz.
+- What the simulator took from this: `pigeon2`, `navx_mxp` and `adis16470` in
+  `devTools/sim/frcsim/imu_presets.yaml` (each lists its sources), heading quantization
+  (`heading_lsb_deg`), and the swerve 4–22 Hz vibration band in `frcsim/disturbances.py`.
+- Logs record what reaches the roboRIO (mostly fused yaw at 50–250 Hz, after the device's own
+  filtering), so short-τ values describe the device as FRC robots use it.
+
+### Driving statistics and traces
+
+`vioconv/motionstats.py` measures speed, profile acceleration (0.5 s window, because logged
+timestamps jitter by milliseconds) and yaw rate from the pose while enabled. Teleop while moving,
+2024 swerve:
+
+| Team | Teleop | Stopped | Speed p50/p90/p99 (m/s) | Accel p90 (m/s²) | Yaw rate p90/p99 (rad/s) |
+|---|---|---|---|---|---|
+| 1257 | 2.8 h | 57% | 0.96 / 3.00 / (6.3, pose jumps) | 7.1 | 1.36 / 4.26 |
+| 2204 | 0.7 h | 43% | 1.46 / 3.37 / 3.97 | 7.9 | 1.53 / 4.27 |
+| 1741 | 2.1 h | 46% | 1.38 / 3.53 / 4.27 | 8.2 | 1.47 / 4.39 |
+
+The scripted-motion defaults in `frcsim/scenario.py` (3.4 m/s, 7.5 m/s²) come from these.
+`export_trace` cuts a match window into the simulator's trace CSV, with vision corrections spread
+over 0.7 s so the trace is smooth and stays in field coordinates. Committed traces (both MIT, with
+the license files in `devTools/sim/scenarios/traces/licenses/`): 2204 2024 CADA qualification 59
+teleop, and 1741 2024 Columbus qualification 57 autonomous. Replay real traces with `smooth_s: 0.5`:
+finer smoothing turns logging jitter into acceleration several times what real IMUs measure.
+
+Found by GitHub repository, code and file-tree searches (2026-12-22). Logs and sizes count
+`.wpilog`/`.wpilog.gz` files; signals were checked in the first 2.5 MB of one log per repository,
+and names can change between logs within a season.
+
+| Repository | Season(s) | Logs | Size | License | Use | Signals (sampled log) |
+|---|---|---|---|---|---|---|
+| [FRC1257/2024-Logs](https://github.com/FRC1257/2024-Logs) | 2024 | 158 | 1.7 GB | Unlicense | example-eligible | AdvantageKit: pose, 3-axis gyro with yaw rate, high-rate swerve odometry, vision poses |
+| [frc2204/frc-2204-matches](https://github.com/frc2204/frc-2204-matches) | 2024 | 19 | 0.4 GB | MIT | example-eligible | AdvantageKit: as 1257, plus AprilTag poses with tag IDs |
+| [RAR1741/RA24_LogFileArchive](https://github.com/RAR1741/RA24_LogFileArchive) | 2024 | 113 | 1.1 GB | MIT | example-eligible | AdvantageKit: swerve pose, gyro yaw/pitch, per-module drive/turn position, Limelight poses |
+| [RAR1741/RA23_LogFileArchive](https://github.com/RAR1741/RA23_LogFileArchive) | 2023 | 140 | 0.8 GB | BSD-3-Clause | example-eligible | NT capture: pose (double[]), gyro angle, module target velocities only |
+| [Greater-Rochester-Robotics/RobotLogs](https://github.com/Greater-Rochester-Robotics/RobotLogs) | to 2026 | 185 | 8.1 GB | none | local learning only | CTRE swerve telemetry: pose, odometry pose, Canandgyro IMU struct, PhotonVision |
+| [StuyPulse/2023-robot-logs](https://github.com/StuyPulse/2023-robot-logs) | 2023 | 68 | 1.7 GB | none | local learning only | Odometry and estimator poses, gyro angle/pitch/roll, accelerations (G) |
+| [StuyPulse/2024-robot-logs](https://github.com/StuyPulse/2024-robot-logs) | 2024 | 16 | 0.6 GB | none | local learning only | Odometry pose, gyro angle/pitch/roll, accelerations (G), module states, camera poses |
+| [SalemRobotics/logs-2026](https://github.com/SalemRobotics/logs-2026) | 2026 | 67 | 0.7 GB | none | local learning only | Pose, heading, module states and positions, 3-camera AprilTag estimates |
+| [WHS-FRC-3467/logs-2026](https://github.com/WHS-FRC-3467/logs-2026) | 2026 | 58 | 1.1 GB (gz) | none | local learning only | AdvantageKit: full IMU incl. accelerations, high-rate module odometry, vision |
+| [benjamin91390275-byte/FRC2026Logs](https://github.com/benjamin91390275-byte/FRC2026Logs) | 2026 | 51 | 0.1 GB | none | local learning only | AdvantageKit: holonomic pose; few drivetrain signals |
+| [TheTriSonics/Rebuilt2026-wpilogs](https://github.com/TheTriSonics/Rebuilt2026-wpilogs) | 2026 | 29 | 0.7 GB | none | local learning only | Fused pose, heading, module states, PhotonVision raw results and intrinsics |
+| [MARSProgramming/RobotLogs2025](https://github.com/MARSProgramming/RobotLogs2025) | 2025 | 15 | 0.7 GB | none | local learning only | Swerve pose and states, PhotonVision results with tag corners and intrinsics; no gyro |
+| [Team-2151-Progrraming-Room/Logs-2026-2027-Robot](https://github.com/Team-2151-Progrraming-Room/Logs-2026-2027-Robot) | 2026 | 7 | 0.2 GB | none | local learning only | AdvantageKit: odometry pose, yaw and yaw rate, high-rate module odometry with timestamps |
+| [RAR1741/RA25_LogFileArchive](https://github.com/RAR1741/RA25_LogFileArchive) | 2025 | 1748 | Git LFS | none | local learning only | Not sampled: stored in Git LFS (pointer files in the tree) |
+
+Also seen with fewer or LFS-only logs: yooperdude/2026-MICMP-Logs and FRCTeam3255/2025_Robot_Logs
+(Git LFS), and robot-code repositories with a handful of logs. GitHub's code search indexes `.wpilog`
+files in only three repositories, so most of these were found through repository search and
+checked by listing their file trees.

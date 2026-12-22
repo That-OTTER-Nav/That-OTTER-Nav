@@ -66,9 +66,9 @@ scenario.yaml + seed ──> scenario.build ──> Trajectory (planar path/trac
 | Robot | `motion.py`, `scenario.py` | Swerve (heading keyframes, fixed or tangent) or tank (tangent only; turn-in-place not modeled); stereo rig height, tilt, yaw, baseline; IMU offset and mounting yaw |
 | Cameras | `camera.py`, `optics.py`, `camera_presets.yaml`, `postprocess.py` | Sensor presets (OV9281, OV2311 mono; OV9782, AR0234 color; OV5647 rolling) and lens presets (50° rectilinear to 120° f-theta), or set by hand: resolution, exposure (motion blur), full-well/read noise, ADC depth, gamma, rolling-shutter toggle (Blender/Cycles) as a negative control. See *Cameras* below |
 | Conditions | `manifest.py`, `postprocess.py` | Lighting presets `arena`, `stage`, `glare`, `dim`, `dark`; 120 Hz flicker integrated over each exposure (per row with a rolling shutter); crowd density; clutter |
-| Disturbances | `disturbances.py`, `odometry.py` | Speed-locked vibration spectra per drivetrain; impacts (smooth high-g spike + recovery + angular kicks; scripted or Poisson); wheel slip in `odometry0`; other robots as moving occluders; partial lens obstruction; mid-match faults (`camfaults.py`): dust landing on a lens, camera dropouts (monocular gaps), both listed in `photonvision.json` |
-| IMU devices | `imu_presets.yaml` | ideal, Pigeon 2, Pigeon 1, navX-MXP, navX2-MXP, Canandgyro, ADIS16470, ADXRS450 (heading only). **Placeholder noise values** until Phase 3's device models land |
-| Scenario library | `scenarios/` | 10 scenarios covering every field year; see [scenarios/README.md](scenarios/README.md) |
+| Disturbances | `disturbances.py`, `odometry.py` | Speed-locked vibration spectra per drivetrain (swerve 4–22 Hz band fitted to robot logs); impacts (smooth high-g spike + recovery + angular kicks; scripted or Poisson); wheel slip in `odometry0`; other robots as moving occluders; partial lens obstruction; mid-match faults (`camfaults.py`): dust landing on a lens, camera dropouts (monocular gaps), both listed in `photonvision.json` |
+| IMU devices | `imu_presets.yaml` | ideal, Pigeon 2, Pigeon 1, navX-MXP, navX2-MXP, Canandgyro, ADIS16470, ADXRS450 (heading only). Pigeon 2, navX-MXP and ADIS16470 carry values measured from public FRC robot logs (sources listed per preset; see `devTools/datasets` README, *FRC robot logs*); the others are placeholders until Phase 3's device models land |
+| Scenario library | `scenarios/` | 11 scenarios covering every field year, two replaying real match traces; see [scenarios/README.md](scenarios/README.md) |
 | Modify datasets | `augment.py`, `realtags.py` | IMU vibration/shocks from ground-truth speed, photometric changes, AprilTag insertion from ground truth (validated with the stock detector). For real stereo datasets, `--layout auto` places tags on real surfaces and `--occlusion` hides them behind real objects; see *Tags in real datasets* |
 
 ## Validation (spike step 5)
@@ -283,7 +283,7 @@ frcsim/            package: scenario, motion, disturbances, trajectory, imu (+ i
                    realtags, cli
 frcsim/render/     blender_scene.py (runs in Blender), isaac_scene.py and isaac_cad.py (run in Isaac Sim),
                    opencv_backend.py, *_backend.py launchers
-scenarios/         scenario library (+ traces/ for replayed teleop logs)
+scenarios/         scenario library (+ traces/: real match traces from licensed FRC logs, with licenses/)
 tests/             pytest
 docs/              images for this README
 ```

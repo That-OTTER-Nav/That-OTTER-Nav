@@ -258,8 +258,14 @@ class TeleopTrace:
         self.drivetrain = "swerve"
 
     @classmethod
-    def from_csv(cls, path, **kw):
+    def from_csv(cls, path, window_s=None, **kw):
+        """window_s: [t0, t1] of the trace's own time column to replay (default: all of it)."""
         a = np.loadtxt(path, delimiter=",", comments="#")
+        if window_s is not None:
+            t0, t1 = window_s
+            a = a[(a[:, 0] >= t0) & (a[:, 0] <= t1)]
+            if len(a) < 6:
+                raise ValueError(f"trace_window_s {window_s} leaves fewer than 6 samples of {path}")
         return cls(a, **kw)
 
     def eval(self, t) -> PlanarState:

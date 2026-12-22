@@ -34,14 +34,18 @@ DEFAULTS = {
         "frame_m": [0.8, 0.8, 0.25],
         "motion": {
             "type": "path",
-            "max_speed": 2.0,
-            "max_accel": 3.0,
-            "max_lateral_accel": 3.0,
+            # Defaults from FRC robot logs (2024 swerve, teams 1257, 2204, 1741; teleop while
+            # moving): speed p90 2.6-3.4 m/s, acceleration p90 7-8 m/s^2 (0.5 s window). See
+            # devTools/datasets README, "FRC robot logs".
+            "max_speed": 3.4,
+            "max_accel": 7.5,
+            "max_lateral_accel": 5.0,
             "pause_s": 0.3,
             "heading": "tangent",
             "segments": [],
             "trace_csv": None,
             "trace_yaw_degrees": False,
+            "trace_window_s": None,
             "smooth_s": 0.05,
         },
         "imu": {"preset": "navx2_mxp", "offset_m": [0.0, 0.0, 0.15], "yaw_deg": 0.0, "overrides": {}},
@@ -189,7 +193,8 @@ def build(cfg: dict) -> Sim:
         )
     elif mc["type"] == "trace":
         csv = Path(cfg["_base_dir"]) / mc["trace_csv"]
-        planar = TeleopTrace.from_csv(csv, smooth_s=mc["smooth_s"], yaw_in_degrees=mc["trace_yaw_degrees"], start_time_s=t_motion)
+        planar = TeleopTrace.from_csv(csv, window_s=mc["trace_window_s"], smooth_s=mc["smooth_s"],
+                                      yaw_in_degrees=mc["trace_yaw_degrees"], start_time_s=t_motion)
     else:
         raise ValueError(f"unknown motion type {mc['type']!r}")
 
