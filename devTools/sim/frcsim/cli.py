@@ -1,0 +1,166 @@
+"""frcsim command line.
+
+    python -m frcsim generate scenarios/spike_2024.yaml [--seed N] [--out DIR] [--backend blender|opencv|none]
+    python -m frcsim validate DATASET [--stride N]
+    python -m frcsim library [--out DIR] [--backend ...] [--only NAME ...]
+    python -m frcsim augment {imu,photometric,tags} SRC DST [options]
+    python -m frcsim info
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+SIM_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_DATA = SIM_DIR.parent / "datasets" / "data" / "sim"
+SCENARIO_DIR = SIM_DIR / "scenarios"
+
+
+def _gen(args):
+    from . import pipeline, scenario, validate
+
+    cfg = scenario.load(args.scenario, seed=args.seed)
+    out = Path(args.out) if args.out else DEFAULT_DATA / f"{cfg['name']}_s{cfg['seed']}"
+    ov = {}
+    if args.frames:
+        ov = {"render": {"max_frames": args.frames}}
+    if args.samples:
+        ov = {**ov, "render": {**ov.get("render", {}), "samples": args.samples}}
+    pipeline.generate(args.scenario, out, seed=args.seed, backend=args.backend, overrides=ov, keep_raw=args.keep_raw)
+    if args.validate and (out / "field.json").exists() and args.backend != "none":
+        rep = validate.validate(out, stride=args.validate_stride)
+        (out / "sim" / "validation.json").write_text(json.dumps(rep, indent=2), encoding="utf-8")
+        if not validate.passes(rep):
+            print("[validate] FAILED", file=sys.stderr)
+            return 1
+        print("[validate] passed")
+    return 0
+
+
+def _validate(args):
+    from . import validate
+
+    rep = validate.validate(args.dataset, stride=args.stride, max_frames=args.max_frames)
+    if args.json:
+        Path(args.json).write_text(json.dumps(rep, indent=2), encoding="utf-8")
+    ok = validate.passes(rep, args.mean_px, args.p95_px)
+    print("[validate] " + ("passed" if ok else "FAILED"))
+    return 0 if ok else 1
+
+
+def _library(args):
+    from . import pipeline, scenario
+
+    files = sorted(Path(args.scenarios).glob("*.yaml"))
+    if args.only:
+        files = [f for f in files if f.stem in args.only]
+    failures = 0
+    for f in files:
+        cfg = scenario.load(f)
+        if cfg.get("library") is False:
+            continue
+        seeds = args.seeds or [cfg["seed"]]
+        for s in seeds:
+            out = Path(args.out) / f"{cfg['name']}_s{s}"
+            try:
+                pipeline.generate(f, out, seed=s, backend=args.backend)
+            except Exception as e:  # keep going; report at the end
+                failures += 1
+                print(f"[library] {f.name} seed {s} failed: {e}", file=sys.stderr)
+    return 1 if failures else 0
+
+
+def _augment(args):
+    from . import augment
+
+    if args.kind == "imu":
+        augment.augment_imu(args.src, args.dst, vibration=args.vibration, scale=args.scale, seed=args.seed,
+                            shock_rate_hz=args.shock_rate)
+    elif args.kind == "photometric":
+        augment.augment_photometric(args.src, args.dst, seed=args.seed, gain=args.gain, gamma=args.gamma,
+                                    noise_e=args.noise_e, flicker_depth=args.flicker_depth,
+                                    obstruction=args.obstruction)
+    elif args.kind == "tags":
+        augment.insert_tags(args.src, args.dst, args.layout, family=args.family, tag_size=args.tag_size,
+                            blur_sigma=args.blur_sigma)
+    return 0
+
+
+def _info(args):
+    from . import fields, imu
+    from .render.blender_backend import blender_version, find_blender
+
+    print("fields:", ", ".join(f"{y}{'-' + v if v else ''}" for y, v in fields.available_fields()), "+ pre-tag (year: null)")
+    print("imu presets:", ", ".join(sorted(imu.load_presets())))
+    print("blender:", find_blender() or "not found", "|", blender_version())
+    from .render.isaac_backend import find_isaac_python
+
+    print("isaac sim python:", find_isaac_python() or "not found (set FRCSIM_ISAAC_PYTHON)")
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="frcsim", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    g = sub.add_parser("generate", help="render one scenario to a dataset")
+    g.add_argument("scenario")
+    g.add_argument("--seed", type=int)
+    g.add_argument("--out")
+    g.add_argument("--backend", choices=["blender", "isaac", "opencv", "none"])
+    g.add_argument("--frames", type=int, help="render only the first N frames")
+    g.add_argument("--samples", type=int, help="override render samples")
+    g.add_argument("--keep-raw", action="store_true")
+    g.add_argument("--validate", action="store_true", help="validate tag corners after rendering")
+    g.add_argument("--validate-stride", type=int, default=5)
+    g.set_defaults(func=_gen)
+
+    v = sub.add_parser("validate", help="compare detected tag corners with ground-truth projections")
+    v.add_argument("dataset")
+    v.add_argument("--stride", type=int, default=1)
+    v.add_argument("--max-frames", type=int)
+    v.add_argument("--mean-px", type=float, default=0.5)
+    v.add_argument("--p95-px", type=float, default=1.0)
+    v.add_argument("--json")
+    v.set_defaults(func=_validate)
+
+    lib = sub.add_parser("library", help="generate every scenario in a directory")
+    lib.add_argument("--scenarios", default=str(SCENARIO_DIR))
+    lib.add_argument("--out", default=str(DEFAULT_DATA))
+    lib.add_argument("--backend", choices=["blender", "isaac", "opencv", "none"])
+    lib.add_argument("--seeds", type=int, nargs="*")
+    lib.add_argument("--only", nargs="*")
+    lib.set_defaults(func=_library)
+
+    a = sub.add_parser("augment", help="modify an existing dataset")
+    a.add_argument("kind", choices=["imu", "photometric", "tags"])
+    a.add_argument("src")
+    a.add_argument("dst")
+    a.add_argument("--seed", type=int, default=0)
+    a.add_argument("--vibration", default="swerve")
+    a.add_argument("--scale", type=float, default=1.0)
+    a.add_argument("--shock-rate", type=float, default=0.0, help="IMU-only shock spikes per second")
+    a.add_argument("--gain", type=float, default=1.0)
+    a.add_argument("--gamma", type=float, default=1.0)
+    a.add_argument("--noise-e", type=float, default=0.0, help="added read noise, electrons of an 8000 e- well")
+    a.add_argument("--flicker-depth", type=float, default=0.0)
+    a.add_argument("--obstruction", type=float, default=0.0, help="lens obstruction coverage fraction")
+    a.add_argument("--layout", help="WPILib field layout JSON, in the dataset's world frame (tags)")
+    a.add_argument("--family", default="tag36h11")
+    a.add_argument("--tag-size", type=float, default=0.1651)
+    a.add_argument("--blur-sigma", type=float, default=0.3,
+                   help="optical blur of inserted tags, px; the detector moves corners ~1 px per px of blur")
+    a.set_defaults(func=_augment)
+
+    i = sub.add_parser("info", help="list fields, IMU presets and the renderer found")
+    i.set_defaults(func=_info)
+
+    args = ap.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

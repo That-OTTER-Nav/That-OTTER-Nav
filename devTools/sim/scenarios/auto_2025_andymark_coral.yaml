@@ -1,0 +1,17 @@
+# 2025 AndyMark: swerve from near the barge past the reef to the coral station, under glare and
+# 120 Hz light flicker.
+name: auto_2025_andymark_coral
+seed: 2525
+description: 2025 AndyMark field, swerve to the coral station, glare + flicker, Canandgyro
+field: {year: 2025, variant: andymark}
+robot:
+  drivetrain: swerve
+  motion:
+    max_speed: 2.2
+    segments:
+      - waypoints: [[7.1, 6.0], [5.8, 6.0], [3.4, 6.3], [2.0, 6.5]]
+      - waypoints: [[2.0, 6.5], [2.4, 4.0], [2.2, 1.8], [1.9, 1.3]]
+    heading: {keyframes: [[1.5, 180], [4.0, 150], [6.0, 200], [8.0, 230]]}
+  imu: {preset: canandgyro}
+  cameras: {mount: {xyz_m: [0.3, 0.0, 0.6], tilt_up_deg: 10}, exposure_ms: 1.0}
+conditions: {lighting: glare, flicker: {hz: 120, depth: 0.3}}

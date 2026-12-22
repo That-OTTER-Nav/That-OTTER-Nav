@@ -16,10 +16,18 @@ plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
     imu0/                      optional (mode a needs no IMU)
       data.csv                 "#timestamp [ns],w_RS_S_x [rad s^-1],w_RS_S_y,w_RS_S_z,a_RS_S_x [m s^-2],a_RS_S_y,a_RS_S_z"
       sensor.yaml              noise densities, random walks, T_BS, rate
+      heading.csv              optional: "#timestamp [ns],yaw [rad],yaw_rate [rad s^-1]", the device's fused
+                               heading (FRC IMUs that report only yaw have this and no data.csv)
     state_groundtruth_estimate0/   optional
       data.csv                 "#timestamp [ns],p_RS_R_x [m],p_RS_R_y,p_RS_R_z,q_RS_w,q_RS_x,q_RS_y,q_RS_z[,v...,b_w...,b_a...]"
+    odometry0/                 optional: wheel odometry of the chassis (WPILib robot frame)
+      data.csv                 "#timestamp [ns],x [m],y [m],yaw [rad],vx [m s^-1],vy [m s^-1],omega [rad s^-1]"
+                               (pose in the field frame; velocities measured, in the robot frame)
+      sensor.yaml              T_BS: body (IMU) -> chassis frame, rate
   photonvision.json            photonvision-vio metadata (below)
   field.json                   optional: AprilTag field layout (WPILib AprilTagFieldLayout JSON)
+  sim/                         simulated datasets only: scenario.yaml (resolved, with seed), manifest.json,
+                               camera_poses.csv (exact world-from-optical pose per frame), validation.json
 ```
 
 ## Conventions
@@ -36,6 +44,12 @@ plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
 - **Images:** PNG, lossless. Stereo frames from a triggered pair share a timestamp; free-running
   cameras keep their own timestamps and are paired by `StereoSynchronizer`.
 
+- **Angles:** yaw columns (`imu0/heading.csv`, `odometry0/data.csv`) are wrapped to [-pi, pi);
+  take differences with wrap-around. Orientations in ground truth are quaternions.
+- **Pixel coordinates:** `sensor.yaml` intrinsics use the OpenCV convention (the first pixel's
+  center is (0, 0)). The AprilTag detector reports corners with pixel centers at +0.5; subtract
+  0.5 before using its corners with these intrinsics (see devTools/sim/README.md, *Validation*).
+
 ## photonvision.json
 
 ```json
@@ -51,6 +65,9 @@ plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
   "notes": "free text: scenario, conditions, known issues"
 }
 ```
+
+The simulator adds `scenario`, `field_variant`, `tag_family`, `tag_size_m` (black-border edge),
+`shutter`, `exposure_ms` and `drivetrain`; `frcsim augment` appends an `augmentations` list.
 
 `seed` (and the scenario files it refers to) must reproduce the dataset exactly. Dataset files are
 git-ignored (`devTools/datasets/data/`); only converters, scenario definitions and small test

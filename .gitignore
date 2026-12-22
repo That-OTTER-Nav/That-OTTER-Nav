@@ -165,3 +165,6 @@ flake.lock
 # photonvision-vio: dev-only data
 devTools/datasets/data/
 devTools/bench/results/
+
+# photonvision-vio: devTools/sim build artifacts
+*.egg-info/

@@ -1,0 +1,17 @@
+# VO-only stress test: a field with no AprilTags, a long loop, strong vibration and impacts.
+name: vo_pretag_loop
+seed: 1999
+description: Pre-tag field (no AprilTags), swerve loop, 2x vibration, impacts, crowd
+field: {year: null}
+robot:
+  drivetrain: swerve
+  motion:
+    max_speed: 2.5
+    segments:
+      - waypoints: [[2.0, 2.0], [8.0, 1.6], [14.0, 2.2], [14.5, 6.0], [8.2, 6.6], [2.4, 6.0], [2.0, 2.6]]
+    heading: tangent
+  imu: {preset: navx2_mxp}
+conditions: {lighting: arena, crowd_density: 0.9, clutter: 25}
+disturbances:
+  vibration: {preset: auto, scale: 2.0}
+  random_impacts: {rate_hz: 0.25}

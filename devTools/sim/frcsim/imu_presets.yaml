@@ -1,0 +1,169 @@
+# IMU device presets for synthesizing imu0 from simulated motion.
+#
+# PLACEHOLDERS: Phase 3 owns the per-device IMU models. Until it lands, these are order-of-magnitude
+# values for each device class, rounded from vendor datasheets where one gives the figure and from
+# typical consumer/industrial MEMS parts otherwise. They are NOT measured. Replace them with the
+# Phase 3 models (or Allan-variance fits of real logs) before drawing conclusions from them.
+#
+# Units (Kalibr/EuRoC conventions):
+#   gyro_noise_density   rad/s/sqrt(Hz)      gyro_random_walk    rad/s^2/sqrt(Hz)
+#   accel_noise_density  m/s^2/sqrt(Hz)      accel_random_walk   m/s^3/sqrt(Hz)
+#   gyro_bias_sigma      rad/s (turn-on)     accel_bias_sigma    m/s^2 (turn-on)
+#   scale_sigma          fraction            misalignment_sigma_deg
+#   gyro_range_dps, accel_range_g: saturation; gyro_lsb rad/s, accel_lsb m/s^2: quantization
+# outputs: raw (3-axis gyro + accel -> imu0/data.csv) and/or heading (fused yaw -> imu0/heading.csv)
+# transport: how the samples reach the coprocessor (mode b streams roboRIO IMUs over NT4).
+#   rate_hz is the rate that reaches the coprocessor, timestamp_jitter_ms the error of the stated
+#   sample time, latency_ms recorded for the benchmark harness (not applied to timestamps).
+
+ideal:
+  description: Noise-free reference (tests and upper-bound runs)
+  rate_hz: 200
+  outputs: [raw, heading]
+  gyro_noise_density: 0.0
+  gyro_random_walk: 0.0
+  accel_noise_density: 0.0
+  accel_random_walk: 0.0
+  gyro_bias_sigma: 0.0
+  accel_bias_sigma: 0.0
+  scale_sigma: 0.0
+  misalignment_sigma_deg: 0.0
+  gyro_range_dps: 1.0e9
+  accel_range_g: 1.0e9
+  gyro_lsb: 0.0
+  accel_lsb: 0.0
+  heading_noise_deg: 0.0
+  transport: {timestamp_jitter_ms: 0.0, drop_rate: 0.0, latency_ms: 0.0}
+
+pigeon2:
+  description: CTRE Pigeon 2.0 (CAN, on the roboRIO side; streamed over NT4)
+  rate_hz: 100
+  outputs: [raw, heading]
+  gyro_noise_density: 1.7e-4
+  gyro_random_walk: 2.0e-5
+  accel_noise_density: 1.5e-3
+  accel_random_walk: 1.0e-4
+  gyro_bias_sigma: 0.003
+  accel_bias_sigma: 0.05
+  scale_sigma: 0.002
+  misalignment_sigma_deg: 0.2
+  gyro_range_dps: 2000
+  accel_range_g: 2
+  gyro_lsb: 1.07e-3
+  accel_lsb: 6.0e-4
+  heading_noise_deg: 0.01
+  transport: {timestamp_jitter_ms: 1.0, drop_rate: 0.002, latency_ms: 12.0}
+
+pigeon1:
+  description: CTRE Pigeon IMU (original; CAN or Talon SRX ribbon)
+  rate_hz: 100
+  outputs: [raw, heading]
+  gyro_noise_density: 3.5e-4
+  gyro_random_walk: 6.0e-5
+  accel_noise_density: 3.0e-3
+  accel_random_walk: 3.0e-4
+  gyro_bias_sigma: 0.01
+  accel_bias_sigma: 0.1
+  scale_sigma: 0.005
+  misalignment_sigma_deg: 0.5
+  gyro_range_dps: 2000
+  accel_range_g: 2
+  gyro_lsb: 1.07e-3
+  accel_lsb: 6.0e-4
+  heading_noise_deg: 0.02
+  transport: {timestamp_jitter_ms: 2.0, drop_rate: 0.005, latency_ms: 15.0}
+
+navx_mxp:
+  description: Kauai Labs navX-MXP (MXP SPI to the roboRIO)
+  rate_hz: 200
+  outputs: [raw, heading]
+  gyro_noise_density: 2.5e-4
+  gyro_random_walk: 4.0e-5
+  accel_noise_density: 2.5e-3
+  accel_random_walk: 2.0e-4
+  gyro_bias_sigma: 0.005
+  accel_bias_sigma: 0.08
+  scale_sigma: 0.003
+  misalignment_sigma_deg: 0.3
+  gyro_range_dps: 2000
+  accel_range_g: 2
+  gyro_lsb: 1.07e-3
+  accel_lsb: 6.0e-4
+  heading_noise_deg: 0.015
+  transport: {timestamp_jitter_ms: 1.5, drop_rate: 0.003, latency_ms: 10.0}
+
+navx2_mxp:
+  description: Studica navX2-MXP
+  rate_hz: 200
+  outputs: [raw, heading]
+  gyro_noise_density: 1.5e-4
+  gyro_random_walk: 2.0e-5
+  accel_noise_density: 1.5e-3
+  accel_random_walk: 1.0e-4
+  gyro_bias_sigma: 0.003
+  accel_bias_sigma: 0.05
+  scale_sigma: 0.002
+  misalignment_sigma_deg: 0.2
+  gyro_range_dps: 2000
+  accel_range_g: 16
+  gyro_lsb: 1.07e-3
+  accel_lsb: 4.8e-3
+  heading_noise_deg: 0.01
+  transport: {timestamp_jitter_ms: 1.5, drop_rate: 0.003, latency_ms: 10.0}
+
+canandgyro:
+  description: Redux Robotics Canandgyro (CAN); fused heading is its primary output
+  rate_hz: 100
+  outputs: [raw, heading]
+  gyro_noise_density: 1.0e-4
+  gyro_random_walk: 1.0e-5
+  accel_noise_density: 1.5e-3
+  accel_random_walk: 1.0e-4
+  gyro_bias_sigma: 0.002
+  accel_bias_sigma: 0.05
+  scale_sigma: 0.001
+  misalignment_sigma_deg: 0.1
+  gyro_range_dps: 2000
+  accel_range_g: 16
+  gyro_lsb: 1.07e-3
+  accel_lsb: 4.8e-3
+  heading_noise_deg: 0.005
+  transport: {timestamp_jitter_ms: 1.0, drop_rate: 0.002, latency_ms: 12.0}
+
+adis16470:
+  description: Analog Devices ADIS16470 (FRC IMU board on the roboRIO SPI port)
+  rate_hz: 200
+  outputs: [raw, heading]
+  gyro_noise_density: 1.4e-4   # ~0.008 deg/s/sqrt(Hz)
+  gyro_random_walk: 5.0e-6
+  accel_noise_density: 2.3e-3
+  accel_random_walk: 1.0e-4
+  gyro_bias_sigma: 0.002
+  accel_bias_sigma: 0.03
+  scale_sigma: 0.001
+  misalignment_sigma_deg: 0.05
+  gyro_range_dps: 2000
+  accel_range_g: 40
+  gyro_lsb: 1.75e-3
+  accel_lsb: 1.2e-2
+  heading_noise_deg: 0.005
+  transport: {timestamp_jitter_ms: 1.0, drop_rate: 0.002, latency_ms: 10.0}
+
+adxrs450:
+  description: Analog Devices ADXRS450 single-axis yaw gyro (KOP 2016-2019); no accelerometer
+  rate_hz: 200
+  outputs: [heading]
+  gyro_noise_density: 2.6e-4   # ~0.015 deg/s/sqrt(Hz), yaw axis only
+  gyro_random_walk: 4.0e-5
+  accel_noise_density: 0.0
+  accel_random_walk: 0.0
+  gyro_bias_sigma: 0.01
+  accel_bias_sigma: 0.0
+  scale_sigma: 0.003
+  misalignment_sigma_deg: 0.0
+  gyro_range_dps: 300
+  accel_range_g: 1.0e9
+  gyro_lsb: 1.4e-3
+  accel_lsb: 0.0
+  heading_noise_deg: 0.0
+  transport: {timestamp_jitter_ms: 1.0, drop_rate: 0.002, latency_ms: 10.0}

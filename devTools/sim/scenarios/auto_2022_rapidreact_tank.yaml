@@ -1,0 +1,17 @@
+# 2022 (FIRST placed no AprilTags; a tagless VIO/VO run on the real field): tank drive toward the blue wall, then backs out. Single-axis
+# heading-only gyro (ADXRS450, KOP 2016-2019): no imu0/data.csv, only imu0/heading.csv.
+name: auto_2022_rapidreact_tank
+seed: 2022
+description: 2022 field (no AprilTags), tank, ADXRS450 heading-only gyro, dim lighting
+field: {year: 2022}
+robot:
+  drivetrain: tank
+  motion:
+    max_speed: 1.8
+    segments:
+      - waypoints: [[6.5, 2.2], [4.5, 2.4], [2.6, 3.3], [1.7, 4.3]]
+      - {waypoints: [[1.7, 4.3], [2.9, 3.0], [5.0, 2.6]], reverse: true}
+  imu: {preset: adxrs450}
+  cameras: {mount: {xyz_m: [0.3, 0.0, 0.5], tilt_up_deg: 8}}
+conditions: {lighting: dim, crowd_density: 0.3}
+disturbances: {vibration: {preset: auto, scale: 1.0}}

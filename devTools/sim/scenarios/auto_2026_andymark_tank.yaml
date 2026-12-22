@@ -1,0 +1,19 @@
+# 2026 AndyMark: tank circles the red hub; lens distortion and a smudge on the left lens.
+name: auto_2026_andymark_tank
+seed: 2626
+description: 2026 AndyMark field, tank around the red hub, lens distortion, partial lens obstruction, Pigeon 2
+field: {year: 2026, variant: andymark}
+robot:
+  drivetrain: tank
+  motion:
+    max_speed: 2.0
+    segments:
+      - waypoints: [[14.0, 4.0], [13.4, 5.5], [11.9, 6.0], [10.3, 5.5], [9.8, 4.0], [10.3, 2.5], [11.9, 2.0], [13.3, 2.5]]
+  imu: {preset: pigeon2}
+  cameras:
+    mount: {xyz_m: [0.3, 0.0, 0.45], tilt_up_deg: 8}
+    distortion: [-0.09, 0.02, 0.0004, -0.0003, 0.0]
+conditions: {lighting: arena}
+disturbances:
+  lens_obstruction: {coverage: 0.12, cams: [cam0]}
+  vibration: {preset: auto, scale: 1.5}
