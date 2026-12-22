@@ -76,9 +76,13 @@ if has cpp; then
     plat=$([ "$ARCH" = "aarch64" ] && echo linuxarm64 || echo linuxx86-64)
     run cpp-build ./gradlew \
         "photon-targeting:installPhotontargetingTest${plat^}DebugGoogleTestExe" \
-        "photon-lib:installPhotonlibTest${plat^}DebugGoogleTestExe" --console=plain
-    for mod in photon-targeting:photontargetingTest photon-lib:photonlibTest; do
-        dir="${mod%%:*}/build/install/${mod##*:}/$plat/debug/lib"
+        "photon-lib:installPhotonlibTest${plat^}DebugGoogleTestExe" \
+        "vio-core:installViocoreTest${plat^}ReleaseGoogleTestExe" --console=plain
+    # vio-core runs Release: its tests render images and run filters for minutes in Debug
+    for mod in photon-targeting:photontargetingTest:debug photon-lib:photonlibTest:debug \
+        vio-core:viocoreTest:release; do
+        build=${mod##*:}; mod=${mod%:*}
+        dir="${mod%%:*}/build/install/${mod##*:}/$plat/$build/lib"
         run "cpp-${mod##*:}" bash -c "cd '$dir' && LD_LIBRARY_PATH=. ./${mod##*:}"
         grep -E '^\[  (PASSED|FAILED) ' "/out/cpp-${mod##*:}.log" | sed 's/^/   /' | tee -a "$SUMMARY"
     done
@@ -89,7 +93,7 @@ if has python; then
     [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"
     run python-setup "$VENV/bin/pip" install -q -e photon-lib/py pytest
     run python "$VENV/bin/python" -m pytest --import-mode=importlib -q -p no:cacheprovider \
-        photon-lib/py/test/ devTools/testing/test_coverage_gate.py
+        photon-lib/py/test/ devTools/testing/test_coverage_gate.py devTools/datasets/
     tail -1 /out/python.log | sed 's/^/   /' | tee -a "$SUMMARY"
 fi
 

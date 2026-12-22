@@ -1,0 +1,86 @@
+/*
+ * Copyright (C) Photon Vision.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <functional>
+#include <optional>
+#include <string>
+
+#include "vio/StereoConfig.h"
+#include "vio/replay/Euroc.h"
+#include "vio/replay/Metrics.h"
+
+// Runs the VO (mode a) or the VIO filter (mode b) over a dataset and scores
+// it against its ground truth. The vioReplay tool is a command line around
+// this; the tests call it directly.
+namespace vio {
+
+struct ReplayOptions {
+  enum class Mode { kVo, kVio };
+  Mode mode = Mode::kVo;
+  VoConfig vo;
+  // IMU noise for mode b: the dataset's imu0/sensor.yaml, else this preset
+  // (from imu-presets.json), else the preset photonvision.json names
+  std::optional<std::string> imu_preset;
+  std::string presets_path;
+  // Multiplies the IMU white-noise densities (Eskf::Options::noise_inflation):
+  // datasheet and static-calibration figures leave out vibration
+  double imu_noise_scale = 1.0;
+  int max_frames = 0;  // 0: all
+  // Start at the ground-truth pose (and velocity), when there is one;
+  // otherwise mode b levels itself from the first 0.2 s of IMU
+  bool start_at_ground_truth = true;
+  std::function<void(int frame, int frames)> progress;
+  // Optional per-frame CSV (mode b): time, VO and filter state, ground truth
+  std::string trace_path;
+};
+
+// KITTI's own drift metric (devkit evaluate_odometry): relative pose errors
+// over every 100, 200, ... 800 m segment, starting each 10 frames, divided by
+// the segment length and averaged. See KittiSegmentError (vio/replay/Kitti.h).
+struct KittiDrift {
+  double translation_percent = 0.0;
+  double rotation_deg_per_100m = 0.0;
+  int segments = 0;
+};
+
+struct ReplayResult {
+  Trajectory trajectory;  // body poses in the world frame
+  int frames = 0;
+  int pnp_failures = 0;
+  int rejected_updates = 0;  // mode b: VO motions the filter gated out
+  int recoveries =
+      0;  // mode b: recoveries after VO motions kept failing the gate
+  int stationary_updates = 0;  // mode b: frames held at rest
+  double mean_frame_ms = 0.0;
+  double mean_ba_ms = 0.0;           // bundle adjustment's share
+  int ba_restarts = 0;               // bundle adjustment windows that failed
+  double mean_stereo_factors = 0.0;  // per frame
+  double mean_new_landmarks = 0.0;
+  double mean_retired_landmarks = 0.0;
+  bool has_ground_truth = false;
+  ErrorStats ate;
+  RelativeError rpe;
+  bool has_kitti = false;  // KITTI sequences with ground truth
+  KittiDrift kitti;
+};
+
+ReplayResult RunReplay(const EurocDataset& dataset,
+                       const ReplayOptions& options);
+
+}  // namespace vio

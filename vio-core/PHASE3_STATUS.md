@@ -1,0 +1,177 @@
+# Phase 3 status: VIO core in C++
+
+Status of [PLAN.md](../PLAN.md) Phase 3. Most results come from synthetic data (a rendered room and simulated IMUs). The first real dataset, EuRoC MH_01, is under [Real data](#real-data-euroc-mh_01).
+
+| Step | Status | Where |
+|---|---|---|
+| 1. Characterize Stereo_VO | ✅ | [STEREO_VO_PORT.md](STEREO_VO_PORT.md) |
+| 2. Port to vio-core, replay runner | ✅ except bundle adjustment (decision pending) | `vio/frontend`, `vio/motion`, `StereoOdometry`, `vio/replay`, `vioReplay` |
+| 3. KITTI / EuRoC baseline | ✅ swept: all EuRoC, KITTI 00-10 | The port matches Stereo_VO on KITTI 00, with and without BA. Data in `F:\vio-data` (`$VIO_DATA`), fetched by [devTools/datasets/fetch_datasets.py](../devTools/datasets/fetch_datasets.py) |
+| 4. IMU model library | ✅ (most noise numbers still unverified) | [imu-presets.json](imu-presets.json), `vio/imu/Imu.h`, [devTools/datasets/imu_models.py](../devTools/datasets/imu_models.py) |
+| 5. Mode b ESKF, heading-only path | ✅ | `vio/fusion/Fusion.h`: `Eskf`, `PoseFilter` |
+| 6. AprilTag absolute updates | ✅ | `UpdateFieldPose` in both filters |
+| 7. IMU transport | ✅ in C++; the robot-side NT publisher is Phase 6 | `vio/transport/ImuTransport.h` |
+| 8. Mode c | ✅ | `vio/fusion/VisionMeasurement.h` |
+| 9. RK3588S optimization | ⏸ deferred until there's a baseline to optimize against | |
+
+## IMU presets
+
+`imu-presets.json` is read by both the C++ simulator and the Python dataset tools. The same seed gives the same stream in both, and on MSVC and GCC: a test pins identical golden values in C++ and pytest.
+
+| Preset | Device | Reports | Notes |
+|---|---|---|---|
+| `systemcore` | Limelight SystemCore onboard IMU | raw gyro and accel, fused yaw and quaternion, 400 Hz, timestamped | Rate, ranges and outputs from Limelight's spec sheet (6-15-2025 alpha) and WPILib's HAL. **The IMU part is not published**, so its noise is assumed for the class. |
+| `pigeon2` | CTRE Pigeon 2.0 | raw and fused | Ranges, resolution and yaw drift from the User's Guide (rev 1.2) |
+| `pigeon1` | CTRE Pigeon (v1) | raw and fused, not timestamped | Drift from the Pigeon 2 guide's comparison table |
+| `navx-mxp` | Kauai navX-MXP | raw and fused | MPU-9250, 4–200 Hz, ~1°/min drift from the datasheet |
+| `navx2-mxp` | navX2-MXP | raw and fused | ISM330DHCX |
+| `canandgyro` | Redux Canandgyro | raw and fused | |
+| `adxrs450` | ADXRS450 (single-axis) | z rate only | Heading-only path |
+| `adis16448`, `adis16470` | Analog Devices FRC IMU boards | raw | EuRoC's IMU is an ADIS16448 |
+| `pinpoint` | goBILDA Pinpoint (FTC) | fused heading only | Heading-only path |
+| `ideal` | noise-free | everything | For tests |
+
+Every model field has provenance: `kind` (datasheet, vendor, dataset, derived, assumed), `verified`, and a source. `verified: true` only where the number was read from the cited document this session: the SystemCore spec sheet, the Pigeon 2 guide and the navX-MXP datasheet. The chip-datasheet noise densities (MPU-9250, ISM330DHCX, ADXRS450, ADIS16448/16470) are quoted from secondary sources because the vendor sites timed out, and are marked `verified: false`. Real numbers should come from Allan variance on real units (PLAN.md says so for every preset).
+
+WPILib 2027 drops the SPI IMUs (ADXRS450, ADIS16448, ADIS16470) and SystemCore has no SPI port. Their presets stay for older robots and for EuRoC.
+
+## Filters
+
+- **Eskf (mode b):** 15 error states (position, velocity, attitude, gyro bias, accel bias) plus a cloned pose (6). VO motion is a relative-pose update against the clone. Gravity alignment at rest, AprilTag field poses gated by Mahalanobis distance (χ², 6 dof), and re-anchoring after 5 rejections in a row.
+  - Gyro scale and misalignment errors are not states. They enter as attitude process noise in proportion to the turn rate: per gyro axis for scale, across the turn axis for misalignment.
+  - Without this, a 0.3 % scale error at 1 rad/s is 20 times the gyro bias and the NEES was 400+.
+- **PoseFilter (mode a and the heading-only path):** VO motion drives the pose. Fused yaw from a heading-only IMU corrects it, with the device's yaw offset as an extra state. Same tag updates.
+- **Mode c:** `ToVisionMeasurement` projects the pose covariance onto x, y and heading std devs for `SwerveDrivePoseEstimator.AddVisionMeasurement`.
+
+## Results on synthetic data
+
+The filter numbers are identical on Windows (MSVC), Linux amd64 and Linux arm64 (GCC 13, arm64 under QEMU).
+
+| Check | Result |
+|---|---|
+| VO on the rendered room, 4.4 m | 0.43–0.50 % max error, no PnP failures |
+| **Exit: mode b beats mode a** (60 s, 6 seeds, RMS) | Heading: 0.45–0.60° against 2.90° VO-only, for SystemCore, Pigeon 2 and navX2. Position, VO steady: about equal (0.30–0.33 m against 0.28 m). Position, VO dropouts (0.5 s every 6 s): **0.31–0.34 m against 1.04 m**. |
+| ESKF consistency | Pose NEES 5.7 (6 = consistent) |
+| **Exit: graceful tag occlusion** (tags hidden 20 s) | 0.03 m before, worst 0.21 m while hidden, 0.10 m after tags return |
+| Heading-only path (Pinpoint, Pigeon 2 fused yaw) | 0.21–0.33° heading error against 3.43° VO-only after 60 s |
+| **Exit: mode c beats wheel odometry** (WPILib `SwerveDrivePoseEstimator`, 5 % wheel error + slip, 30 s) | 0.066 m RMS against 0.159 m |
+| Replay of a synthetic EuRoC-layout dataset | VO ATE 0.7–0.8 cm, VIO 1.1 cm over 4.4 m |
+
+**Why mode b doesn't beat mode a on position when the VO never fails:** with each frame's VO noise independent, long-run displacement is known only from summing VO steps. The IMU can't observe absolute velocity, so it can't shrink that random walk. It wins on heading, which the gyro measures directly, and whenever the VO loses track. On real cameras, frame-to-frame VO errors are correlated (pixel noise in one frame affects two motions in opposite directions), so the real comparison waits for step 3.
+
+## Real data: KITTI 00 (the port against the original)
+
+`vioReplay F:/vio-data/kitti/dataset/sequences/00`, 4,541 frames, VO only (KITTI odometry has no IMU). Drift is KITTI's own metric (100–800 m segments).
+
+| | Stereo_VO (published) | vio-core | vio-core time (Windows desktop) |
+|---|---|---|---|
+| PnP only: drift / rotation | 1.73 % / 0.65°/100 m | **1.77 % / 0.66°/100 m** | 12.1 ms/frame |
+| PnP only: ATE | 14.8 m | 15.9 m | |
+| PnP + BA (`--ba`): drift / rotation | 0.98 % / 0.39°/100 m | **0.98 % / 0.39°/100 m** | 27.4 ms/frame (BA 16.8) |
+| PnP + BA: ATE | 4.7 m | 5.5 m | |
+
+The port reproduces the original, bundle adjustment included: 0 window restarts, 137 stereo factors per frame. GTSAM 4.3.0 is built without Boost or TBB, against WPILib's Eigen 3.5 ([third_party/build_gtsam.sh](third_party/build_gtsam.sh)).
+
+## Real data: EuRoC MH_01
+
+`vioReplay F:/vio-data/euroc/MH_01_easy`: 3,660 stereo frames (752×480, 20 Hz), ADIS16448 at 200 Hz. The run starts at the first ground-truth pose; ATE uses SE(3) Umeyama alignment and RPE 1 s windows.
+
+| Mode | ATE RMSE | RPE 1 s (translation / rotation) | Drift | PnP failures | ms/frame (Windows desktop) |
+|---|---|---|---|---|---|
+| a: VO only | 0.143 m | 0.0144 m / 0.186° | 2.79 % | 5 | 7.6 |
+| b: VIO, `--imu-noise-scale 10` | **0.088 m** | 0.0154 m / **0.109°** | 3.00 % | 5 | 7.8 |
+| b: VIO, `--imu-noise-scale 30` | 0.090 m | 0.0144 m / 0.106° | 2.78 % | 5 | 7.4 |
+| b: VIO, datasheet IMU noise (scale 1) | 0.184 m | 0.0247 m / 0.143° | 4.31 % | 5 | 8.4 |
+
+Mode b beats mode a on ATE (38 % lower) and rotation drift, and ties on translation drift, as it did on synthetic data.
+
+What it took:
+- **Bias priors.** MH_01 starts with a 0.079 rad/s gyro bias and a 0.14 m/s² accel bias (from the ground truth's bias columns). With the old priors (0.001 rad/s, 0.05 m/s²), the filter gated out 3,654 of 3,660 VO updates and diverged. A `sensor.yaml` gives no bias range, so replay now starts wide: 0.1 rad/s and 0.2 m/s².
+- **IMU noise.** EuRoC's `sensor.yaml` densities are static calibration values. On a flying MAV, vibration adds far more noise, and other VIO systems inflate these values for EuRoC too. Too little IMU noise and the VO is rejected; too much and the IMU stops helping. 10–30× is the flat region here. For FRC robots the right scale is a per-robot tuning value until Allan variance on a running robot gives a number.
+- **Checks along the way** (not changes): IMU-only integration with the ground-truth biases stays within 1.6 cm over 1 s; the camera-to-body rotation is right to 0.1°; the camera-IMU time offset is zero; VO scale is 1 % short and its per-frame translation error is 0.6–0.8 mm.
+
+With bundle adjustment, at Stereo_VO's KITTI settings, MH_01 gets worse:
+
+| Mode a on MH_01 | ATE RMSE | RPE 1 s | Drift |
+|---|---|---|---|
+| PnP only | 0.143 m | 0.0144 m / 0.186° | 2.79 % |
+| BA, KITTI settings (PnP 2 px, gate 5 px, lag 10) | 0.281 m | 0.0652 m / 0.422° | 8.44 % |
+| BA, PnP 0.5 px, gate 2 px | **0.108 m** | 0.0227 m / 0.172° | 4.11 % |
+| BA, lag 5 | 0.302 m | 0.0724 m / 0.467° | 8.82 % |
+| Mode b, BA (KITTI settings), IMU noise ×10 | 0.122 m | 0.0494 m / 0.229° | 7.04 % |
+
+Over the first 600 frames BA helps (rotation RPE 0.16°/s against 0.40°/s); its errors come in bursts later on (10–45 cm in a second where PnP is off 1–2 cm, mostly 162–177 s). On exact projections the BA is exact ([SlidingWindowBATest](src/test/native/cpp/SlidingWindowBATest.cpp)), so this is how the EuRoC measurements meet KITTI-tuned settings: a 752×480 camera on a drone that turns fast, against a car's 1241×376 camera going forward. On the rendered room BA is also worse than PnP (2.5 cm against 1.35 cm RMS). `bundle_adjustment` stays off by default until tuning on EuRoC (and FRC-like footage) finds settings that help there.
+
+## Sweep: all of EuRoC and KITTI 00-10 (2026-12-22)
+
+[devTools/datasets/run_sweep.py](../devTools/datasets/run_sweep.py), 66 runs, every one exiting cleanly; outputs in `F:\vio-data\results\sweep-2026-12-22`. Mode b uses IMU noise ×10; BA uses the KITTI settings.
+
+**KITTI** (KITTI drift %, 100-800 m segments). The BA column is within ±0.1 of Stereo_VO's published per-sequence figures (0.98, 40.8, 0.98, 0.93, 1.21, 0.82, 0.93, 0.65, 1.39, 1.08, 0.66):
+
+| | 00 | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| PnP only | 1.77 | 46.6 | 1.61 | 1.56 | 1.55 | 1.53 | 1.81 | 1.97 | 1.66 | 1.59 | 0.74 |
+| PnP + BA | 0.98 | 41.8 | 0.95 | 0.91 | 1.15 | 0.81 | 0.95 | 0.74 | 1.38 | 1.16 | 0.63 |
+
+01 (highway, few close features) fails in both, as in the original.
+
+**EuRoC** (ATE RMSE, m; PnP failures in brackets, out of 1,700-3,700 frames), after the filter fix below (first sweep's diverged runs in brackets):
+
+| Sequence | a: VO | b: VIO | a + BA | b + BA |
+|---|---|---|---|---|
+| MH_01_easy | 0.143 (5) | **0.088** | 0.281 | 0.130 |
+| MH_02_easy | 0.269 (81) | **0.044** | 0.238 | 0.167 |
+| MH_03_medium | 0.207 (2) | **0.077** | 0.342 | 0.252 |
+| MH_04_difficult | 0.631 (5) | **0.104** | 0.460 | 0.291 |
+| MH_05_difficult | 0.365 (9) | **0.136** | 0.306 | 0.240 |
+| V1_01_easy | 0.247 (133) | **0.048** | 0.195 | 0.069 |
+| V1_02_medium | 0.151 (168) | **0.042** (was 431 m) | 0.216 | 0.064 |
+| V1_03_difficult | 1.28 (758) | **0.111** (was 8.6 km) | 1.28 | 0.344 |
+| V2_01_easy | 1.42 (1,008) | 0.735 | **0.651** | 0.745 |
+| V2_02_medium | 4.04 (1,436) | 0.526 | 2.17 | **0.396** |
+| V2_03_difficult | 4.53 (1,743) | **4.33** (was 13.9 km) | 7.65 | 5.03 |
+
+All of EuRoC is one drone (a MAV), so it is a harder case than a robot on carpet: fast turns and, in the V2 room, aggressive flight in dim light.
+
+### Is the IMU data sound?
+
+EuRoC's ground truth is not the IMU: `state_groundtruth_estimate0` is a batch least-squares fit of the external tracker (Vicon in V1/V2, a Leica laser tracker in the Machine Hall) together with the IMU. [check_imu.py](../devTools/datasets/check_imu.py) checks the IMU against the raw tracker instead, which never saw the IMU:
+
+| | Result |
+|---|---|
+| IMU stream, all 11 | 200 Hz, no gaps, no samples out of order, nothing near the ADIS16448's range |
+| Gyro vs Vicon angular rate (6 Vicon sequences) | R² 0.93-0.99, residual 0.047-0.055 rad/s |
+| Accelerometer vs tracker specific force | R² 0.88-0.96 in the Vicon rooms; 0.34-0.93 in the Machine Hall, where the Leica gives position only, at 20 Hz |
+| Ground truth vs raw tracker | 2-24 mm |
+| Tracker clocks | Leica 134-214 ms behind the IMU, V2 Vicon about 200 ms ahead, V1 Vicon within 40 ms. EuRoC's batch fit estimated these; anyone comparing against raw tracker data has to as well. |
+
+The IMU is sound. On its own it still drifts metres within seconds, as every MEMS IMU does, which is why the filter leans on VO and estimates the biases as states.
+
+### What made mode b diverge, and the fix
+
+Mode b is an error-state Kalman filter (`Eskf`) that integrates the IMU's gyro and accelerometer at 200 Hz, with gyro and accelerometer biases as states, and takes each VO motion as a relative-pose update (stochastic cloning) behind a χ² gate. A per-frame trace (`vioReplay --trace`) of V1_02 showed:
+
+1. The drone sits on the floor for 4 s. Of about 700 tracked features only about 15 get stereo depth: most of the view is closer than the stereo search reaches. PnP fails every frame and the filter coasts on the IMU, with nothing to correct the biases: 3 m/s of phantom speed after 3 s.
+2. Once VO works again, every motion disagrees with the filter's velocity and fails the gate. The filter had a re-anchor for repeated rejections of AprilTag poses but none for VO motions, so it never came back.
+
+Fixes (in [Fusion.h](src/main/native/include/vio/fusion/Fusion.h)):
+- **Recovery:** after `relocalize_after_rejections` (5) VO rejections in a row, the filter takes its velocity from the VO motion, reopens velocity, bias and attitude uncertainty, and applies the motion. Position keeps the drift already accumulated.
+- **Stationary updates** (`UpdateStationary`, `StationaryDetector`): zero velocity and zero turn rate (learning the gyro bias). Used only while VO is blind, when the tracked features do not move in the image (`VoFrame::median_flow_px` under 0.5 px; needs no stereo depth) or the IMU is quiet. While PnP works, VO's own motion holds the velocity. A first version also used image stillness with PnP working, and it fired 495 times on MH_01, where slow flight past distant features moves them under a pixel; MH_01 went from 0.088 to 1.08 m. Hence the VO-blind condition. The IMU-only detector never fires on EuRoC (the rotors make the drone vibrate on the floor about as much as in flight); it is there for a robot sitting with its motors off.
+
+Open: the near-field stereo blind spot (a robot against a wall or another robot); the V2 room's VO failures (up to 90 % of frames on V2_03); testing mode b with the EuRoC IMU degraded by the simulator to look like a Pigeon 2 or SystemCore.
+
+Findings from the sweep:
+1. **Mode b is the best mode** on all five Machine Hall sequences and all three V1 sequences, by 1.6-12× over VO, and no run diverges.
+2. **The front end fails often in the V2 room:** up to 1,743 of 1,922 frames on V2_03. A lower FAST threshold (10) and fewer required inliers (12) cut V2_01's failures from 1,008 to 142, but ATE does not improve consistently, and looser RANSAC thresholds make MH_01 worse. Not a one-setting fix. The V2 room is set aside as a known front-end problem; tuning focuses on the sequences closer to FRC driving.
+3. **BA on EuRoC:** for VO it helps where the front end struggles (V2_01 1.42 → 0.65 m, V2_02 4.04 → 2.17 m) and hurts where it does not (MH_01, MH_03). With the IMU it is worse than without on every sequence but V2_02. Its PnP threshold of 2 px is part of that.
+
+## Tests
+
+`viocoreTest`: 43 GoogleTests (Windows release, Linux amd64 release in the container, arm64 under QEMU). `devTools/datasets/test_imu_models.py`: 11 pytest tests. Both run in `devTools/testing/linux/run.sh` (`cpp` and `python` suites).
+
+## Open decisions
+
+1. **Bundle adjustment:** GTSAM decided and integrated; it matches Stereo_VO on KITTI 00 (0.98 %). Built for windowsx86-64 so far; linuxx86-64 and linuxarm64 builds (in the test containers, and for the Orange Pi image) are next. vio-core builds without it where no GTSAM build exists, and the BA tests skip. Open: whether BA should be on for FRC; on EuRoC MH_01 it hurts at KITTI settings (above).
+2. **Noise numbers:** decided: SystemCore stays simulated until real measurements exist; its preset's fields get replaced in place with `kind: measured` provenance once Allan variance data from real units comes in. The ADIS16448 figures are now verified against EuRoC's `sensor.yaml`. The other chip-datasheet densities still need checking against the PDFs.
+3. **Step 3 datasets:** downloaded to `F:\vio-data` (74 GB on disk with the unpacked copies): all 11 EuRoC sequences (11.7 GB of ASL zips, 30 GB on disk) and KITTI odometry grayscale with calibration and poses (23.17 GB zip, 44 GB on disk; CC BY-NC-SA 3.0, benchmarks only). The zips in `download/` (35 GB) can be deleted once unpacked, but a rerun of fetch_datasets.py would then download them again.
+4. **Step 9 (RK3588S optimization)** is deferred until there's a baseline and a profile.

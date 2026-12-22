@@ -1,0 +1,131 @@
+// vio-core: C++17 stereo visual(-inertial) odometry. No PhotonVision or ROS dependencies: WPILib
+// math (Eigen, frc::Pose3d), wpiutil (wpi::json) and OpenCV only. See README.md.
+//
+//   ./gradlew vio-core:installViocoreTest<Platform>DebugGoogleTestExe   unit tests
+//   ./gradlew vio-core:installVioReplay<Platform>Executable              replay runner
+// with <Platform> = Windowsx86-64, Linuxx86-64 or Linuxarm64.
+
+ext {
+    nativeName = "viocore"
+}
+
+apply plugin: 'cpp'
+apply plugin: 'google-test-test-suite'
+apply plugin: 'edu.wpi.first.NativeUtils'
+
+ext.licenseFile = file("$rootDir/LICENSE")
+apply from: "${rootDir}/shared/config.gradle"
+
+// Windows: generate the DLL's export list (as photon-targeting does)
+nativeUtils {
+    exportsConfigs {
+        "${nativeName}" {}
+    }
+}
+
+// GTSAM, for the sliding-window bundle adjustment: static libraries built by
+// third_party/build_gtsam.sh into build/third_party/gtsam/<platform>. Where none
+// is built (or with -PnoGtsam), vio-core builds without bundle adjustment and
+// HaveBundleAdjustment() is false.
+def gtsamRoot = file("${rootDir}/build/third_party/gtsam")
+ext.useGtsam = { binary ->
+    def dir = new File(gtsamRoot, binary.targetPlatform.name)
+    def libDir = new File(dir, "lib/${binary.buildType.name == 'debug' ? 'debug' : 'release'}")
+    if (project.hasProperty('noGtsam') || !libDir.isDirectory()) {
+        return
+    }
+    def include = new File(dir, 'include').absolutePath
+    binary.cppCompiler.define 'VIO_HAVE_GTSAM'
+    if (binary.targetPlatform.operatingSystem.isWindows()) {
+        // GTSAM's public compile settings for MSVC (cmake/GtsamBuildTypes.cmake)
+        binary.cppCompiler.args "/I${include}", '/bigobj', '/D_USE_MATH_DEFINES',
+                '/D_ENABLE_EXTENDED_ALIGNED_STORAGE', '/wd4267'
+    } else {
+        binary.cppCompiler.args '-isystem', include
+    }
+    // gtsam first: the others resolve its symbols in a static link
+    def libs = libDir.listFiles().findAll { it.name.endsWith('.lib') || it.name.endsWith('.a') }
+    libs.sort { f -> f.name.startsWith('gtsam') || f.name.startsWith('libgtsam') ? 0 : 1 }
+    if (!(binary instanceof StaticLibraryBinarySpec)) {
+        libs.each { binary.linker.args it.absolutePath }
+        if (binary.targetPlatform.operatingSystem.isWindows()) {
+            binary.linker.args 'dbghelp.lib'  // gtsam::demangle
+        }
+    }
+}
+
+model {
+    components {
+        "${nativeName}"(NativeLibrarySpec) {
+            sources {
+                cpp {
+                    source {
+                        srcDirs 'src/main/native/cpp'
+                        include '**/*.cpp'
+                    }
+                    exportedHeaders {
+                        srcDirs 'src/main/native/include'
+                        include '**/*.h'
+                    }
+                }
+            }
+            binaries.all { binary ->
+                if (binary instanceof SharedLibraryBinarySpec || binary instanceof StaticLibraryBinarySpec) {
+                    useGtsam(binary)
+                }
+            }
+            nativeUtils.useRequiredLibrary(it, "wpiutil_shared")
+            nativeUtils.useRequiredLibrary(it, "wpimath_shared")
+            nativeUtils.useRequiredLibrary(it, "opencv_shared")
+        }
+        "vioReplay"(NativeExecutableSpec) {
+            targetBuildTypes 'release'
+            sources {
+                cpp {
+                    source {
+                        srcDirs 'src/replay/native/cpp'
+                        include '**/*.cpp'
+                    }
+                }
+            }
+            binaries.all {
+                lib library: nativeName, linkage: 'shared'
+            }
+            nativeUtils.useRequiredLibrary(it, "wpiutil_shared")
+            nativeUtils.useRequiredLibrary(it, "wpimath_shared")
+            nativeUtils.useRequiredLibrary(it, "opencv_shared")
+        }
+    }
+    testSuites {
+        "${nativeName}Test"(GoogleTestTestSuiteSpec) {
+            for (NativeComponentSpec c : $.components) {
+                if (c.name == nativeName) {
+                    testing c
+                    break
+                }
+            }
+            sources {
+                cpp {
+                    source {
+                        srcDirs 'src/test/native/cpp'
+                        include '**/*.cpp'
+                    }
+                    exportedHeaders {
+                        srcDirs 'src/test/native/include'
+                    }
+                }
+            }
+            binaries.all {
+                lib library: nativeName, linkage: 'shared'
+                // The suite compiles vio-core's sources itself: same GTSAM settings
+                useGtsam(it)
+                // Tests find the IMU presets and fixtures relative to the project
+                it.cppCompiler.define "VIO_CORE_DIR=\"${projectDir.absolutePath.replace('\\', '/')}\""
+            }
+            nativeUtils.useRequiredLibrary(it, "wpiutil_shared")
+            nativeUtils.useRequiredLibrary(it, "wpimath_shared")
+            nativeUtils.useRequiredLibrary(it, "opencv_shared")
+            nativeUtils.useRequiredLibrary(it, "googletest_static")
+        }
+    }
+}

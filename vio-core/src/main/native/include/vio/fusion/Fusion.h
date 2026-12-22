@@ -1,0 +1,239 @@
+/*
+ * Copyright (C) Photon Vision.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <cstdint>
+#include <deque>
+#include <optional>
+
+#include <Eigen/Core>
+
+#include "vio/imu/Imu.h"
+#include "vio/math/Se3.h"
+
+// The fusion filters (Phase 3 steps 5 and 6).
+//
+//   PoseFilter  mode a (VO only) and the heading-only path of mode b: VO
+//               motion drives the pose; fused yaw from an IMU that reports
+//               nothing else corrects the heading.
+//   Eskf        mode b with a raw IMU: a loosely coupled error-state Kalman
+//               filter. IMU readings propagate the state; each VO motion is a
+//               relative-pose update against a clone of the previous frame's
+//               pose (stochastic cloning).
+//
+// Both take AprilTag field poses (multi-tag PnP) as absolute updates. Until
+// the first one arrives the world frame is the body frame at start-up
+// (gravity-aligned for the Eskf); the first accepted field pose moves the
+// filter into the WPILib field frame.
+namespace vio {
+
+// A pose measurement with its covariance (right perturbation, [rot; trans])
+struct PoseMeasurement {
+  int64_t timestamp_ns = 0;
+  Pose T_world_body = Pose::Identity();
+  Mat6 covariance = Mat6::Identity();
+};
+
+// Outcome of a measurement update
+enum class UpdateResult { kApplied, kRejected, kRelocalized };
+
+// Chi-square gates for 1 and 6 degrees of freedom at about p = 1e-4
+constexpr double kChi2Gate1 = 15.1;
+constexpr double kChi2Gate6 = 27.9;
+
+class PoseFilter {
+ public:
+  struct Options {
+    // Re-anchor on a field pose whose innovation fails the gate this many
+    // times in a row (the VO drifted far, or the first tag was wrong)
+    int relocalize_after_rejections = 5;
+    // Fused-yaw device: the drift of its heading (rad/s), from its preset
+    double yaw_drift = 0.0;
+    double yaw_noise = 0.001;  // rad
+  };
+
+  PoseFilter() : PoseFilter(Options{}) {}
+  explicit PoseFilter(const Options& options);
+
+  void Reset(const Pose& T_world_body = Pose::Identity(),
+             const Mat6& covariance = Mat6::Identity() * 1e-6);
+
+  // Body motion since the previous frame, with covariance
+  void Predict(int64_t timestamp_ns, const Pose& motion, const Mat6& cov);
+
+  // Fused yaw from a heading-only IMU, in its own (arbitrary) zero
+  UpdateResult UpdateYaw(int64_t timestamp_ns, double yaw);
+
+  // A field pose from AprilTags
+  UpdateResult UpdateFieldPose(const PoseMeasurement& m);
+
+  const Pose& pose() const { return pose_; }
+  Mat6 covariance() const { return P_.topLeftCorner<6, 6>(); }
+  bool localized() const { return localized_; }
+  int64_t timestamp_ns() const { return timestamp_ns_; }
+
+ private:
+  Options options_;
+  Pose pose_ = Pose::Identity();
+  // [rot(3) trans(3) yaw_offset(1)]
+  Eigen::Matrix<double, 7, 7> P_ = Eigen::Matrix<double, 7, 7>::Identity();
+  double yaw_offset_ = 0.0;
+  bool has_yaw_ = false;
+  bool localized_ = false;
+  int rejections_ = 0;
+  int64_t timestamp_ns_ = 0;
+};
+
+class Eskf {
+ public:
+  static constexpr int kN = 21;  // 15 + cloned pose (6)
+  using Cov = Eigen::Matrix<double, kN, kN>;
+
+  struct Options {
+    double gyro_noise_density = 1e-4;   // rad/s/sqrt(Hz)
+    double accel_noise_density = 1e-3;  // m/s^2/sqrt(Hz)
+    double gyro_bias_random_walk = 1e-5;
+    double accel_bias_random_walk = 1e-3;
+    double gyro_initial_bias = 1e-3;   // rad/s
+    double accel_initial_bias = 0.05;  // m/s^2
+    // Gyro scale (fraction) and axis-misalignment (rad) errors, 1 sigma.
+    // They are not states: they act as attitude noise in proportion to the
+    // turn rate (scale along each gyro axis, misalignment across the turn
+    // axis), correlated over gyro_scale_correlation_s
+    double gyro_scale_error = 0.0;
+    double gyro_misalignment = 0.0;
+    double gyro_scale_correlation_s = 1.0;
+    // Robot-tuned inflation of the IMU noise: vibration adds a lot to the
+    // datasheet figures (Pigeon 2.0 User's Guide, 2.5)
+    double noise_inflation = 1.0;
+    // Field poses: rejected this many times in a row, the filter re-anchors
+    // on the next one. VO motions: rejected this many times in a row, the
+    // filter recovers (UpdateRelativePose).
+    int relocalize_after_rejections = 5;
+    // Stationary updates (UpdateStationary): velocity and turn rate held at
+    // zero with these 1-sigma values
+    double stationary_velocity_sigma = 0.01;  // m/s
+    double stationary_rate_sigma = 2e-3;      // rad/s
+
+    static Options FromPreset(const ImuPreset& preset);
+  };
+
+  explicit Eskf(const Options& options);
+
+  // Start at rest, levelled from the mean accelerometer reading: roll and
+  // pitch from gravity, yaw 0, at the origin. The world frame is then the
+  // gravity-aligned start-up frame.
+  void InitializeFromGravity(int64_t timestamp_ns, const Vec3& mean_accel);
+  // Start at a known pose and velocity
+  void Initialize(int64_t timestamp_ns, const Pose& T_world_body,
+                  const Vec3& velocity, const Mat6& pose_covariance);
+  bool initialized() const { return initialized_; }
+
+  // Propagate with one IMU reading (gyro and accel), held over
+  // [previous time, sample time]
+  void Propagate(const ImuSample& sample);
+  // Propagate to a time between IMU samples (a camera frame), holding the
+  // last reading
+  void PropagateTo(int64_t timestamp_ns);
+
+  // Relative-pose update: body motion from the cloned pose (previous frame)
+  // to now, with covariance (right perturbation). Then re-clones.
+  //
+  // After relocalize_after_rejections rejections in a row the filter has
+  // lost track of its velocity, attitude or biases (it was coasting on the
+  // IMU with nothing to correct them), and every later motion would be
+  // rejected too. It recovers instead: velocity from this motion, bias and
+  // attitude uncertainty opened up again, and the motion applied without the
+  // gate. Returns kRelocalized then.
+  UpdateResult UpdateRelativePose(const Pose& motion, const Mat6& cov);
+
+  // The body is at rest: velocity zero, and the gyro reads only its bias.
+  // `mean_gyro` is the mean gyro reading over the still window
+  // (StationaryDetector). Corrects velocity and gyro bias, and through the
+  // velocity, accelerometer bias and tilt.
+  UpdateResult UpdateStationary(const Vec3& mean_gyro);
+  // Clone the current pose without an update (first frame)
+  void ClonePose();
+
+  UpdateResult UpdateFieldPose(const PoseMeasurement& m);
+
+  Pose pose() const;
+  const Vec3& velocity() const { return v_; }
+  const Vec3& gyroBias() const { return bg_; }
+  const Vec3& accelBias() const { return ba_; }
+  // Pose covariance, [rot; trans] as a right perturbation
+  Mat6 poseCovariance() const;
+  bool localized() const { return localized_; }
+  int64_t timestamp_ns() const { return timestamp_ns_; }
+  // Normalized innovation squared of the last update (gated or not)
+  double lastNis() const { return last_nis_; }
+
+ private:
+  void Inject(const Eigen::Matrix<double, kN, 1>& dx);
+  void Relocalize(const PoseMeasurement& m);
+  template <int M>
+  UpdateResult Update(const Eigen::Matrix<double, M, 1>& r,
+                      const Eigen::Matrix<double, M, kN>& H,
+                      const Eigen::Matrix<double, M, M>& R, double gate);
+
+  Options options_;
+  bool initialized_ = false;
+  bool localized_ = false;
+  int rejections_ = 0;
+  double last_nis_ = 0.0;
+  int relative_rejections_ = 0;
+  int64_t clone_timestamp_ns_ = 0;
+  int64_t timestamp_ns_ = 0;
+  ImuSample last_sample_;
+  bool has_sample_ = false;
+  // Nominal state: world position, velocity, attitude (R_world_body),
+  // biases, and the cloned pose
+  Vec3 p_ = Vec3::Zero(), v_ = Vec3::Zero();
+  Mat3 R_ = Mat3::Identity();
+  Vec3 bg_ = Vec3::Zero(), ba_ = Vec3::Zero();
+  Vec3 p_clone_ = Vec3::Zero();
+  Mat3 R_clone_ = Mat3::Identity();
+  // Error state: [dp dv dtheta dbg dba | dp_clone dtheta_clone]; attitude
+  // errors are local (R = R_hat Exp(dtheta)), position errors in the world
+  Cov P_ = Cov::Identity();
+};
+
+// Decides from the IMU alone whether the body is at rest: over the last
+// window_s, the gyro and accelerometer barely vary. Steady motion in a
+// straight line also looks still to an IMU, so pair it with a second opinion
+// (the replay asks that VO saw no motion, or had none to give).
+class StationaryDetector {
+ public:
+  struct Options {
+    double window_s = 0.4;
+    double gyro_std = 0.01;   // rad/s, per axis
+    double accel_std = 0.08;  // m/s^2, per axis
+  };
+  StationaryDetector() : StationaryDetector(Options{}) {}
+  explicit StationaryDetector(const Options& options) : options_(options) {}
+
+  void Add(const ImuSample& sample);
+  bool IsStationary() const;
+  Vec3 meanGyro() const;
+
+ private:
+  Options options_;
+  std::deque<ImuSample> window_;
+};
+
+}  // namespace vio
