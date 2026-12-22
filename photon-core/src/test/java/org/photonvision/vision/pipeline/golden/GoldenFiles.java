@@ -74,41 +74,84 @@ public final class GoldenFiles {
         assertMatches(goldenFile, actual, Snapshot.class, (e, a) -> compare(e, a, tol));
     }
 
+    /** True on 64-bit ARM (the Orange Pi's architecture, natively or under QEMU). */
+    public static boolean isArm64() {
+        String arch = System.getProperty("os.arch", "").toLowerCase();
+        return arch.equals("aarch64") || arch.equals("arm64");
+    }
+
+    /**
+     * The arm64 variant of a golden file: {@code name.json} becomes {@code name.arm64.json}. Floating
+     * point rounds differently on arm64 (fused multiply-add, different SIMD paths in OpenCV and the
+     * AprilTag detector), so a few results differ from x86 by more than the tight tolerances. Those
+     * cases get a variant; every other case shares one file.
+     */
+    public static Path arm64Variant(Path goldenFile) {
+        String name = goldenFile.getFileName().toString();
+        return goldenFile.resolveSibling(name.replaceFirst("\\.json$", ".arm64.json"));
+    }
+
+    /** True for arm64 variant files, so directory scans can skip them. */
+    public static boolean isArchVariant(Path file) {
+        return file.getFileName().toString().endsWith(".arm64.json");
+    }
+
     /**
      * Generic form for any JSON-serializable record: in update mode writes {@code actual}; otherwise
      * reads the golden file as {@code type} and fails with every difference that {@code
      * comparator(expected, actual)} reports.
+     *
+     * <p>On arm64 the {@code .arm64.json} variant is used when it exists. In update mode on arm64 the
+     * shared file is never rewritten: a variant is written only where the result doesn't match the
+     * shared file within tolerance, and a variant that is no longer needed is deleted.
      */
     public static <T> void assertMatches(
             Path goldenFile, T actual, Class<T> type, BiFunction<T, T, List<String>> comparator) {
+        Path variant = arm64Variant(goldenFile);
         try {
             if (updateMode()) {
-                Files.createDirectories(goldenFile.getParent());
-                Files.writeString(goldenFile, MAPPER.writeValueAsString(actual) + "\n");
-                System.out.println("[golden] wrote " + goldenFile);
+                if (isArm64() && Files.exists(goldenFile)) {
+                    T shared = MAPPER.readValue(goldenFile.toFile(), type);
+                    if (comparator.apply(shared, actual).isEmpty()) {
+                        if (Files.deleteIfExists(variant)) {
+                            System.out.println("[golden] removed unneeded " + variant);
+                        }
+                        return;
+                    }
+                    write(variant, actual);
+                    return;
+                }
+                write(goldenFile, actual);
                 return;
             }
-            if (!Files.exists(goldenFile)) {
+            Path file = isArm64() && Files.exists(variant) ? variant : goldenFile;
+            if (!Files.exists(file)) {
                 fail(
                         "Missing golden file "
-                                + goldenFile
+                                + file
                                 + ". Run ./gradlew test -PupdateGolden to create it, then review it.");
             }
-            T expected = MAPPER.readValue(goldenFile.toFile(), type);
+            T expected = MAPPER.readValue(file.toFile(), type);
             List<String> diffs = comparator.apply(expected, actual);
             if (!diffs.isEmpty()) {
                 fail(
                         diffs.size()
                                 + " golden mismatch(es) against "
-                                + goldenFile.getFileName()
+                                + file.getFileName()
                                 + ":\n  "
                                 + String.join("\n  ", diffs)
                                 + "\nIf this change is intended, run ./gradlew test -PupdateGolden and review"
-                                + " the diff.");
+                                + " the diff (on arm64 too: devTools/testing/linux/README.md).");
             }
         } catch (IOException e) {
             throw new RuntimeException("Golden file I/O failed for " + goldenFile, e);
         }
+    }
+
+    private static void write(Path file, Object value) throws IOException {
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, MAPPER.writeValueAsString(value) + "\n");
+        System.out.println("[golden] wrote " + file);
     }
 
     /** Adds a difference to {@code d} when {@code |e - a| > tol} (NaN only matches NaN). */

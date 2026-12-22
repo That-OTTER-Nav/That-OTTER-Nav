@@ -2,7 +2,9 @@ name: Build
 
 on:
   # Run on pushes to main and pushed tags, and on pull requests against main, but ignore the docs folder
-  push:
+  # photonvision-vio: push trigger turned off for now (Actions minutes in a private repo).
+  # Run it from the Actions tab instead.
+  workflow_dispatch:
   pull_request:
 
 concurrency:
@@ -268,7 +270,9 @@ jobs:
         include:
           - os: windows-2022
             artifact-name: Win64
-          - os: macos-26
+          # photonvision-vio: macos-26's current Xcode rejects -Wno-fixed-enum-extension, which
+          # WPILib 2026's native toolchain passes. macos-15 still accepts it.
+          - os: macos-15
             artifact-name: macOS
           - os: ubuntu-24.04
             artifact-name: Linux

@@ -167,6 +167,7 @@ public class AprilTagGoldenTest {
             withMultiTag =
                     files
                             .filter(f -> f.getFileName().toString().startsWith("2024_"))
+                            .filter(f -> !GoldenFiles.isArchVariant(f))
                             .filter(
                                     f -> {
                                         try {

@@ -1,10 +1,13 @@
 name: Build and Distribute PhotonLibPy
 
 permissions:
+  contents: read  # photonvision-vio: checkout needs this in a private repository
   id-token: write  # IMPORTANT: this permission is mandatory for trusted publishing
 
 on:
-  push:
+  # photonvision-vio: push trigger turned off for now (Actions minutes in a private repo).
+  # Run it from the Actions tab instead.
+  workflow_dispatch:
   pull_request:
 
 concurrency:

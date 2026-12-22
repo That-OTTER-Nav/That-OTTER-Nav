@@ -26,6 +26,26 @@ JAVA_TASKS="photon-core:test --tests '*Stereo*'" devTools/testing/linux/run.sh a
 CI runs the arm64 suites in the `test-linux-arm64-emulated` job of `.github/workflows/build.yml`.
 The x86-64 Linux suites already run natively in the `build-gradle` job.
 
+## arm64 golden files
+
+Floating point rounds slightly differently on arm64 (fused multiply-add, different SIMD paths in
+OpenCV and the AprilTag detector), so a few golden results differ from x86 by more than the tight
+golden tolerances. Those cases have an arm64 variant beside the shared file
+(`2024_Amp_85in.arm64.json` next to `2024_Amp_85in.json`), used only on arm64. QEMU emulates arm64
+floating point exactly, so the variants match a real Orange Pi.
+
+After regenerating goldens on x86 (`./gradlew photon-core:test -PupdateGolden`), regenerate the arm64
+variants too:
+
+```bash
+JAVA_TASKS="photon-core:test --tests *golden* -PupdateGolden" devTools/testing/linux/run.sh arm64 java
+```
+
+On arm64, update mode never touches the shared files: it writes a variant only where the result
+doesn't match the shared file within tolerance, and deletes variants that are no longer needed. The
+results land in `build/linux-tests/arm64/golden/`; copy the `*.arm64.json` files (and any deletions)
+into `test-resources/golden/` and review the diff.
+
 ## OS image smoketest
 
 `image-smoketest.sh` runs the smoketest inside a PhotonVision OS image's own root filesystem (its

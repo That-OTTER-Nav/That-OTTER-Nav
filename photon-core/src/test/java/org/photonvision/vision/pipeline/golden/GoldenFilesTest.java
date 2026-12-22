@@ -18,12 +18,17 @@
 package org.photonvision.vision.pipeline.golden;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.wpi.first.math.geometry.Rotation3d;
 import edu.wpi.first.math.geometry.Transform3d;
 import edu.wpi.first.math.geometry.Translation3d;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.photonvision.vision.pipeline.golden.GoldenFiles.Tolerances;
 import org.photonvision.vision.pipeline.golden.GoldenSnapshot.Corner;
@@ -130,5 +135,32 @@ public class GoldenFilesTest {
         var a = new Snapshot(0, List.of(), new MultiTag(List.of(1, 2), q, 0, q, 0, 0));
         var b = new Snapshot(0, List.of(), new MultiTag(List.of(1, 2), negQ, 0, negQ, 0, 0));
         assertTrue(GoldenFiles.compare(a, b, TOL).isEmpty());
+    }
+
+    // photonvision-vio: arm64 golden variants
+
+    @Test
+    public void arm64VariantNaming() {
+        Path shared = Path.of("golden", "apriltag", "2024_Amp_85in.json");
+        Path variant = GoldenFiles.arm64Variant(shared);
+        assertEquals(Path.of("golden", "apriltag", "2024_Amp_85in.arm64.json"), variant);
+        assertTrue(GoldenFiles.isArchVariant(variant));
+        assertFalse(GoldenFiles.isArchVariant(shared));
+    }
+
+    /** Every arm64 variant must sit beside a shared golden of the same case. */
+    @Test
+    public void everyArm64VariantHasASharedGolden() throws IOException {
+        Path root = GoldenFiles.goldenDir("apriltag").getParent();
+        try (Stream<Path> files = Files.walk(root)) {
+            files
+                    .filter(GoldenFiles::isArchVariant)
+                    .forEach(
+                            v -> {
+                                String shared = v.getFileName().toString().replace(".arm64.json", ".json");
+                                assertTrue(
+                                        Files.exists(v.resolveSibling(shared)), v + " has no shared golden " + shared);
+                            });
+        }
     }
 }

@@ -1,7 +1,9 @@
 name: PhotonVision ReadTheDocs Checks
 
 on:
-  push:
+  # photonvision-vio: push trigger turned off for now (Actions minutes in a private repo).
+  # Run it from the Actions tab instead.
+  workflow_dispatch:
   pull_request:
 
 concurrency:
