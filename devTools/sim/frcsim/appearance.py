@@ -45,7 +45,10 @@ BASE = {
 CAD_COLOR_CLASSES = {
     "E5EAED": "aluminum", "C0C0C0": "aluminum",  # SolidWorks aluminum appearances
     "878C8C": "steel", "7F7F7F": "steel",
-    "CAD1EE": "polycarbonate", "DDE8FF": "polycarbonate",  # FE-00082 (polycarbonate) carries CAD1EE
+    # SolidWorks' default color, on any part nobody colored: mostly aluminum tube (the 2023 grid
+    # poles, "1in SCH40 AL Tube") and hardware. Clear parts are clear by drawing or name rule only.
+    "CAD1EE": "aluminum",
+    "DDE8FF": "steel",  # FE-00070, "12 ga pre-plated steel"
     "FF2B2B": "alliance_red", "023DD2": "alliance_blue",
     "000000": "black_plastic", "1A1A1A": "black_plastic",
     "FFFFFF": "white_plastic", "F4F4F4": "white_plastic",

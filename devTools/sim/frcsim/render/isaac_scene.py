@@ -301,6 +301,8 @@ def main():
             hexc = hit.group(1).upper()
             cls = look["color_classes"].get(hexc)
             if cls:
+                if look["classes"][cls][3] < 1.0:
+                    cls = "aluminum"  # a display color never makes a part clear: drawings and names do
                 c, rough, metal, opac = look["classes"][cls]
                 inp = {"diffuseColor": Gf.Vec3f(*map(float, c)), "roughness": float(rough), "metallic": float(metal),
                        "opacity": float(opac)}
@@ -312,8 +314,6 @@ def main():
                 inp = {"diffuseColor": Gf.Vec3f(*map(float, lin)), "roughness": 0.5}
                 fixed += 1
             mq = UsdShade.Material(q)
-            if inp.get("opacity", 1.0) < 1.0:
-                glassify(mq, [float(x) for x in inp["diffuseColor"]])
             sh = next((UsdShade.Shader(p) for p in Usd.PrimRange(q) if p.IsA(UsdShade.Shader)), None)
             for name, v in inp.items():
                 i = mq.GetInput(name)

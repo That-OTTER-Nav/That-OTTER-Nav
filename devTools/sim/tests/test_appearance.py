@@ -63,5 +63,8 @@ def test_scanned_title_block():
 def test_cad_colors_map_to_known_classes():
     for hexc, cls in appearance.CAD_COLOR_CLASSES.items():
         assert len(hexc) == 6 and cls in appearance.CLASSES
+        # A color alone never makes a part clear: CAD1EE is SolidWorks' default, on the 2023 grid's
+        # aluminum poles among others. Drawings and name rules say what is polycarbonate.
+        assert appearance.CLASSES[cls][3] == 1.0
     for cls, (c, rough, metal, opac) in appearance.CLASSES.items():
         assert all(0 <= x <= 0.95 for x in c) and 0 <= rough <= 1 and 0 <= metal <= 1 and 0 < opac <= 1

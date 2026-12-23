@@ -287,7 +287,9 @@ numbers live in `frcsim/carpet.py` and `frcsim/appearance.py`, with how each was
   their OCR text is parsed too. The packages are downloaded, read and deleted (2026's is 300 MB);
   `source/drawing_cells.json` keeps the text. Drawings cover 14–29% of CAD bodies (1070 in 2025,
   1584 in 2026); fasteners and bought parts keep the CAD's color, mapped to a material when it is a
-  known SolidWorks appearance (`CAD_COLOR_CLASSES`).
+  known SolidWorks appearance (`CAD_COLOR_CLASSES`). A color never makes a part clear: only
+  drawings and name rules do. SolidWorks' default gray (CAD1EE) is mostly aluminum tube and
+  hardware, such as the 2023 grid poles.
 - **Albedos and per-year rules** (second pass, Dec 2026). `frcsim/photocal.py` measures each
   element against the biggest AprilTag in the same photo. The regions (photo, pixel rectangle,
   reference) are in `frcsim/field_colors.yaml`, the results in `field_colors.results.yaml`, and
