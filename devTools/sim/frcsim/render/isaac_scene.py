@@ -16,13 +16,17 @@ Light intensities are scaled by LIGHT_SCALE, calibrated against Blender (see REA
 """
 
 import argparse
+import collections
 import json
 import math
 import os
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
+SAVE_THREADS = 4  # convert and compress images while the GPU renders the next frame
+MAX_UNSAVED = 8  # images waiting to be saved (about 30 MB each)
 GLASS_BOUNCES = 8  # clear-panel faces a light path may cross
 LIGHT_SCALE = 230.0  # manifest watts -> USD intensity, calibrated against Blender (see README)
 
@@ -632,6 +636,13 @@ def main():
         e = np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.power(x, 1 / 2.4) - 0.055)
         return (e * 65535 + 0.5).astype(np.uint16)
 
+    headroom = man["render"].get("raw_headroom", 1.0)
+
+    def save(path, total, count):
+        _write_png16(path, srgb16(total / count / headroom))
+
+    saver = ThreadPoolExecutor(max_workers=SAVE_THREADS)
+    unsaved = collections.deque()
     t1 = time.time()
     for n, fr in enumerate(frames):
         # Motion blur: average the HDR image over the exposure's sub-sample poses (as Blender does),
@@ -681,10 +692,14 @@ def main():
                     acc[i] = data if acc[i] is None else acc[i] + data
                     counts[i] += 1
         for i in (0, 1):
-            _write_png16(os.path.join(a.out, f"cam{i}", f"{fr['index']:06d}.png"),
-                         srgb16(acc[i] / (1 if rolling[i] else counts[i]) / man["render"].get("raw_headroom", 1.0)))
+            while len(unsaved) >= MAX_UNSAVED:
+                unsaved.popleft().result()  # result() raises if the save failed
+            unsaved.append(saver.submit(save, os.path.join(a.out, f"cam{i}", f"{fr['index']:06d}.png"),
+                                        acc[i], 1 if rolling[i] else counts[i]))
         if n % 20 == 0 or n == len(frames) - 1:
             log(f"frame {n + 1}/{len(frames)} ({(time.time() - t1) / (n + 1):.2f} s per stereo frame)")
+    for f in unsaved:  # app.close() ends the process: every image must be on disk first
+        f.result()
     log(f"rendered {len(frames)} stereo frames in {time.time() - t1:.1f} s")
     app.close()
 
