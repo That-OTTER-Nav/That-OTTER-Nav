@@ -1,5 +1,6 @@
 """Library variations: deterministic, physically valid, sourced; trace mirroring; lossless video."""
 
+import copy
 import json
 import shutil
 from pathlib import Path
@@ -65,6 +66,28 @@ def test_variations_spread_over_real_values(pool):
     assert speeds == {2.5, 3.4, 1.5}
     devices = {V.variation(f, k, pool)[2]["imu"]["value"] for k in range(10)}
     assert len(devices) >= 3
+
+
+def test_library_is_global_shutter_and_at_most_1280x800(pool):
+    from frcsim.optics import camera_for
+
+    pool = copy.deepcopy(pool)
+    for t in pool.traces:
+        t["distance_m"] = 1e3  # any trace will do: only the cameras matter here
+    drawn = set()
+    for f in sorted(SCEN.glob("*.yaml")):
+        cfg = sc.load(f)
+        if cfg.get("library") is False:
+            continue
+        for k in range(12):
+            over, _ = V._draw(cfg, k, pool, V._rng(cfg, k), 5.0)
+            cams = sc.load(f, overrides=over)["robot"]["cameras"]
+            drawn.add((cams.get("cam1") or {}).get("sensor"))
+            for i in (0, 1):
+                c = camera_for(cams, i)
+                assert c["shutter"]["type"] == "global" and not c["shutter"]["readout_ms"], (f.stem, k, i)
+                assert c["resolution"][0] <= 1280 and c["resolution"][1] <= 800, (f.stem, k, i)
+    assert {"lifecam_hd3000", "ar0234", "ov2311"} <= drawn  # still a mix of cameras
 
 
 def test_trace_mirror():

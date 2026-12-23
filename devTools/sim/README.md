@@ -189,7 +189,10 @@ keys set in the scenario override them.
   timestamps) stay shared. Each camera's `sensor.yaml` has its own model; `photonvision.json`
   records cam1 under `cameras.cam1` and `stereo.matched: false`. Library variations keep half the
   rigs matched and pair the rest with a camera from `variations.CAMERA_POOL` (assumed list and
-  shares). Not yet: cameras on separate triggers or frame rates.
+  shares). The library is global shutter only: its LifeCam and OV5647 keep their lens, color and
+  720p but not their rolling shutter. Not yet: cameras on separate triggers or frame rates.
+- **Output size** is at most 1280x800 (`optics.MAX_RESOLUTION`). Larger sensors are scaled down with
+  their whole field of view: AR0234 to 1280x800, OV2311 to 984x800.
 - **Rolling shutter in Isaac.** RTX has none, so a rolling camera renders in 8 row bands, each at
   its rows' time, composited (`manifest.ROLLING_BANDS`). A pass renders one band and the other
   camera's next blur sub-sample, so a frame takes 8 passes instead of 5; each band takes one of
@@ -365,7 +368,7 @@ perimeter. Library variations draw the kind from `venue.KIND_SHARE`, an assumed 
 
 ## Pre-rendered library
 
-The benchmark library is pre-rendered and frozen: 11 scenarios x 20 variations, rendered once and
+The benchmark library is pre-rendered and frozen: 10 scenarios x 20 variations, rendered once and
 kept on D:, so every evaluation sees the same frames. Each variation is reproducible from its seed
 and overrides (`sim/variation.json`), but the saved copy is the reference.
 
@@ -373,7 +376,7 @@ and overrides (`sim/variation.json`), but the saved copy is the reference.
 # 1. Pool of real match windows and per-period motion limits, from the licensed FRC logs only
 cd ..\datasets && ..\sim\.venv\Scripts\python -m vioconv tracepool --out D:/frc-sim-library/traces --lengths 7 9 11 15 17 32
 # 2. Render (resumable; a finished dataset is skipped)
-cd ..\sim && .venv\Scripts\python -m frcsim library --variations 20 --pool D:/frc-sim-library/traces/index.json --out D:/frc-sim-library/v2 --video
+cd ..\sim && .venv\Scripts\python -m frcsim library --variations 20 --pool D:/frc-sim-library/traces/index.json --out D:/frc-sim-library/v3 --video
 # (stops resumably when D: has less than --min-free-gb free, default 60; the next render overlaps
 #  the previous dataset's post-processing, so up to two datasets' raw renders are on disk)
 # 3. Restore EuRoC PNG frames for a tool that needs them
@@ -407,8 +410,8 @@ gray for mono, RGB for color), checked frame by frame against the PNGs before th
 `data.csv` still lists every frame by timestamp. Not FFV1: VLC 3's default Direct3D 11 output
 draws FFV1's RGB (bgr0) with shifted channels, a strong yellow cast, and OpenCV seeks H.264 exactly
 only in MP4. Sizes are within 3% of FFV1.
-One pass of the library is ~7.7k stereo frames; 20 variations are ~130 GB and ~35+ hours of
-Isaac time. The rolling-shutter control renders in Blender by default (Isaac renders it in row bands).
+20 variations are ~186k stereo frames, ~320 GB and ~8 days on an RTX 5070 Ti, nearly half of it the
+rolling-shutter control, which renders in Blender by default (Isaac renders it in row bands).
 `library_log.jsonl` records each dataset's outcome and time.
 
 ## Layout

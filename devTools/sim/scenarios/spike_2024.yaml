@@ -30,4 +30,4 @@ conditions:
   clutter: 10
 disturbances:
   vibration: {preset: auto, scale: 1.0}
-render: {backend: blender, engine: cycles, samples: 24, denoise: true}
+render: {backend: isaac, engine: cycles, samples: 24, denoise: true}  # engine, samples: for --backend blender (~16 s/frame against Isaac's 1-2)

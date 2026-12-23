@@ -31,7 +31,8 @@ Sources of each axis:
   venue                         observed kinds (gym, hall, arena; venue.py, from FIRST's photo
                                 albums and robot POV video); assumed: their shares (venue.KIND_SHARE)
   second camera                 assumed: half the rigs matched; the rest pair the scenario's
-                                camera with one from CAMERA_POOL (own sensor, lens, shutter)
+                                camera with one from CAMERA_POOL (own sensor and lens). The library
+                                is global shutter only: rolling models keep their optics
   IMU device                    measured: drawn in proportion to how many FRC Java robot
                                 projects on GitHub import each device's class (code search,
                                 Dec 2026; IMU_SHARE below)
@@ -64,8 +65,8 @@ MAX_TRIES = 50
 # The stereo pair's second camera (assumed: no data on how teams pair cameras). Half the rigs are
 # matched modules; the rest pair the scenario's camera with one drawn from cameras FRC robots
 # carry (assumed list: Arducam OV9281/OV9782/OV2311/AR0234 boards with M12 lenses, the LifeCam
-# HD-3000, the Raspberry Pi v1 camera), each with its own resolution, lens, color filter and
-# shutter.
+# HD-3000, the Raspberry Pi v1 camera), each with its own resolution, lens and color filter. The
+# last two have rolling shutters; the library renders them with a global one.
 MATCHED_PAIR_SHARE = 0.5
 CAMERA_POOL = [("ov9281", "standard_70"), ("ov9281", "wide_100"), ("ov9782", "standard_70"), ("ov9782", "wide_100"),
                ("ov2311", "standard_70"), ("ar0234", "wide_100"), ("lifecam_hd3000", "lifecam"), ("ov5647_rolling", "narrow_50")]
@@ -235,7 +236,7 @@ def _draw(cfg, k, pool: TracePool, rng, duration_s):
         info["venue"] = {"value": kind, "source": "observed venue kinds; assumed shares"}
 
     # The second camera: often the same module (a matched pair), else another camera FRC robots
-    # carry, with its own sensor, lens and shutter. The rolling-shutter negative control keeps
+    # carry, with its own sensor and lens. The rolling-shutter negative control keeps
     # its matched pair: it isolates the shutter.
     s0 = rc["cameras"].get("sensor") or "custom"
     l0 = (rc["cameras"].get("lens") or {}).get("preset") if isinstance(rc["cameras"].get("lens"), dict) else rc["cameras"].get("lens")
@@ -243,7 +244,7 @@ def _draw(cfg, k, pool: TracePool, rng, duration_s):
     if not control and rng.uniform() >= MATCHED_PAIR_SHARE:
         options = [c for c in CAMERA_POOL if (c[0], c[1]) != (s0, l0)]
         sensor, lens = options[rng.integers(len(options))]
-        over["robot"]["cameras"]["cam1"] = {"sensor": sensor, "lens": lens}
+        over["robot"]["cameras"]["cam1"] = {"sensor": sensor, "lens": lens, "shutter": {"type": "global", "readout_ms": 0.0}}
         info["stereo_cameras"] = {"value": {"cam0": [s0, l0], "cam1": [sensor, lens]},
                                   "source": "assumed: pool of cameras FRC robots carry, uniform; matched-pair share assumed"}
     else:

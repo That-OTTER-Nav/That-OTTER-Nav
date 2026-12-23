@@ -18,6 +18,7 @@ import numpy as np
 import yaml
 
 FIT_TOLERANCE_PX = 0.02
+MAX_RESOLUTION = (1280, 800)  # largest camera output, whatever the sensor offers
 
 PROJECTIONS = {
     "rectilinear": np.tan,
@@ -163,6 +164,20 @@ def expand_cam1(cams: dict) -> dict:
         return cams
     cams["cam1"] = out
     return cams
+
+
+def cap_resolution(cams: dict) -> dict:
+    """Both cameras' output limited to MAX_RESOLUTION. A larger sensor is scaled down whole, as its
+    binned modes are: same field of view, square pixels, even sizes for the video encoder."""
+    out = dict(cams)
+    if out.get("resolution"):
+        w, h = out["resolution"]
+        s = min(MAX_RESOLUTION[0] / w, MAX_RESOLUTION[1] / h)
+        if s < 1:
+            out["resolution"] = [int(w * s + 1e-6) // 2 * 2, int(h * s + 1e-6) // 2 * 2]
+    if out.get("cam1"):
+        out["cam1"] = cap_resolution(out["cam1"])
+    return out
 
 
 SENSOR_KEYS = ("color", "cfa", "qe", "mono_rgb", "noise", "bit_depth")

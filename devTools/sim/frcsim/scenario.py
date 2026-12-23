@@ -118,7 +118,7 @@ def load(path_or_dict, seed=None, overrides=None) -> dict:
         cfg["seed"] = int(seed)
     from . import optics
 
-    cfg["robot"]["cameras"] = optics.expand_cam1(cfg["robot"]["cameras"])
+    cfg["robot"]["cameras"] = optics.cap_resolution(optics.expand_cam1(cfg["robot"]["cameras"]))
     cfg["_base_dir"] = str(base_dir.resolve())
     return cfg
 
