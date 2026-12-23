@@ -137,10 +137,11 @@ Not measured: the 2026 hub top (white HDPE washed by LEDs).
   - The 2023–2025 CAD includes a white `ScoringTable`; `ScoringTableRef` shows a black skirt with banners.
   - 2026 has the same block as `BLOCKCADSCORINGTABLE`.
 - **Game pieces in the CAD** carry no color of their own and need a name rule, otherwise they render as their CAD color:
-  - 2024 note: GE24501 (C0C0C0, rendered white), three stacked on each amp → `note_orange`.
+  - 2024 note: GE24500 (staged on the floor) and GE24501 (three stacked on each amp), both C0C0C0 → `note_orange`.
   - 2025 algae: GE25501 (3FFF75 green) → `algae_teal`.
   - 2026 fuel: GE26900Fuel (FACB43) → `fuel_yellow`.
-  - 2025 coral isn't in the CAD.
+  - 2025 coral: GE25500 (FFFFFF) is already white.
+  - 2022 cargo: GE22497 (FF463F) → `cargo_red` and GE22498 (3F6AFF) → `cargo_blue`, at their match-start places. Colors from the ball photo in the 2022 game manual (Figure 5-31).
 - **Why renders looked gray (Dec 2026), two causes, both fixed:**
   - Polycarbonate as a preview surface with opacity 0.25 rendered as a quarter-opaque white veil, both in Isaac and in Blender 5.1 (whose importer turns it into transmission 0.75).
   - The raw 16-bit PNG clipped at 1.0, which the sensor model maps to ~60 % output. The 2023 blue ramp left Isaac as (216, 253, 255) and came out pale gray-cyan.

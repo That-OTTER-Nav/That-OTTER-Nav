@@ -87,6 +87,15 @@ classes:
       value: [[0.85, 0.48, 0.0], 0.6, 0.0, 1.0]
       from: [2026_fuel]
       note: red channel clipped; referenced to carpet, so +-30%
+  '2022':
+    cargo_red:
+      value: [[0.78, 0.032, 0.021], 0.9, 0.0, 1.0]
+      from: []
+      note: median of the ball photo in the 2022 game manual (Figure 5-31); no tag in view, so the level is approximate
+    cargo_blue:
+      value: [[0.054, 0.18, 0.60], 0.9, 0.0, 1.0]
+      from: []
+      note: as cargo_red
   '2026':
     alliance_red:
       value: [[0.50, 0.006, 0.017], 0.3, 0.0, 1.0]
@@ -110,7 +119,11 @@ rules:
     - ['^(tn__)?FE00044(?![0-9])', polycarbonate]   # border panel in FE00047; the side border is clear end to end
     - ['^(tn__)?ScoringTable(?![A-Za-z])', drape_black]  # white box in the CAD; black skirt in ScoringTableRef
     - ['^(tn__)?BLOCKCADSCORINGTABLE', drape_black]     # the 2026 name for the same block
-  '2022': {alliance_cad_color: true}
+  '2022':
+    alliance_cad_color: true
+    name:
+    - ['GE22497', cargo_red]           # cargo (9.5 in ball): 12 around the hub, 2 at each terminal; FF463F in the CAD
+    - ['GE22498', cargo_blue]          # 3F6AFF in the CAD
   '2023': {alliance_cad_color: true}
   '2024':
     alliance_cad_color: true
@@ -121,7 +134,7 @@ rules:
     - ['GE24207_Blue', alliance_blue]
     - ['GE24328Vinyl.*Red', alliance_red]   # hood side vinyl
     - ['GE24328Vinyl.*Blue', alliance_blue]
-    - ['GE24501', note_orange]          # the note (foam ring, CirPattern torus); C0C0C0 in the CAD
+    - ['GE2450[01]', note_orange]       # the note (foam ring): 24500 staged on the floor, 24501 at the amps; C0C0C0 in the CAD
   '2025':
     alliance_cad_color: true
     name:
