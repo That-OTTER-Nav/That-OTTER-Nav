@@ -17,7 +17,9 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -161,6 +163,41 @@ constexpr double kGravity = 9.80665;
 // 4. Stamps readings on arrival when the device has no timestamps.
 class ImuDegrader {
  public:
+  // Chassis vibration added to the accelerometer: band-limited noise, level
+  // in the world (x, y horizontal, z vertical), full strength once the body
+  // moves faster than full_speed_mps and none at rest (motors off).
+  struct Vibration {
+    double band_lo_hz = 4.0, band_hi_hz = 22.0;
+    double horizontal_rms = 0.0, vertical_rms = 0.0;  // m/s^2 per axis
+    double full_speed_mps = 0.3;
+    // Robot-to-robot spread: each seed's level is drawn log-normal
+    double robot_log_sd = 0.0;
+    int tones = 64;  // random sinusoids per axis
+
+    // Swerve robots, fitted to FRC logs (devTools/datasets README, IMU
+    // characterization): accelerometer while driving, 2-25 Hz, ~3.1 m/s^2
+    // RMS per horizontal axis (3467 2026 Pigeon 2, StuyPulse 2024) and
+    // ~6.4 m/s^2 vertical (StuyPulse), spread evenly over 4-22 Hz;
+    // log-normal spread sigma 0.2 between robots (frcsim/variations.py)
+    static Vibration Swerve() {
+      Vibration v;
+      v.horizontal_rms = 3.1;
+      v.vertical_rms = 6.4;
+      v.robot_log_sd = 0.2;
+      return v;
+    }
+    // Per-axis RMS averaged over the three axes, at full strength
+    double Rms() const {
+      return std::sqrt((2.0 * horizontal_rms * horizontal_rms +
+                        vertical_rms * vertical_rms) /
+                       3.0);
+    }
+  };
+  // The body's attitude and speed at time t, for vibration; false if unknown
+  // (no vibration then)
+  using BodyState =
+      std::function<bool(int64_t t_ns, Mat3* R_world_body, double* speed)>;
+
   struct Source {
     double rate_hz = 200.0;
     double gyro_noise_density = 0.0, gyro_bias_random_walk = 0.0;
@@ -170,8 +207,14 @@ class ImuDegrader {
   ImuDegrader(const ImuPreset& target, const Source& source, uint64_t seed,
               double mount_error_rad = 0.0);
 
-  // source: readings with gyro and accel, in time order
-  std::vector<ImuSample> Degrade(const std::vector<ImuSample>& source);
+  // source: readings with gyro and accel, in time order. body: needed when
+  // vibration is set, called in time order
+  std::vector<ImuSample> Degrade(const std::vector<ImuSample>& source,
+                                 const BodyState& body = {});
+
+  void SetVibration(const Vibration& v) { vibration_ = v; }
+  // This seed's vibration scale (the robot drawn from the spread)
+  double vibrationScale() const;
 
   double rateHz() const { return excess_.model.rate_hz; }
   // What ImuSimulator adds on top of the source (the noise figures are the
@@ -183,6 +226,7 @@ class ImuDegrader {
   ImuPreset excess_;
   uint64_t seed_;
   Mat3 mount_;
+  Vibration vibration_;
 };
 
 }  // namespace vio

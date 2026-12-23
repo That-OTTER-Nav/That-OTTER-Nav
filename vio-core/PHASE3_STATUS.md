@@ -196,6 +196,39 @@ Settings frozen (none changed for these runs); 8 sequences × 3 seeds, median AT
 4. **Datasheet noise (×1) is fragile:** even the control swings 3-5× between seeds and away from the undegraded run, and the Pigeon 2 loses to VO on MH_03 and V1_02. ×10 is stable. ×10 was chosen on these same sequences, though: no EuRoC data is held out any more, so the real test of these settings is FRC data (simulated and the Orange Pi rig).
 5. The presets' datasheet figures are optimistic for this purpose: on paper the Pigeon 2 and SystemCore are quieter than the ADIS16448, so degrading mostly changes the rate, the scale and misalignment errors, and the quantization.
 
+### With measured FRC vibration (`--vibration swerve`)
+
+The runs above keep the drone's vibration, which is gentler than a robot's: FRC logs (devTools/datasets README, *IMU characterization*) show the accelerometer carries ~3.1 m/s² RMS per horizontal axis and ~6.4 m/s² vertical while driving, over 4-22 Hz, with a log-normal spread of 0.2 between robots. `--vibration swerve` adds that to the degraded accelerometer, level in the world (ground-truth attitude), full strength above 0.3 m/s and none at rest, a different robot per seed. The filter's accelerometer noise gets the same level, as white noise with the same per-sample spread at the device's rate; `--imu-noise-scale` then stands only for the drone's own vibration. The gyro gets none: the logs record only yaw. Median ATE (m) over 3 seeds, filter IMU noise ×1 (no tuning):
+
+| Device | MH_01 | MH_02 | MH_03 | MH_04 | MH_05 | V1_01 | V1_02 | V1_03 | Median | Worst run |
+|---|---|---|---|---|---|---|---|---|---|---|
+| SystemCore (LSM6DSV32X datasheet) | 0.132 | 0.110 | 0.131 | 0.180 | 0.209 | 0.107 | 0.089 | 0.256 | 0.131 | 0.320 |
+| Pigeon 2 | 0.113 | 0.119 | 0.129 | 0.179 | 0.217 | 0.098 | 0.092 | 0.346 | 0.127 | 0.414 |
+| Pigeon 3 (estimated preset) | 0.115 | 0.113 | 0.113 | 0.176 | 0.210 | 0.097 | 0.093 | 0.352 | 0.126 | 0.430 |
+| Canandgyro | 0.114 | 0.112 | 0.115 | 0.177 | 0.210 | 0.097 | 0.094 | 0.353 | 0.126 | 0.430 |
+| navX-MXP | 0.122 | 0.123 | 0.102 | 0.190 | 0.179 | 0.121 | 0.081 | 0.382 | 0.129 | 0.456 |
+| Pigeon 2, 2° mount error (×10) | 0.140 | 0.152 | 0.144 | 0.207 | 0.209 | 0.130 | 0.224 | 0.489 | 0.169 | 0.500 |
+
+1. **×1 and ×10 now agree** (median 0.124-0.133 m either way): the measured vibration sets the accelerometer noise, so the hand-tuned factor no longer matters for it.
+2. **Mode b still beats VO alone on all 8 sequences**, no run needs a recovery, and none diverges. Vibration costs about 0.04 m of median ATE over the drone's own.
+3. **The devices are within 5 % of each other.** The robot's vibration and the IMU mount matter far more than the IMU grade. On the fastest flight (V1_03) the 200 Hz SystemCore is best (0.26 vs 0.35-0.38 m).
+
+### Datasheets against robots: where the Canandgyro and Pigeon 3 land
+
+The vendors publish only drift figures (no noise density, bias stability or latency), so drift is compared with drift. Robot figures are heading drift while still from FRC logs (vioconv imu):
+
+| Device | Vendor or datasheet | Measured on robots | Measured ÷ vendor in-motion figure |
+|---|---|---|---|
+| Pigeon 2 | 0.4 °/min in motion, 0.12 °/hr still | 0.078 °/min (3467), 0.84 °/min (2151) | 0.2-2.1× |
+| navX-MXP | ~1 °/min | 0.054-0.16 °/min | 0.05-0.16× |
+| ADIS16470 | 8 °/hr bias stability (0.13 °/min) | 1.38 °/min (no auto re-zero; warm-up after WPILib's 4 s calibration) | ~10× |
+| Pigeon 3 | 0.11 °/min in motion, 0.007 °/hr still, 0.6 °/min boot into motion (CTRE product page) | none yet | estimated 0.02-0.23 °/min |
+| Canandgyro | 0.25 °/min in motion (2.5 min, 20 °C), 0.2 °/hr still (Redux docs) | none yet | estimated 0.05-0.53 °/min |
+
+The estimates apply the Pigeon 2's ratio: like the Pigeon 3 and Canandgyro, it re-zeroes its bias when still, and its vendor figure is the same in-motion metric. Two cautions: the Pigeon 2 alone varies 10× between two teams, more than the vendors' gaps between devices; and the vendors test differently (CTRE "to simulate FRC conditions", Redux a 2.5-minute run at 20 °C, each against an unnamed competitor). For mode b none of this shows up (table above): the filter uses the raw gyro and estimates its bias, so fused-heading drift matters to code that uses the device's own yaw. Measured angle random walk is at or below the datasheets (navX 0.3-0.6× its MPU-9250's, ADIS16470 0.76×): the logged yaw is the device's filtered output.
+
+**SystemCore now uses ST's LSM6DSV32X datasheet** (DS13511 rev 2, Table 3): 2.8 mdps/√Hz gyro and 80 µg/√Hz accelerometer noise in high-performance mode, 70 mdps/LSB at ±2000 dps, ±0.3 % gyro sensitivity tolerance, and a ±1 dps zero-rate level after factory calibration (±12 mg zero-g). Whether SystemCore's firmware removes the zero-rate level at boot is not published, so the preset keeps the part's figure. A filter starting in motion takes most of a minute to learn a 1 dps bias from VO alone, so the fusion test now starts with the robot still for 5 s (disabled before a match); stationary updates learn the bias, and `Eskf::ResetPose` moves to the start pose keeping it.
+
 Findings from the sweep:
 1. **Mode b is the best mode** on all five Machine Hall sequences and all three V1 sequences, by 1.6-12× over VO, and no run diverges.
 2. **The front end fails often in the V2 room:** up to 1,743 of 1,922 frames on V2_03. A lower FAST threshold (10) and fewer required inliers (12) cut V2_01's failures from 1,008 to 142, but ATE does not improve consistently, and looser RANSAC thresholds make MH_01 worse. Not a one-setting fix. The V2 room is set aside as a known front-end problem; tuning focuses on the sequences closer to FRC driving.

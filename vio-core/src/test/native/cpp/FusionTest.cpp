@@ -86,6 +86,9 @@ struct Scenario {
   // mode b coasts on the IMU.
   std::function<bool(double)> vo_lost = [](double) { return false; };
   double tag_rot_sigma = 0.01, tag_trans_sigma = 0.05;
+  // Seconds the robot sits still before it moves (disabled before a match):
+  // mode b takes stationary updates then, which learn the gyro bias
+  double still_s = 0.0;
   // Called after each frame with the time and both estimates
   std::function<void(double, const PoseFilter&, const Eskf&)> on_frame;
   // Edits the preset the simulated device is drawn from (not the filter's)
@@ -106,11 +109,34 @@ struct Scenario {
     PoseFilter vo_filter;
     vo_filter.Reset(start, Mat6::Identity() * 1e-8);
     Eskf eskf(Eskf::Options::FromPreset(p));
-    eskf.Initialize(0, start, Velocity(path, 0.0), Mat6::Identity() * 1e-8);
+    // Clock: the still lead-in runs from 0 to still_s, then the path's t = 0
+    const int64_t t0 = Ns(still_s);
+    auto at = [&](double t) { return t0 + Ns(t); };
+    eskf.Initialize(0, start,
+                    still_s > 0.0 ? Vec3::Zero() : Velocity(path, 0.0),
+                    Mat6::Identity() * 1e-8);
 
     const Mat6 vo_cov = Diag6(kVoRotSigma, kVoTransSigma);
     const Mat6 tag_cov = Diag6(tag_rot_sigma, tag_trans_sigma);
     const double imu_dt = 1.0 / p.model.rate_hz;
+    if (still_s > 0.0) {
+      StationaryDetector still;
+      const Vec3 at_rest = SpecificForce(start.linear(), Vec3::Zero());
+      int64_t next_frame = Ns(1.0 / kFrameRate);
+      for (int i = 0; i * imu_dt < still_s; ++i) {
+        const int64_t t = Ns(i * imu_dt);
+        const ImuSample s =
+            imu.Sample(t, Vec3::Zero(), at_rest, Yaw(start.linear()));
+        still.Add(s);
+        eskf.Propagate(s);
+        if (t >= next_frame) {
+          if (still.IsStationary()) eskf.UpdateStationary(still.meanGyro());
+          next_frame += Ns(1.0 / kFrameRate);
+        }
+      }
+      // The path starts moving: reset to its start, keeping the biases
+      eskf.ResetPose(t0, start, Velocity(path, 0.0), Mat6::Identity() * 1e-8);
+    }
     int imu_i = 0, frames = 0;
     double nees_sum = 0.0;
     Errors vo_sq, vio_sq;
@@ -122,25 +148,25 @@ struct Scenario {
         const double t = imu_i * imu_dt;
         const Pose T = path.At(t);
         eskf.Propagate(
-            imu.Sample(Ns(t), path.AngularVelocityBody(t),
+            imu.Sample(at(t), path.AngularVelocityBody(t),
                        SpecificForce(T.linear(), path.AccelerationWorld(t)),
                        Yaw(T.linear())));
       }
-      eskf.PropagateTo(Ns(tf));
+      eskf.PropagateTo(at(tf));
       const Pose truth = path.At(tf);
       const Pose motion = Perturb(last_frame.inverse() * truth, kVoRotSigma,
                                   kVoTransSigma, rng);
       last_frame = truth;
       if (vo_lost(tf)) {
-        vo_filter.Predict(Ns(tf), last_motion, vo_cov * 100.0);
+        vo_filter.Predict(at(tf), last_motion, vo_cov * 100.0);
         eskf.ClonePose();
       } else {
-        vo_filter.Predict(Ns(tf), motion, vo_cov);
+        vo_filter.Predict(at(tf), motion, vo_cov);
         eskf.UpdateRelativePose(motion, vo_cov);
         last_motion = motion;
       }
       if (tag_at(tf)) {
-        PoseMeasurement m{Ns(tf),
+        PoseMeasurement m{at(tf),
                           Perturb(truth, tag_rot_sigma, tag_trans_sigma, rng),
                           tag_cov};
         vo_filter.UpdateFieldPose(m);
@@ -172,6 +198,10 @@ TEST(EskfTest, ImuFusionBeatsVoAlone) {
   // velocity, so long-run displacement still comes only from the VO), and
   // the two come out about equal. Where it wins is when the VO loses track:
   // here 0.5 s blackouts every 6 s.
+  //
+  // The robot first sits still for 5 s, as it does disabled before a match:
+  // stationary updates learn the gyro bias (SystemCore's LSM6DSV32X: +/-1
+  // dps zero-rate level, which VO alone takes most of a minute to learn).
   auto blackout = [](double t) { return std::fmod(t, 6.0) > 5.5; };
   for (const char* preset : {"systemcore", "pigeon2", "navx2-mxp"}) {
     for (bool dropouts : {false, true}) {
@@ -181,6 +211,7 @@ TEST(EskfTest, ImuFusionBeatsVoAlone) {
         Scenario run;
         run.preset = preset;
         run.seed = seed;
+        run.still_s = 5.0;  // disabled before the match
         if (dropouts) run.vo_lost = blackout;
         run.Go();
         vo.position += run.vo.position / seeds;

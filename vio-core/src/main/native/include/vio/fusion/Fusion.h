@@ -142,6 +142,11 @@ class Eskf {
   // Start at a known pose and velocity
   void Initialize(int64_t timestamp_ns, const Pose& T_world_body,
                   const Vec3& velocity, const Mat6& pose_covariance);
+  // Move to a known pose and velocity, keeping the IMU biases and their
+  // uncertainty: a pose reset (the start of autonomous) after the biases
+  // were learned while the robot sat disabled
+  void ResetPose(int64_t timestamp_ns, const Pose& T_world_body,
+                 const Vec3& velocity, const Mat6& pose_covariance);
   bool initialized() const { return initialized_; }
 
   // Propagate with one IMU reading (gyro and accel), held over

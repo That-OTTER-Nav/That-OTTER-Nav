@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -271,11 +272,37 @@ ImuDegrader::ImuDegrader(const ImuPreset& target, const Source& source,
   mount_ = ExpSO3(mount_error_rad * rng.Normal3().normalized());
 }
 
+double ImuDegrader::vibrationScale() const {
+  Rng rng(seed_ * 40503ULL + 29);
+  return std::exp(vibration_.robot_log_sd * rng.Normal());
+}
+
 std::vector<ImuSample> ImuDegrader::Degrade(
-    const std::vector<ImuSample>& source) {
+    const std::vector<ImuSample>& source, const BodyState& body) {
   ImuSimulator sim(excess_, seed_);
   std::vector<ImuSample> out;
   if (source.empty()) return out;
+  // Vibration: per world axis, random sinusoids over the band
+  struct Tone {
+    double w, phase, amp;
+  };
+  std::vector<Tone> tones[3];
+  const Vibration& v = vibration_;
+  const bool vibrate = v.Rms() > 0.0 && v.tones > 0 && body;
+  if (vibrate) {
+    Rng rng(seed_ * 69069ULL + 3);
+    const double scale = vibrationScale();
+    const double rms[3] = {v.horizontal_rms, v.horizontal_rms, v.vertical_rms};
+    for (int axis = 0; axis < 3; ++axis) {
+      for (int k = 0; k < v.tones; ++k) {
+        const double hz =
+            v.band_lo_hz + (v.band_hi_hz - v.band_lo_hz) * rng.Uniform();
+        tones[axis].push_back({2.0 * std::numbers::pi * hz,
+                               2.0 * std::numbers::pi * rng.Uniform(),
+                               scale * rms[axis] * std::sqrt(2.0 / v.tones)});
+      }
+    }
+  }
   const auto period =
       static_cast<int64_t>(std::llround(1e9 / excess_.model.rate_hz));
   const int64_t start = source.front().timestamp_ns;
@@ -301,6 +328,19 @@ std::vector<ImuSample> ImuDegrader::Degrade(
     }
     gyro += s.gyro;
     accel += s.accel;
+    Mat3 R;
+    double speed = 0.0;
+    if (vibrate && body(s.timestamp_ns, &R, &speed)) {
+      const double t = static_cast<double>(s.timestamp_ns - start) * 1e-9;
+      Vec3 a_world = Vec3::Zero();
+      for (int axis = 0; axis < 3; ++axis) {
+        for (const Tone& tone : tones[axis]) {
+          a_world[axis] += tone.amp * std::sin(tone.w * t + tone.phase);
+        }
+      }
+      accel +=
+          std::min(1.0, speed / v.full_speed_mps) * R.transpose() * a_world;
+    }
     t_sum += static_cast<double>(s.timestamp_ns - start);
     ++n;
   }

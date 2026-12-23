@@ -50,6 +50,7 @@ void Usage() {
       "noise)\n"
       "  --degrade-seed N     seed for the device's errors (default 1)\n"
       "  --mount-error-deg D  IMU mount error the filter is not told about\n"
+      "  --vibration NAME     with --degrade-imu: none or swerve (FRC logs)\n"
       "  --out PATH           trajectory, TUM format (default: none)\n"
       "  --max-frames N       stop after N frames\n"
       "  --no-gt-start        do not start at the ground-truth pose\n");
@@ -134,6 +135,8 @@ int main(int argc, char** argv) {
       options.degrade_imu = next();
     } else if (a == "--degrade-seed") {
       options.degrade_seed = std::strtoull(next().c_str(), nullptr, 10);
+    } else if (a == "--vibration") {
+      options.vibration = next();
     } else if (a == "--mount-error-deg") {
       options.mount_error_deg = std::atof(next().c_str());
     } else if (a == "--out") {

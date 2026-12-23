@@ -23,6 +23,7 @@ from imu_models import (  # noqa: E402
 EXPECTED = {
     "systemcore",
     "pigeon2",
+    "pigeon3",
     "pigeon1",
     "navx-mxp",
     "navx2-mxp",
@@ -66,6 +67,10 @@ def test_systemcore_matches_its_spec_sheet():
     assert o.timestamped
     assert math.radians(125) <= p.model["gyro_range"] <= math.radians(4000) + 1e-6
     assert 4 * GRAVITY - 1e-6 <= p.model["accel_range"] <= 32 * GRAVITY + 1e-6
+    # ST LSM6DSV32X datasheet, Table 3
+    assert abs(p.model["gyro_noise_density"] - math.radians(2.8e-3)) < 1e-7
+    assert abs(p.model["accel_noise_density"] - 80e-6 * GRAVITY) < 1e-6
+    assert abs(p.model["gyro_lsb"] - math.radians(70e-3)) < 1e-6
 
 
 def test_rejects_a_preset_without_provenance(tmp_path):
@@ -91,14 +96,14 @@ def test_rng_matches_cpp():
 def test_simulator_matches_cpp():
     sim = ImuSimulator(load_preset("systemcore"), 11)
     gyro = [
-        [0.101175, -0.20448, 0.0],
-        [0.09585, -0.199155, 0.299265],
-        [0.09372, -0.20235, 0.59853],
+        [0.1075096, -0.2040239, 0.0],
+        [0.1038445, -0.2015805, 0.2993165],
+        [0.1014011, -0.2028022, 0.598633],
     ]
     accel = [
-        [0.51732, 0.15328, 9.84345],
-        [0.51253, 0.16765, 9.86261],
-        [0.52211, 0.13412, 9.85303],
+        [0.540818, 0.210584, 9.806514],
+        [0.536032, 0.224942, 9.830444],
+        [0.540818, 0.19144, 9.820872],
     ]
     yaw = [-6.952671723681192e-06, 0.20014291765418246, 0.3997814401420432]
     for i in range(3):

@@ -36,9 +36,9 @@ TEST(ImuPresetTest, LoadsEveryPresetWithProvenance) {
   const std::vector<ImuPreset> presets = ImuPreset::LoadAll(kPresets);
   std::set<std::string> names;
   for (const auto& p : presets) names.insert(p.name);
-  for (const char* name : {"systemcore", "pigeon2", "pigeon1", "navx-mxp",
-                           "navx2-mxp", "canandgyro", "adxrs450", "adis16448",
-                           "adis16470", "pinpoint", "ideal"}) {
+  for (const char* name : {"systemcore", "pigeon2", "pigeon3", "pigeon1",
+                           "navx-mxp", "navx2-mxp", "canandgyro", "adxrs450",
+                           "adis16448", "adis16470", "pinpoint", "ideal"}) {
     EXPECT_EQ(names.count(name), 1u) << name;
   }
   EXPECT_EQ(names.size(), presets.size()) << "duplicate preset names";
@@ -57,6 +57,11 @@ TEST(ImuPresetTest, SystemCoreMatchesItsSpecSheet) {
   EXPECT_GE(p.model.gyro_range, 125.0 * kPi / 180.0);
   EXPECT_LE(p.model.accel_range, 32.0 * kGravity + 1e-6);
   EXPECT_GE(p.model.accel_range, 4.0 * kGravity - 1e-6);
+  // ST LSM6DSV32X datasheet, Table 3: 2.8 mdps/sqrt(Hz), 80 ug/sqrt(Hz),
+  // 70 mdps/LSB at +/-2000 dps
+  EXPECT_NEAR(p.model.gyro_noise_density, 2.8e-3 * kPi / 180.0, 1e-7);
+  EXPECT_NEAR(p.model.accel_noise_density, 80e-6 * kGravity, 1e-6);
+  EXPECT_NEAR(p.model.gyro_lsb, 70e-3 * kPi / 180.0, 1e-6);
 }
 
 TEST(ImuPresetTest, HeadingOnlyDevicesHaveNoRawOutputs) {
@@ -119,6 +124,42 @@ TEST(ImuDegraderTest, TurnsAQuietSourceIntoThePreset) {
   EXPECT_LT(
       std::acos(std::min(1.0, a_mean.normalized().dot(expected_down))) * kDeg,
       0.3);
+}
+
+// Measured swerve vibration: its RMS per axis while driving, level in the
+// world whatever the body's attitude, and none at rest.
+TEST(ImuDegraderTest, AddsDrivetrainVibrationWhileMoving) {
+  ImuDegrader::Source src;
+  std::vector<ImuSample> still;
+  for (int i = 0; i < 200 * 60; ++i) {
+    ImuSample s;
+    s.timestamp_ns = i * 5'000'000LL;
+    s.has_gyro = s.has_accel = true;
+    s.accel = Vec3(0.0, 0.0, 9.81);
+    still.push_back(s);
+  }
+  ImuDegrader::Vibration v = ImuDegrader::Vibration::Swerve();
+  v.robot_log_sd = 0.0;
+  const Mat3 R = ExpSO3(Vec3(0.0, 0.0, 0.7));  // yawed: x, y mix, z stays
+  auto run = [&](double speed) {
+    ImuDegrader d(ImuPreset::Load(kPresets, "systemcore"), src, 4);
+    d.SetVibration(v);
+    const auto out = d.Degrade(still, [&](int64_t, Mat3* r, double* sp) {
+      *r = R;
+      *sp = speed;
+      return true;
+    });
+    Vec3 mean = Vec3::Zero(), var = Vec3::Zero();
+    for (const auto& s : out) mean += s.accel;
+    mean /= out.size();
+    for (const auto& s : out) var += (s.accel - mean).cwiseAbs2();
+    return Vec3((var / out.size()).cwiseSqrt());
+  };
+  const Vec3 moving = run(1.0);
+  EXPECT_NEAR(std::hypot(moving.x(), moving.y()), std::hypot(3.1, 3.1), 0.4);
+  EXPECT_NEAR(moving.z(), 6.4, 0.6);
+  EXPECT_LT(run(0.0).maxCoeff(), 0.05);
+  EXPECT_NEAR(v.Rms(), std::sqrt((2 * 3.1 * 3.1 + 6.4 * 6.4) / 3), 1e-12);
 }
 
 TEST(ImuDegraderTest, KeepsTheSourceRateAndRefusesGyroOnlyDevices) {
@@ -244,12 +285,12 @@ TEST(ImuSimulatorTest, MatchesThePythonTwin) {
   EXPECT_NEAR(rng.Normal(), -0.8918862136277563, 1e-15);
 
   ImuSimulator sim(ImuPreset::Load(kPresets, "systemcore"), 11);
-  const double gyro[3][3] = {{0.101175, -0.20448, 0.0},
-                             {0.09585, -0.199155, 0.299265},
-                             {0.09372, -0.20235, 0.59853}};
-  const double accel[3][3] = {{0.51732, 0.15328, 9.84345},
-                              {0.51253, 0.16765, 9.86261},
-                              {0.52211, 0.13412, 9.85303}};
+  const double gyro[3][3] = {{0.1075096, -0.2040239, 0.0},
+                             {0.1038445, -0.2015805, 0.2993165},
+                             {0.1014011, -0.2028022, 0.598633}};
+  const double accel[3][3] = {{0.540818, 0.210584, 9.806514},
+                              {0.536032, 0.224942, 9.830444},
+                              {0.540818, 0.19144, 9.820872}};
   const double yaw[3] = {-6.952671723681192e-06, 0.20014291765418246,
                          0.3997814401420432};
   for (int i = 0; i < 3; ++i) {

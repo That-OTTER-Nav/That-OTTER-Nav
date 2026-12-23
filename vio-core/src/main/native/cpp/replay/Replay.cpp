@@ -139,7 +139,32 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     source.accel_bias_random_walk = imu0->accelerometer_random_walk;
     ImuDegrader degrader(target, source, options.degrade_seed,
                          options.mount_error_deg * std::numbers::pi / 180.0);
-    degraded = degrader.Degrade(dataset.imu());
+    std::optional<ImuDegrader::Vibration> vibration;
+    if (options.vibration == "swerve") {
+      vibration = ImuDegrader::Vibration::Swerve();
+    } else if (options.vibration != "none") {
+      throw std::runtime_error("unknown vibration: " + options.vibration);
+    }
+    if (vibration) degrader.SetVibration(*vibration);
+    // Ground-truth attitude and speed at each reading (both in time order)
+    const auto& gt = dataset.groundTruth();
+    size_t gi = 0;
+    auto body = [&](int64_t t, Mat3* R, double* speed) {
+      if (gt.size() < 2) return false;
+      while (gi + 1 < gt.size() && gt[gi + 1].timestamp_ns <= t) ++gi;
+      if (t < gt.front().timestamp_ns || gi + 1 >= gt.size()) return false;
+      const GroundTruth& a = gt[gi];
+      const GroundTruth& b = gt[gi + 1];
+      *R = a.T_world_body.linear();
+      *speed =
+          a.velocity
+              ? a.velocity->norm()
+              : (b.T_world_body.translation() - a.T_world_body.translation())
+                        .norm() /
+                    std::max(1e-9, (b.timestamp_ns - a.timestamp_ns) * 1e-9);
+      return true;
+    };
+    degraded = degrader.Degrade(dataset.imu(), body);
     // The device's figures, except the initial bias: the source's own bias
     // is still in the readings (EuRoC's ADIS16448: up to 0.08 rad/s), and a
     // robot would not know its bias either before the filter learns it
@@ -155,6 +180,15 @@ ReplayResult RunReplay(const EurocDataset& dataset,
         std::max(o.gyro_bias_random_walk, source.gyro_bias_random_walk);
     o.accel_bias_random_walk =
         std::max(o.accel_bias_random_walk, source.accel_bias_random_walk);
+    // The vibration's level, as white noise with the same per-sample spread
+    // at the device's rate (the filter divides by noise_inflation, which
+    // stands for the source's own vibration, so this part is not inflated)
+    if (vibration) {
+      const double vib_density = vibration->Rms() /
+                                 std::sqrt(degrader.rateHz()) /
+                                 std::max(options.imu_noise_scale, 1e-9);
+      o.accel_noise_density = std::hypot(o.accel_noise_density, vib_density);
+    }
     o.gyro_initial_bias = std::max(o.gyro_initial_bias, 0.1);
     o.accel_initial_bias = std::max(o.accel_initial_bias, 0.2);
     degraded_options = o;

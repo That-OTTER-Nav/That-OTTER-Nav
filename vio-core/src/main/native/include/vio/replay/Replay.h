@@ -47,7 +47,11 @@ struct ReplayOptions {
   std::optional<std::string> degrade_imu;
   uint64_t degrade_seed = 1;
   double mount_error_deg = 0.0;  // an IMU mount error the filter is not told
-  int max_frames = 0;            // 0: all
+  // With degrade_imu: add an FRC drivetrain's measured vibration ("swerve",
+  // ImuDegrader::Vibration::Swerve) to the accelerometer, and add its level
+  // to the filter's accelerometer noise. "none": no vibration.
+  std::string vibration = "none";
+  int max_frames = 0;  // 0: all
   // Start at the ground-truth pose (and velocity), when there is one;
   // otherwise mode b levels itself from the first 0.2 s of IMU
   bool start_at_ground_truth = true;

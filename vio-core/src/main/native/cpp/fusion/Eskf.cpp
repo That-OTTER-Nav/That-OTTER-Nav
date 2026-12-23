@@ -104,6 +104,21 @@ void Eskf::Initialize(int64_t timestamp_ns, const Pose& T_world_body,
   ClonePose();
 }
 
+void Eskf::ResetPose(int64_t timestamp_ns, const Pose& T_world_body,
+                     const Vec3& velocity, const Mat6& pose_covariance) {
+  if (!initialized_) {
+    Initialize(timestamp_ns, T_world_body, velocity, pose_covariance);
+    return;
+  }
+  const Vec3 bg = bg_, ba = ba_;
+  const Mat3 P_bg = P_.block<3, 3>(BG, BG), P_ba = P_.block<3, 3>(BA, BA);
+  Initialize(timestamp_ns, T_world_body, velocity, pose_covariance);
+  bg_ = bg;
+  ba_ = ba;
+  P_.block<3, 3>(BG, BG) = P_bg;
+  P_.block<3, 3>(BA, BA) = P_ba;
+}
+
 void Eskf::Propagate(const ImuSample& s) {
   if (!initialized_ || !s.has_gyro || !s.has_accel) return;
   last_sample_ = s;
