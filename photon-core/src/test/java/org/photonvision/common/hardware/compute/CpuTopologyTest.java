@@ -59,7 +59,7 @@ public class CpuTopologyTest {
 
     @Test
     public void rk3588sBigLittle() throws IOException {
-        // Orange Pi 5B: 4x Cortex-A55 @1.8 GHz (cpu0-3), 4x Cortex-A76 @2.4 GHz in two clusters.
+        // Orange Pi 5: 4x Cortex-A55 @1.8 GHz (cpu0-3), 4x Cortex-A76 @2.4 GHz in two clusters.
         Path cpu =
                 sysfs(
                         "0-7",

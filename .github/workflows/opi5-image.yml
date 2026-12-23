@@ -1,13 +1,13 @@
-# photonvision-vio: builds, verifies and smoketests the Orange Pi 5B image (devTools/image/).
+# photonvision-vio: builds, verifies and smoketests the Orange Pi 5 image (devTools/image/).
 # Manual only (Actions tab). The arm64 jar build runs under QEMU, so expect an hour or more.
-name: Orange Pi 5B image
+name: Orange Pi 5 image
 
 on:
   workflow_dispatch:
     inputs:
       base_image_url:
-        description: PhotonVision Orange Pi 5B release image to start from
-        default: https://github.com/PhotonVision/photon-image-modifier/releases/download/v2026.1.3/photonvision_opi5b.img.xz
+        description: PhotonVision Orange Pi 5 release image to start from
+        default: https://github.com/PhotonVision/photon-image-modifier/releases/download/v2026.1.3/photonvision_opi5.img.xz
 
 permissions:
   contents: read
@@ -47,16 +47,16 @@ jobs:
       - name: Download the base image
         run: |
           mkdir -p build/os-images
-          curl -fsSL -o build/os-images/base_opi5b.img.xz "${{ inputs.base_image_url }}"
+          curl -fsSL -o build/os-images/base_opi5.img.xz "${{ inputs.base_image_url }}"
       - name: Build and verify the image
-        run: bash devTools/image/build-image.sh build/os-images/base_opi5b.img.xz
+        run: bash devTools/image/build-image.sh build/os-images/base_opi5.img.xz
       - name: Smoketest the image (QEMU)
-        run: bash devTools/image/smoketest.sh build/os-images/photonvision-vio_opi5b.img.xz
+        run: bash devTools/image/smoketest.sh build/os-images/photonvision-vio_opi5.img.xz
       - uses: actions/upload-artifact@v6
         with:
-          name: photonvision-vio_opi5b
+          name: photonvision-vio_opi5
           path: |
-            build/os-images/photonvision-vio_opi5b.img.xz
-            build/os-images/verify-opi5b.txt
-            build/os-images/smoketest-photonvision-vio_opi5b.log
+            build/os-images/photonvision-vio_opi5.img.xz
+            build/os-images/verify-opi5.txt
+            build/os-images/smoketest-photonvision-vio_opi5.log
           retention-days: 7
