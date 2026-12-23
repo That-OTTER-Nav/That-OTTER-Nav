@@ -10,7 +10,9 @@ plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
   mav0/
     cam0/                      left camera (the reference camera)
       data.csv                 "#timestamp [ns],filename"
-      data/<timestamp>.png     8-bit grayscale (or BGR) images
+      data/<timestamp>.png     8-bit grayscale (or BGR) images, or instead:
+      data.mkv                 the same frames as one lossless FFV1 video, in data.csv order (the
+                               pre-rendered simulator library); `frcsim unpack DATASET` restores data/
       sensor.yaml              intrinsics, distortion, T_BS (body->sensor), rate, resolution
     cam1/                      right camera, same files
     imu0/                      optional (mode a needs no IMU)
@@ -42,7 +44,8 @@ plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
   `distortion_coefficients`, `resolution: [w, h]`, `rate_hz`, and `T_BS` as a 4x4 row-major
   `data:` list. Radial-tangential may add `distortion_k3` and `distortion_rational: [k4, k5, k6]`,
   which together give OpenCV's 8-coefficient rational model (k1, k2, p1, p2, k3, k4, k5, k6).
-- **Images:** PNG, lossless: one channel for mono cameras, BGR for color ones
+- **Images:** PNG (or packed into a lossless FFV1 `data.mkv`, bit-exact; Python readers use
+  `frcsim.videostore.imread`, other tools need `frcsim unpack` first), lossless: one channel for mono cameras, BGR for color ones
   (`photonvision.json` `cameras.color`). Stereo frames from a triggered pair share a timestamp; free-running
   cameras keep their own timestamps and are paired by `StereoSynchronizer`.
 

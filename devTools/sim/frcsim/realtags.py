@@ -24,6 +24,7 @@ import numpy as np
 
 from . import geometry as geo
 from .validate import camera_poses, read_sensor_yaml
+from . import videostore
 
 
 def _frames(root: Path, cam: int):
@@ -33,7 +34,7 @@ def _frames(root: Path, cam: int):
 
 
 def _gray(path: Path):
-    img = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    img = videostore.imread(path, cv2.IMREAD_UNCHANGED)
     if img.ndim == 3:
         img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     if img.dtype != np.uint8:

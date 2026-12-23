@@ -14,6 +14,8 @@ def close_range_scenario(**over):
             "drivetrain": "swerve",
             "motion": {
                 "max_speed": 1.0,
+                "max_accel": 3.0,
+                "max_lateral_accel": 3.0,
                 "segments": [{"waypoints": [[3.2, 4.6], [2.6, 5.4], [2.4, 6.0]]}],
                 "heading": {"fixed_deg": 180},
             },

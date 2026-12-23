@@ -23,8 +23,9 @@ G = 9.80665
 
 # Vibration presets. Tonal components: frequency per (m/s) of chassis speed (wheel or motor
 # rotation) and the RMS acceleration they reach at 3 m/s; channels: z [m/s^2], roll/pitch/yaw
-# [rad/s^2]. Broadband: a band [Hz] with RMS at 3 m/s. Starting points to tune against real
-# robot logs, not measurements.
+# [rad/s^2], x/y [m/s^2] (horizontal translation). Broadband: a band [Hz] with RMS at 3 m/s.
+# The swerve 4-22 Hz band is fitted to robot logs; the rest are starting points (the logs sample
+# at 50 Hz and cannot see above 25 Hz).
 VIBRATION_PRESETS = {
     "none": {"tones": [], "broadband": []},
     "swerve": {
@@ -34,7 +35,16 @@ VIBRATION_PRESETS = {
             {"hz_per_mps": 19.2, "z": 1.5, "roll": 2.0, "pitch": 2.0, "yaw": 1.0},
             {"hz_per_mps": 38.4, "z": 0.8, "roll": 1.0, "pitch": 1.0, "yaw": 0.5},
         ],
-        "broadband": [{"band_hz": [60, 250], "z": 2.0, "roll": 4.0, "pitch": 4.0, "yaw": 2.0}],
+        "broadband": [
+            {"band_hz": [60, 250], "z": 2.0, "roll": 4.0, "pitch": 4.0, "yaw": 2.0},
+            # Fitted to FRC robot logs (Phase 4): accelerometer PSD while driving, 2-25 Hz, after
+            # the device filter, is ~3.1 m/s^2 RMS per horizontal axis (WHS-FRC-3467 2026 Pigeon 2,
+            # StuyPulse 2024) and ~6.4 m/s^2 vertical (StuyPulse only), spread evenly over
+            # 4-22 Hz. These amplitudes reproduce that on the busiest 30 s of a real teleop trace
+            # (traces/frc2204_2024_cada_q59_teleop.csv, 1-31 s, smooth_s 0.5). Real vibration
+            # grows less than linearly with speed, so slow scenarios get somewhat less than measured.
+            {"band_hz": [4, 22], "x": 4.0, "y": 4.0, "z": 9.8},
+        ],
     },
     "tank": {
         # 6 in wheels, chain or belt, drop-center scrub when turning (see scrub_gain).
@@ -47,7 +57,7 @@ VIBRATION_PRESETS = {
     },
 }
 
-_CHANNELS = ("z", "roll", "pitch", "yaw")
+_CHANNELS = ("z", "roll", "pitch", "yaw", "x", "y")
 _REF_SPEED = 3.0
 
 
@@ -82,9 +92,13 @@ class Vibration:
         dist = np.concatenate([[0], np.cumsum(0.5 * (speed[1:] + speed[:-1]) * dt)])
         env = np.clip(speed / _REF_SPEED, 0, 2.0)
         scrub = spec.get("scrub_gain", 0.0) * np.clip(np.abs(yaw_rate_fn(t)), 0, 3.0)
-        pos = np.zeros((n, 4))  # z [m], roll, pitch, yaw [rad]
+        pos = np.zeros((n, 6))  # z [m], roll, pitch, yaw [rad], x, y [m]
         for tone in spec["tones"]:
             phase0 = rng.uniform(0, 2 * np.pi, 4)
+            if tone.get("x") or tone.get("y"):
+                phase0 = np.r_[phase0, rng.uniform(0, 2 * np.pi, 2)]
+            else:
+                phase0 = np.r_[phase0, 0.0, 0.0]
             k = tone["hz_per_mps"]
             ph = 2 * np.pi * k * dist
             w = np.maximum(2 * np.pi * k * speed, 2 * np.pi * 1.0)
@@ -113,6 +127,7 @@ class Vibration:
         p, d1, d2 = self.spline(tc), self.spline(tc, 1), self.spline(tc, 2)
         st = DisturbanceState.zeros(len(t))
         st.dpos[:, 2], st.dvel[:, 2], st.dacc[:, 2] = p[:, 0], d1[:, 0], d2[:, 0]
+        st.dpos[:, :2], st.dvel[:, :2], st.dacc[:, :2] = p[:, 4:6], d1[:, 4:6], d2[:, 4:6]
         st.deul[:] = p[:, 1:4]
         st.deul_d1[:] = d1[:, 1:4]
         st.deul_d2[:] = d2[:, 1:4]

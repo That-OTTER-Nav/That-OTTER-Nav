@@ -1,0 +1,13 @@
+# Replayed real autonomous routine: FRC Team 1741, 2024 Columbus, qualification 57 (swerve, navX),
+# 15.6 s, 14 m. MIT License, traces/licenses/.
+name: auto_trace_2024
+seed: 5757
+description: 2024 field, replayed real autonomous (1741 Columbus q57), swerve, navX-MXP
+field: {year: 2024, cad: true}
+robot:
+  drivetrain: swerve
+  motion: {type: trace, trace_csv: traces/rar1741_2024_columbus_q57_auto.csv, smooth_s: 0.5}
+  imu: {preset: navx_mxp}
+  cameras: {mount: {xyz_m: [0.3, 0.0, 0.5], tilt_up_deg: 10}, sensor: ov9281, lens: standard_70}
+conditions: {lighting: arena}
+disturbances: {occluders: {random_robots: 1}}

@@ -37,7 +37,9 @@ from .render.opencv_backend import TagTextureCache, draw_tags_layer
 from .validate import camera_poses, read_field, read_sensor_yaml
 
 
-def _copy_dataset(src: Path, dst: Path):
+def _copy_dataset(src: Path, dst: Path, frames=False):
+    """Copy a dataset by hard links. frames=True: the augmenter rewrites camera frames, so a dataset
+    stored as lossless video is unpacked to PNGs in the copy (and the copy's video dropped)."""
     src, dst = Path(src), Path(dst)
     if dst.exists():
         shutil.rmtree(dst)
@@ -49,6 +51,12 @@ def _copy_dataset(src: Path, dst: Path):
             shutil.copy2(s, d)
 
     shutil.copytree(src, dst, copy_function=link_or_copy)
+    if frames:
+        from . import videostore
+
+        videostore.unpack(dst)
+        for v in (dst / "mav0").glob(f"cam*/{videostore.VIDEO}"):
+            v.unlink()
     return src, dst
 
 
@@ -134,7 +142,7 @@ def _frames(dst, cam):
 
 def augment_photometric(src, dst, seed=0, gain=1.0, gamma=1.0, noise_e=0.0, flicker_depth=0.0, flicker_hz=120.0,
                         obstruction=0.0, exposure_s=1e-3, full_well_e=8000.0, log=print):
-    src, dst = _copy_dataset(src, dst)
+    src, dst = _copy_dataset(src, dst, frames=True)
     phase = float(_rng(seed, "aug/flicker").uniform(0, 2 * np.pi))
     n = 0
     for cam in _cams(dst):
@@ -162,7 +170,7 @@ def augment_photometric(src, dst, seed=0, gain=1.0, gamma=1.0, noise_e=0.0, flic
 
 
 def insert_tags(src, dst, layout, family="tag36h11", tag_size=0.1651, blur_sigma=0.3, occlusion=False, log=print):
-    src, dst = _copy_dataset(src, dst)
+    src, dst = _copy_dataset(src, dst, frames=True)
     from .realtags import OcclusionMasker
     from .validate import sensor_gamma
 
