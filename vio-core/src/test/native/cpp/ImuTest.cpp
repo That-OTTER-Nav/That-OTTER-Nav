@@ -17,7 +17,9 @@
 
 #include "vio/imu/Imu.h"
 
+#include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <set>
 #include <string>
 #include <vector>
@@ -64,6 +66,75 @@ TEST(ImuPresetTest, HeadingOnlyDevicesHaveNoRawOutputs) {
   const ImuPreset adxrs = ImuPreset::Load(kPresets, "adxrs450");
   EXPECT_TRUE(adxrs.outputs.gyro_z_only);
   EXPECT_FALSE(adxrs.outputs.raw_accel);
+}
+
+// A still 200 Hz source, quieter than any preset, degraded to a Pigeon 2:
+// the device's rate, its noise, and the mount error.
+TEST(ImuDegraderTest, TurnsAQuietSourceIntoThePreset) {
+  const ImuPreset pigeon = ImuPreset::Load(kPresets, "pigeon2");
+  ImuDegrader::Source src;
+  src.rate_hz = 200.0;
+  src.gyro_noise_density = 2e-5;
+  src.accel_noise_density = 1e-4;
+  Rng rng(3);
+  std::vector<ImuSample> still;
+  for (int i = 0; i < 200 * 120; ++i) {
+    ImuSample s;
+    s.timestamp_ns = 1'000'000'000LL + i * 5'000'000LL;
+    s.has_gyro = s.has_accel = true;
+    s.gyro = src.gyro_noise_density * std::sqrt(200.0) * rng.Normal3();
+    s.accel = Vec3(0.0, 0.0, 9.81) +
+              src.accel_noise_density * std::sqrt(200.0) * rng.Normal3();
+    still.push_back(s);
+  }
+  ImuDegrader d(pigeon, src, 7, 5.0 * std::numbers::pi / 180.0);
+  const std::vector<ImuSample> out = d.Degrade(still);
+  EXPECT_DOUBLE_EQ(d.rateHz(), 100.0);
+  ASSERT_NEAR(static_cast<double>(out.size()), 100.0 * 120, 2.0);
+  EXPECT_NEAR(static_cast<double>(out[1].timestamp_ns - out[0].timestamp_ns),
+              1e7, 1.0);
+
+  Vec3 g_mean = Vec3::Zero(), a_mean = Vec3::Zero();
+  for (const auto& s : out) {
+    g_mean += s.gyro;
+    a_mean += s.accel;
+  }
+  g_mean /= out.size();
+  a_mean /= out.size();
+  double g_var = 0.0;
+  for (const auto& s : out) g_var += (s.gyro - g_mean).squaredNorm();
+  g_var /= 3.0 * out.size();
+  // Per-sample sigma at 100 Hz: the preset's density (the source adds a
+  // little), plus quantization
+  const double expected =
+      std::sqrt(pigeon.model.gyro_noise_density *
+                    pigeon.model.gyro_noise_density * 100.0 +
+                pigeon.model.gyro_lsb * pigeon.model.gyro_lsb / 12.0);
+  EXPECT_NEAR(std::sqrt(g_var), expected, 0.1 * expected);
+  // A 5 degree mount error, about a random axis, and gravity turned by it
+  // (to within the accelerometer's scale errors)
+  constexpr double kDeg = 180.0 / std::numbers::pi;
+  EXPECT_NEAR(LogSO3(d.mount()).norm() * kDeg, 5.0, 1e-9);
+  const Vec3 expected_down = d.mount() * Vec3::UnitZ();
+  EXPECT_LT(
+      std::acos(std::min(1.0, a_mean.normalized().dot(expected_down))) * kDeg,
+      0.3);
+}
+
+TEST(ImuDegraderTest, KeepsTheSourceRateAndRefusesGyroOnlyDevices) {
+  ImuDegrader::Source src;
+  src.rate_hz = 200.0;
+  EXPECT_DOUBLE_EQ(
+      ImuDegrader(ImuPreset::Load(kPresets, "systemcore"), src, 1).rateHz(),
+      200.0);
+  // Noisier source than the device: nothing to add
+  src.gyro_noise_density = 1.0;
+  EXPECT_EQ(ImuDegrader(ImuPreset::Load(kPresets, "systemcore"), src, 1)
+                .excess()
+                .model.gyro_noise_density,
+            0.0);
+  EXPECT_THROW(ImuDegrader(ImuPreset::Load(kPresets, "adxrs450"), src, 1),
+               std::invalid_argument);
 }
 
 TEST(ImuPresetTest, RejectsAMissingPreset) {

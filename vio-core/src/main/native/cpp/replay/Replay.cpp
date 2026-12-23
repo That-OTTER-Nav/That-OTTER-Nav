@@ -21,6 +21,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -120,10 +121,49 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   const bool vio = options.mode == ReplayOptions::Mode::kVio;
   std::optional<Eskf> eskf;
   size_t imu_i = 0;
-  const auto& imu = dataset.imu();
+  std::vector<ImuSample> degraded;
+  std::optional<Eskf::Options> degraded_options;
+  if (vio && options.degrade_imu) {
+    const auto& imu0 = dataset.imu0();
+    if (!imu0 || imu0->gyroscope_noise_density <= 0.0) {
+      throw std::runtime_error(
+          "--degrade-imu needs the source noise: imu0/sensor.yaml");
+    }
+    const ImuPreset target =
+        ImuPreset::Load(options.presets_path, *options.degrade_imu);
+    ImuDegrader::Source source;
+    source.rate_hz = imu0->rate_hz > 0.0 ? imu0->rate_hz : 200.0;
+    source.gyro_noise_density = imu0->gyroscope_noise_density;
+    source.gyro_bias_random_walk = imu0->gyroscope_random_walk;
+    source.accel_noise_density = imu0->accelerometer_noise_density;
+    source.accel_bias_random_walk = imu0->accelerometer_random_walk;
+    ImuDegrader degrader(target, source, options.degrade_seed,
+                         options.mount_error_deg * std::numbers::pi / 180.0);
+    degraded = degrader.Degrade(dataset.imu());
+    // The device's figures, except the initial bias: the source's own bias
+    // is still in the readings (EuRoC's ADIS16448: up to 0.08 rad/s), and a
+    // robot would not know its bias either before the filter learns it
+    Eskf::Options o = Eskf::Options::FromPreset(target);
+    // The readings keep the source's own noise, so they are never quieter
+    // than it: a device with a better datasheet than the source gets the
+    // source's figures
+    o.gyro_noise_density =
+        std::max(o.gyro_noise_density, source.gyro_noise_density);
+    o.accel_noise_density =
+        std::max(o.accel_noise_density, source.accel_noise_density);
+    o.gyro_bias_random_walk =
+        std::max(o.gyro_bias_random_walk, source.gyro_bias_random_walk);
+    o.accel_bias_random_walk =
+        std::max(o.accel_bias_random_walk, source.accel_bias_random_walk);
+    o.gyro_initial_bias = std::max(o.gyro_initial_bias, 0.1);
+    o.accel_initial_bias = std::max(o.accel_initial_bias, 0.2);
+    degraded_options = o;
+  }
+  const auto& imu = degraded_options ? degraded : dataset.imu();
   if (vio) {
     if (imu.empty()) throw std::runtime_error("mode b needs imu0 data");
-    Eskf::Options imu_options = ImuOptions(dataset, options);
+    Eskf::Options imu_options =
+        degraded_options ? *degraded_options : ImuOptions(dataset, options);
     imu_options.noise_inflation = options.imu_noise_scale;
     eskf.emplace(imu_options);
     if (g0) {

@@ -41,7 +41,13 @@ struct ReplayOptions {
   // Multiplies the IMU white-noise densities (Eskf::Options::noise_inflation):
   // datasheet and static-calibration figures leave out vibration
   double imu_noise_scale = 1.0;
-  int max_frames = 0;  // 0: all
+  // Mode b on a worse IMU: replace the dataset's readings with what this
+  // preset would have read (ImuDegrader), and give the filter that preset's
+  // noise. Needs imu0/sensor.yaml for the source's own noise.
+  std::optional<std::string> degrade_imu;
+  uint64_t degrade_seed = 1;
+  double mount_error_deg = 0.0;  // an IMU mount error the filter is not told
+  int max_frames = 0;            // 0: all
   // Start at the ground-truth pose (and velocity), when there is one;
   // otherwise mode b levels itself from the first 0.2 s of IMU
   bool start_at_ground_truth = true;

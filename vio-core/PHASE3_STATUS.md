@@ -160,6 +160,42 @@ Fixes (in [Fusion.h](src/main/native/include/vio/fusion/Fusion.h)):
 
 Open: the near-field stereo blind spot (a robot against a wall or another robot); the V2 room's VO failures (up to 90 % of frames on V2_03); testing mode b with the EuRoC IMU degraded by the simulator to look like a Pigeon 2 or SystemCore.
 
+### Is the VO uncertainty right? (NIS)
+
+NIS is a VO motion's disagreement with the IMU prediction, in units of the uncertainty the filter expects for it. With honest uncertainties it follows χ²(6): mean 6, median 5.35, 95 % of updates between 1.24 and 14.4, and 0.01 % past the gate (27.9). Measured over all VO updates, 10 sequences (V2_03 left out):
+
+| Filter IMU noise | Mean | Median | In the 95 % band | Past the gate | ATE |
+|---|---|---|---|---|---|
+| datasheet (×1) | 3.9-6.8 | 1.8-3.5 | 59-73 % | 0.3-3.5 % | 0.10-1.04 m |
+| ×10 (the sweep's setting) | 0.9-2.1 | 0.6-1.3 | 20-50 % | 0.0-0.6 % | 0.04-0.73 m |
+
+1. **With datasheet IMU noise the average is about right, but the shape is wrong:** most updates disagree less than expected (median about half of χ²'s), and 30-300× too many disagree past the gate. VO's covariance does not follow each frame's quality: it is too large on good frames and too small on bad ones.
+2. **The ×10 setting has a physical cause:** on the floor with rotors spinning, the gyro's standard deviation is 0.017-0.046 rad/s at 200 Hz, about 12× the ADIS16448's 1.7e-4 rad/s/√Hz noise density. EuRoC's vibration, not sensor noise. ×10 makes the filter's predicted uncertainty too large (mean NIS about 1), so the gate almost never fires, and ATE is better on 9 of 10 sequences.
+3. Adapting VO's covariance from a running average of NIS would fix the mean, which is not the problem. Next: find which frames make the tail (rotation or translation, inliers, features, depth) and make PnP's covariance follow them.
+
+### Mode b on FRC IMUs (EuRoC's IMU degraded)
+
+`vioReplay --degrade-imu NAME` replaces EuRoC's ADIS16448 readings with what preset NAME would have read on the same flight (`ImuDegrader`): averaged down to the device's rate, the device's scale, misalignment and bias errors, only the noise and bias drift it has beyond the ADIS16448, its quantization, and optionally a mount error the filter is not told about (`--mount-error-deg`). The real recording's vibration stays in. The filter gets the device's noise figures, or the ADIS16448's where those are larger (the readings are never quieter than the source), and a wide initial bias. A control run degrading the ADIS16448 to itself matches the undegraded run (MH_01 0.0889 vs 0.0880 m).
+
+Settings frozen (none changed for these runs); 8 sequences × 3 seeds, median ATE per sequence (m). VO alone for reference: 0.143, 0.269, 0.207, 0.631, 0.365, 0.247, 0.151, 1.281.
+
+| Device | Filter IMU noise | MH_01 | MH_02 | MH_03 | MH_04 | MH_05 | V1_01 | V1_02 | V1_03 | Worst run |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ADIS16448 (control) | ×10 | 0.089 | 0.043 | 0.075 | 0.103 | 0.133 | 0.054 | 0.048 | 0.123 | 0.137 |
+| SystemCore | ×10 | 0.088 | 0.044 | 0.077 | 0.112 | 0.138 | 0.056 | 0.073 | 0.146 | 0.153 |
+| Pigeon 2 | ×10 | 0.086 | 0.065 | 0.080 | 0.114 | 0.140 | 0.054 | 0.155 | 0.218 | 0.278 |
+| navX-MXP (filter told the device's figures) | ×10 | 0.085 | 0.058 | 0.078 | 0.136 | 0.127 | 0.059 | 0.159 | 0.170 | 0.175 |
+| Pigeon 2, 2° mount error (same) | ×10 | 0.119 | 0.107 | 0.132 | 0.129 | 0.166 | 0.104 | 0.321 | 0.356 | 0.468 |
+| ADIS16448 (control) | ×1 | 0.166 | 0.107 | 0.487 | 0.177 | 0.189 | 0.595 | 0.135 | 0.187 | 0.598 |
+| SystemCore | ×1 | 0.119 | 0.097 | 0.123 | 0.168 | 0.161 | 0.083 | 0.092 | 0.191 | 0.194 |
+| Pigeon 2 | ×1 | 0.122 | 0.179 | 0.882 | 0.167 | 0.228 | 0.081 | 0.466 | 0.551 | 0.993 |
+
+1. **Nothing diverges** on any device, seed or mount error.
+2. **The 100 Hz devices (Pigeon 2, navX) lose on the fast V1_02 and V1_03 flights**, 2-3× the 200-400 Hz devices, and tie VO there; elsewhere they match the ADIS16448. SystemCore (kept at the source's 200 Hz; its 400 Hz cannot be made from 200 Hz data) matches it everywhere.
+3. **A 2° mount error costs 20-100 %**, the most of anything here: the IMU-to-camera rotation matters more than the IMU's grade.
+4. **Datasheet noise (×1) is fragile:** even the control swings 3-5× between seeds and away from the undegraded run, and the Pigeon 2 loses to VO on MH_03 and V1_02. ×10 is stable. ×10 was chosen on these same sequences, though: no EuRoC data is held out any more, so the real test of these settings is FRC data (simulated and the Orange Pi rig).
+5. The presets' datasheet figures are optimistic for this purpose: on paper the Pigeon 2 and SystemCore are quieter than the ADIS16448, so degrading mostly changes the rate, the scale and misalignment errors, and the quantization.
+
 Findings from the sweep:
 1. **Mode b is the best mode** on all five Machine Hall sequences and all three V1 sequences, by 1.6-12× over VO, and no run diverges.
 2. **The front end fails often in the V2 room:** up to 1,743 of 1,922 frames on V2_03. A lower FAST threshold (10) and fewer required inliers (12) cut V2_01's failures from 1,008 to 142, but ATE does not improve consistently, and looser RANSAC thresholds make MH_01 worse. Not a one-setting fix. The V2 room is set aside as a known front-end problem; tuning focuses on the sequences closer to FRC driving.

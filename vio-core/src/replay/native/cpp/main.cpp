@@ -45,6 +45,11 @@ void Usage() {
       "  --imu-noise-scale K  multiply the IMU noise densities by K "
       "(vibration;\n"
       "                       default 1)\n"
+      "  --degrade-imu NAME   mode b on what preset NAME would have read\n"
+      "                       (from the real IMU; the filter gets NAME's "
+      "noise)\n"
+      "  --degrade-seed N     seed for the device's errors (default 1)\n"
+      "  --mount-error-deg D  IMU mount error the filter is not told about\n"
       "  --out PATH           trajectory, TUM format (default: none)\n"
       "  --max-frames N       stop after N frames\n"
       "  --no-gt-start        do not start at the ground-truth pose\n");
@@ -125,6 +130,12 @@ int main(int argc, char** argv) {
       bundle_adjustment = true;
     } else if (a == "--imu-noise-scale") {
       options.imu_noise_scale = std::atof(next().c_str());
+    } else if (a == "--degrade-imu") {
+      options.degrade_imu = next();
+    } else if (a == "--degrade-seed") {
+      options.degrade_seed = std::strtoull(next().c_str(), nullptr, 10);
+    } else if (a == "--mount-error-deg") {
+      options.mount_error_deg = std::atof(next().c_str());
     } else if (a == "--out") {
       out_path = next();
     } else if (a == "--max-frames") {

@@ -149,4 +149,40 @@ Vec3 SpecificForce(const Mat3& R_world_body, const Vec3& accel_world);
 
 constexpr double kGravity = 9.80665;
 
+// Turns a real IMU's readings into what a worse device would have read on
+// the same motion, keeping what the real recording has and a simulator
+// would not (vibration, the real sensor's own errors):
+// 1. Averages down to the device's rate (a device faster than the source
+//    keeps the source's rate: there is nothing to add between samples).
+// 2. Turns the body by a mount error the filter is not told about.
+// 3. Adds the device's scale, misalignment and initial-bias errors, and only
+//    the white noise and bias random walk it has beyond the source (sqrt of
+//    the difference of squares), then saturates and quantizes.
+// 4. Stamps readings on arrival when the device has no timestamps.
+class ImuDegrader {
+ public:
+  struct Source {
+    double rate_hz = 200.0;
+    double gyro_noise_density = 0.0, gyro_bias_random_walk = 0.0;
+    double accel_noise_density = 0.0, accel_bias_random_walk = 0.0;
+  };
+
+  ImuDegrader(const ImuPreset& target, const Source& source, uint64_t seed,
+              double mount_error_rad = 0.0);
+
+  // source: readings with gyro and accel, in time order
+  std::vector<ImuSample> Degrade(const std::vector<ImuSample>& source);
+
+  double rateHz() const { return excess_.model.rate_hz; }
+  // What ImuSimulator adds on top of the source (the noise figures are the
+  // excess, not the device's)
+  const ImuPreset& excess() const { return excess_; }
+  const Mat3& mount() const { return mount_; }
+
+ private:
+  ImuPreset excess_;
+  uint64_t seed_;
+  Mat3 mount_;
+};
+
 }  // namespace vio

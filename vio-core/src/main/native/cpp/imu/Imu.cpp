@@ -17,6 +17,7 @@
 
 #include "vio/imu/Imu.h"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <stdexcept>
@@ -234,6 +235,77 @@ ImuSample ImuSimulator::Sample(int64_t t_ns, const Vec3& gyro_true,
     s.has_yaw = true;
   }
   return s;
+}
+
+namespace {
+double Excess(double device, double source) {
+  return std::sqrt(std::max(0.0, device * device - source * source));
+}
+}  // namespace
+
+ImuDegrader::ImuDegrader(const ImuPreset& target, const Source& source,
+                         uint64_t seed, double mount_error_rad)
+    : excess_(target), seed_(seed) {
+  if (!target.outputs.raw_gyro || !target.outputs.raw_accel ||
+      target.outputs.gyro_z_only) {
+    throw std::invalid_argument(target.name +
+                                ": needs a 3-axis gyro and accelerometer");
+  }
+  if (source.rate_hz <= 0.0) {
+    throw std::invalid_argument("source IMU rate must be positive");
+  }
+  ImuModel& m = excess_.model;
+  m.rate_hz = std::min(m.rate_hz, source.rate_hz);
+  m.gyro_noise_density =
+      Excess(m.gyro_noise_density, source.gyro_noise_density);
+  m.accel_noise_density =
+      Excess(m.accel_noise_density, source.accel_noise_density);
+  m.gyro_bias_random_walk =
+      Excess(m.gyro_bias_random_walk, source.gyro_bias_random_walk);
+  m.accel_bias_random_walk =
+      Excess(m.accel_bias_random_walk, source.accel_bias_random_walk);
+  excess_.outputs.fused_yaw = excess_.outputs.fused_quaternion = false;
+  // The mount error: a random axis, its own stream so the device's errors
+  // do not change with it
+  Rng rng(seed * 2654435761ULL + 17);
+  mount_ = ExpSO3(mount_error_rad * rng.Normal3().normalized());
+}
+
+std::vector<ImuSample> ImuDegrader::Degrade(
+    const std::vector<ImuSample>& source) {
+  ImuSimulator sim(excess_, seed_);
+  std::vector<ImuSample> out;
+  if (source.empty()) return out;
+  const auto period =
+      static_cast<int64_t>(std::llround(1e9 / excess_.model.rate_hz));
+  const int64_t start = source.front().timestamp_ns;
+  Vec3 gyro = Vec3::Zero(), accel = Vec3::Zero();
+  double t_sum = 0.0;
+  int n = 0;
+  int64_t bin = 0;
+  auto flush = [&] {
+    if (n == 0) return;
+    const auto t = start + static_cast<int64_t>(std::llround(t_sum / n));
+    out.push_back(
+        sim.Sample(t, mount_ * (gyro / n), mount_ * (accel / n), 0.0));
+    gyro = accel = Vec3::Zero();
+    t_sum = 0.0;
+    n = 0;
+  };
+  for (const ImuSample& s : source) {
+    if (!s.has_gyro || !s.has_accel) continue;
+    const int64_t b = (s.timestamp_ns - start) / period;
+    if (b != bin) {
+      flush();
+      bin = b;
+    }
+    gyro += s.gyro;
+    accel += s.accel;
+    t_sum += static_cast<double>(s.timestamp_ns - start);
+    ++n;
+  }
+  flush();
+  return out;
 }
 
 }  // namespace vio
