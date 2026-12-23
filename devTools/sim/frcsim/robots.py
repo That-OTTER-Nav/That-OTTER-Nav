@@ -304,28 +304,57 @@ def load(name: str, log=print) -> dict | None:
 
 # ---- one robot's look in a dataset --------------------------------------------------------------
 
+STICKER_WHITE = 232  # 8-bit level above which a logo pixel is white, cut away
+STICKER_FRAMED = 0.5  # if more of what's left than this is white, the logo sat in a framed box
+STICKER_FRAME_LEVEL = 200  # then a light frame down to this level is background as well
+
+
 def _sticker_png(src: Path, cache: Path) -> tuple[str, float]:
-    """A logo printed on white vinyl with a small margin, as a sticker; returns (png, w/h)."""
+    """A sponsor logo as a cut vinyl decal: BGRA, transparent where the logo is (its own alpha)
+    and wherever it is white (as one-color cut vinyl), plus any light frame around a white box.
+    Returns (png, w/h)."""
     import cv2
 
     cache.mkdir(parents=True, exist_ok=True)
-    out = cache / (hashlib.sha1(str(src).encode()).hexdigest()[:12] + ".png")
+    out = cache / ("cut6_" + hashlib.sha1(str(src).encode()).hexdigest()[:12] + ".png")
     if not out.exists():
         im = cv2.imread(str(src), cv2.IMREAD_UNCHANGED)
         if im is None:
             raise ValueError(f"can't read {src}")
+        if im.dtype != np.uint8:
+            im = (im / 257).astype(np.uint8)
         if im.ndim == 2:
             im = cv2.cvtColor(im, cv2.COLOR_GRAY2BGRA)
         elif im.shape[2] == 3:
             im = cv2.cvtColor(im, cv2.COLOR_BGR2BGRA)
-        a = im[..., 3:4].astype(np.float32) / 255
-        rgb = im[..., :3].astype(np.float32) * a + 255 * (1 - a)
-        scale = 512 / max(rgb.shape[:2])
-        rgb = cv2.resize(rgb, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-        m = int(0.06 * max(rgb.shape[:2]))
-        rgb = cv2.copyMakeBorder(rgb, m, m, m, m, cv2.BORDER_CONSTANT, value=(255, 255, 255))
-        cv2.imwrite(str(out), np.clip(rgb, 0, 255).astype(np.uint8))
-    im = cv2.imread(str(out))
+        scale = 512 / max(im.shape[:2])
+        im = cv2.resize(im, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        alpha = im[..., 3].copy()
+        lo = im[..., :3].min(axis=2)
+
+        def background(level):
+            """Near-white (>= level) or already transparent, reachable from the border."""
+            bg = np.pad(((lo >= level) | (alpha < 128)).astype(np.uint8), 1, constant_values=1)
+            _, lab = cv2.connectedComponents(bg, connectivity=4)
+            return (lab == lab[0, 0])[1:-1, 1:-1]
+
+        outside = background(STICKER_WHITE)
+        kept = ~outside & (alpha >= 128)
+        if kept.any() and (lo[kept] >= STICKER_WHITE).mean() > STICKER_FRAMED:
+            # Mostly white left: a white box inside a light frame or shadow (a web export). Let
+            # light neutral grays join the background too.
+            outside = background(STICKER_FRAME_LEVEL)
+        # Decals are cut from one-color vinyl, so all of a logo's white is cut away, enclosed
+        # white included (letter counters, white fills): the plate shows through.
+        outside |= lo >= STICKER_WHITE
+        # Soft edge: the logo's antialiased rim fades instead of keeping a white fringe.
+        edge = cv2.GaussianBlur((~outside).astype(np.float32), (3, 3), 0)
+        im[..., 3] = np.minimum(alpha, (edge * 255).astype(np.uint8))
+        ys, xs = np.nonzero(im[..., 3] > 0)
+        if len(xs):  # crop to the logo
+            im = im[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        cv2.imwrite(str(out), im)
+    im = cv2.imread(str(out), cv2.IMREAD_UNCHANGED)
     return str(out), im.shape[1] / im.shape[0]
 
 

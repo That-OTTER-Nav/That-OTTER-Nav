@@ -113,8 +113,9 @@ def main():
         return noise_tex[kind]
 
 
-    def material(key, color, roughness=0.8, metallic=0.0, opacity=1.0, texture=None, scale=None, wrap="clamp"):
-        k = (key, tuple(round(c, 3) for c in color), texture)
+    def material(key, color, roughness=0.8, metallic=0.0, opacity=1.0, texture=None, scale=None, wrap="clamp",
+                 cutout=False):
+        k = (key, tuple(round(c, 3) for c in color), texture, cutout)
         if k in mats:
             return mats[k]
         path = f"/World/Looks/m{len(mats)}"
@@ -141,6 +142,10 @@ def main():
             tx.CreateInput("st", Sdf.ValueTypeNames.Float2).ConnectToSource(st.ConnectableAPI(), "result")
             tx.CreateOutput("rgb", Sdf.ValueTypeNames.Float3)
             sh.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).ConnectToSource(tx.ConnectableAPI(), "rgb")
+            if cutout:  # a cut decal: the texture's alpha, as a mask (fractional opacity veils in RTX)
+                tx.CreateOutput("a", Sdf.ValueTypeNames.Float)
+                sh.CreateInput("opacity", Sdf.ValueTypeNames.Float).ConnectToSource(tx.ConnectableAPI(), "a")
+                sh.CreateInput("opacityThreshold", Sdf.ValueTypeNames.Float).Set(0.5)
         else:
             sh.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(*color[:3]))
         m.CreateSurfaceOutput().ConnectToSource(sh.ConnectableAPI(), "surface")
@@ -471,11 +476,12 @@ def main():
         lt.CreateColorAttr(Gf.Vec3f(*li["color"]))
         UsdGeom.Xformable(lt).AddTransformOp().Set(gfm(aim_matrix(li["position"], li["aim"])))
 
-    def decal(path, T16, png, rough=0.5):
-        """A printed quad (sticker, bumper number): unit square scaled by its pose's x/y columns."""
+    def decal(path, T16, png, rough=0.5, cutout=False):
+        """A printed quad (sticker, bumper number): unit square scaled by its pose's x/y columns.
+        cutout: a cut vinyl decal, transparent where its texture's alpha is."""
         pts = [(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)]
         me = mesh(path, T16, pts, [[0, 1, 2, 3]], [(0, 0), (1, 0), (1, 1), (0, 1)], [(0, 0, 1)] * 4)
-        bind(me.GetPrim(), material("decal", (1, 1, 1), rough, texture=png.replace("\\", "/")))
+        bind(me.GetPrim(), material("decal", (1, 1, 1), rough, texture=png.replace("\\", "/"), cutout=cutout))
         return me
 
     def pose_np(prim_matrix):
@@ -554,7 +560,7 @@ def main():
         for j, dc in enumerate(r["numbers"]):
             decal(f"/World/robot{k}/number{j}", np.asarray(dc["T"]).reshape(-1), dc["png"], 0.9)
         for j, dc in enumerate(r["stickers"]):
-            decal(f"/World/robot{k}/sticker{j}", np.asarray(dc["T"]).reshape(-1), dc["png"], 0.35)
+            decal(f"/World/robot{k}/sticker{j}", np.asarray(dc["T"]).reshape(-1), dc["png"], 0.35, cutout=True)
         mechs = []
         xc_ = UsdGeom.XformCache()
         T_place = np.asarray(r["T_robot_cad"], float)

@@ -337,8 +337,9 @@ climbers and elevators move.
 - **Look** (`robots.instance`, per robot per dataset): alliance bumpers (the CAD's, recolored, or
   drawn around the frame) with a white team number on each side; the CAD's clear parts and 0–2
   added polycarbonate panels as glass; 2–7 sponsor stickers on outward-facing plates and the
-  panels, from the local logos (`local_assets\sponsor_logos`, never committed) printed on white
-  vinyl.
+  panels, from the local logos (`local_assets\sponsor_logos`, never committed) as cut vinyl: the
+  logo's transparent areas and all its white (background, letter counters, white fills) are cut
+  away, as on one-color decals, so the plate shows through.
 - **Mechanisms** (robots.yaml): pivots and slides on named subassemblies, moved by
   `robots.joint_track`: holds of 0.8–4 s, moves of 0.4–1.2 s, a third of the holds stowed.
 - **Assumed** (recorded in `photonvision.json` → `variation`): which design each robot is
