@@ -140,6 +140,33 @@ def test_blender_render_validates(tmp_path):
 
 
 @pytest.mark.isaac
+def test_isaac_shows_tags_behind_clear_panels(tmp_path, monkeypatch):
+    """A clear sheet in front of a tag (2024 stage, 2022 terminals) must not hide it: RTX's default
+    bounce limit drew everything behind one black."""
+    from frcsim import manifest
+    from frcsim.render.isaac_backend import find_isaac_python
+
+    if not find_isaac_python():
+        pytest.skip("Isaac Sim not installed")
+    build = manifest.build
+
+    def with_sheets(*args, **kw):
+        man = build(*args, **kw)
+        for t in man["tags"]:
+            if t["id"] in (7, 8):
+                T = np.array(t["T"]).reshape(4, 4)
+                T[:3, 3] += 0.02 * T[:3, 0]
+                man["objects"].append({"type": "box", "name": f"sheet{t['id']}", "T": T.reshape(-1).tolist(), "size": [0.006, 0.5, 0.5],
+                                       "color": [0.9, 0.92, 0.95], "material": "glass"})
+        return man
+
+    monkeypatch.setattr(manifest, "build", with_sheets)
+    out = tmp_path / "ds"
+    pipeline.generate(close_range_scenario(render={"backend": "isaac", "max_frames": 3}), out, log=lambda *_: None)
+    assert validate.validate(out, log=lambda *_: None)["detections"] >= 6
+
+
+@pytest.mark.isaac
 def test_isaac_render_validates(tmp_path):
     """RTX render of a few close-range frames through Isaac Sim (skipped without it)."""
     from frcsim.render.isaac_backend import find_isaac_python

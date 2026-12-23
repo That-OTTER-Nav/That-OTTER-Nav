@@ -23,6 +23,7 @@ import re
 import sys
 import time
 
+GLASS_BOUNCES = 8  # clear-panel faces a light path may cross
 LIGHT_SCALE = 230.0  # manifest watts -> USD intensity, calibrated against Blender (see README)
 
 # Blender's noise materials: noise scale (1/m) per material kind (blender_scene.material_objcolor).
@@ -56,9 +57,15 @@ def main():
     app = SimulationApp({"headless": True, "renderer": a.renderer, "width": cam["width"], "height": cam["height"],
                          "anti_aliasing": 3, "denoiser": bool(man["render"].get("denoise", True))})
     import numpy as np
+    import carb.settings
     import omni.replicator.core as rep
     import omni.usd
     from pxr import Gf, Sdf, Usd, UsdGeom, UsdLux, UsdShade, Vt
+
+    # Every clear-panel face a ray crosses is a bounce, and RTX stops at 3 by default: tags, frames and
+    # robots behind polycarbonate came out black or missing. 8 passes two sheets there and back to a
+    # light, and matches the PathTracing renderer. The total (diffuse) limit stays at its default.
+    carb.settings.get_settings().set("/rtx/rtpt/maxSpecularAndTransmissionBounces", GLASS_BOUNCES)
 
     t0 = time.time()
     stage = omni.usd.get_context().get_stage()
