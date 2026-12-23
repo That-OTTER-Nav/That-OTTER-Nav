@@ -410,8 +410,7 @@ gray for mono, RGB for color), checked frame by frame against the PNGs before th
 `data.csv` still lists every frame by timestamp. Not FFV1: VLC 3's default Direct3D 11 output
 draws FFV1's RGB (bgr0) with shifted channels, a strong yellow cast, and OpenCV seeks H.264 exactly
 only in MP4. Sizes are within 3% of FFV1.
-20 variations are ~186k stereo frames, ~320 GB and ~8 days on an RTX 5070 Ti, nearly half of it the
-rolling-shutter control, which renders in Blender by default (Isaac renders it in row bands).
+20 variations are ~170k stereo frames, ~280 GB and ~2 days on an RTX 5070 Ti, all rendered in Isaac.
 `library_log.jsonl` records each dataset's outcome and time.
 
 ## Layout
