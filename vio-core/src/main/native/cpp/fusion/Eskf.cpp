@@ -236,33 +236,25 @@ UpdateResult Eskf::UpdateRelativePose(const Pose& motion, const Mat6& cov) {
     // Recover. Velocity: the motion's mean over the interval, in the world.
     const double dt = (timestamp_ns_ - clone_timestamp_ns_) * 1e-9;
     v_ = R_clone_ * motion.translation() / dt;
-    // Forget what the filter believed about velocity, biases and attitude:
-    // clear their correlations and give back the initial uncertainty (and a
-    // few degrees of attitude), so this and later motions can correct them
+    // Only the velocity is lost: with nothing to correct it, the filter
+    // integrated the accelerometer on its own. Biases do not move without
+    // updates and the attitude came from the gyro, so both are kept with
+    // their uncertainty. (Reopening the biases here let the next few motions
+    // drag them far off: PennCOSYVIO "as" gained a 1.5 deg/s gyro bias error
+    // in a fast turn and kept a 12 deg heading error.)
     const Mat3 Rv = R_clone_ * cov.bottomRightCorner<3, 3>() *
                     R_clone_.transpose() / (dt * dt);
-    for (int b : {V, TH, BG, BA}) {
-      P_.block<3, kN>(b, 0).setZero();
-      P_.block<kN, 3>(0, b).setZero();
-    }
+    P_.block<3, kN>(V, 0).setZero();
+    P_.block<kN, 3>(0, V).setZero();
     P_.block<3, 3>(V, V) = Rv + Mat3::Identity() * 0.01;
-    P_.block<3, 3>(TH, TH) = Mat3::Identity() * std::pow(0.05, 2);
-    P_.block<3, 3>(BG, BG) =
-        Mat3::Identity() * std::pow(options_.gyro_initial_bias, 2);
-    P_.block<3, 3>(BA, BA) =
-        Mat3::Identity() * std::pow(options_.accel_initial_bias, 2);
-    // The pose now is the clone moved by the measured motion
-    Pose T = Pose::Identity();
-    T.linear() = R_clone_;
-    T.translation() = p_clone_;
-    T = T * motion;
-    p_ = T.translation();
-    R_ = ClosestRotation(T.linear());
-    P_.block<3, 3>(P, P) =
-        P_.block<3, 3>(PC, PC) +
+    // The position is the clone moved by the measured translation; the
+    // rotation stays the gyro's (one VO motion that kept failing the gate is
+    // no better a guess)
+    p_ = p_clone_ + R_clone_ * motion.translation();
+    P_.block<3, kN>(P, 0) = P_.block<3, kN>(PC, 0);
+    P_.block<kN, 3>(0, P) = P_.block<kN, 3>(0, PC);
+    P_.block<3, 3>(P, P) +=
         R_clone_ * cov.bottomRightCorner<3, 3>() * R_clone_.transpose();
-    P_.block<3, 3>(P, PC) = P_.block<3, 3>(PC, PC);
-    P_.block<3, 3>(PC, P) = P_.block<3, 3>(PC, PC);
     relative_rejections_ = 0;
     result = UpdateResult::kRelocalized;
   }

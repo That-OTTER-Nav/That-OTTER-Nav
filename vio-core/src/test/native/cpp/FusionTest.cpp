@@ -376,6 +376,37 @@ TEST(EskfTest, RecoversWhenVoKeepsFailingTheGate) {
   EXPECT_LT(eskf.pose().translation().norm(), 1.2);
 }
 
+// The recovery resets only velocity and position. A run of VO motions with
+// a 10 deg turn per frame (a VO glitch; the gyro reads still) must leave the
+// gyro's attitude and the gyro bias alone. (Reopening the biases on recovery
+// let PennCOSYVIO "as" pick up a 1.5 deg/s bias error and keep a 12 deg
+// heading error.)
+TEST(EskfTest, RecoveryKeepsAttitudeAndBiases) {
+  Eskf::Options o;
+  Eskf eskf(o);
+  eskf.Initialize(0, Pose::Identity(), Vec3(2.0, 0.0, 0.0),
+                  Mat6::Identity() * 1e-6);
+  const Mat6 vo_cov = Diag6(1e-3, 2e-3);
+  Pose glitch = Pose::Identity();
+  glitch.linear() = ExpSO3(Vec3(0.0, 0.0, 0.1745));
+  int recoveries = 0;
+  int64_t t = 0;
+  for (int frame = 1; frame <= 20; ++frame) {
+    for (int i = 0; i < 10; ++i) {
+      t += 5'000'000;
+      eskf.Propagate(StillSample(t, Mat3::Identity(), Vec3::Zero()));
+    }
+    eskf.PropagateTo(t);
+    if (eskf.UpdateRelativePose(glitch, vo_cov) == UpdateResult::kRelocalized) {
+      ++recoveries;
+    }
+  }
+  EXPECT_GE(recoveries, 1);
+  EXPECT_LT(LogSO3(eskf.pose().linear()).norm(), 0.005);
+  EXPECT_LT(eskf.gyroBias().norm(), 1e-3);
+  EXPECT_LT(eskf.velocity().norm(), 0.05);  // velocity did come from VO
+}
+
 // At rest, stationary updates hold the velocity at zero and learn the gyro
 // bias; without them the same IMU drifts.
 TEST(EskfTest, StationaryUpdatesLearnTheGyroBias) {

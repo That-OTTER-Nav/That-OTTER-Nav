@@ -41,3 +41,21 @@ def test_tables_mark_failures():
     md = run_sweep.tables(results)
     assert "| MH_01_easy | 0.143 | 2.79 | fail |" in md
     assert "| 00 | 1.77 | 0.66 | 15.9 | fail |" in md
+
+
+def test_tables_have_a_section_per_dataset():
+    results = {
+        "V1_01_easy": {"vo": {"exit": 0, "ate": 0.1, "drift": 1.0}},
+        "tumvi_room1": {"vio": {"exit": 0, "ate": 0.05, "drift": 0.5}},
+        "penn_af": {"vo": {"exit": 0, "ate": 6.5, "drift": 4.4}},
+    }
+    md = run_sweep.tables(results)
+    assert "## EuRoC" in md and "## TUM-VI" in md and "## PennCOSYVIO" in md
+    assert "| room1 | fail | – | 0.050 | 0.50 |" in md
+    assert "| af | 6.500 | 4.40 |" in md
+    assert (
+        md.index("## TUM-VI")
+        < md.index("| room1")
+        < md.index("## PennCOSYVIO")
+        < md.index("| af")
+    )

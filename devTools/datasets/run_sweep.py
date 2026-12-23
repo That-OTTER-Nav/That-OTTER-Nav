@@ -1,10 +1,12 @@
-"""Run vioReplay over every downloaded EuRoC and KITTI sequence and tabulate the results.
+"""Run vioReplay over every downloaded EuRoC, TUM-VI, PennCOSYVIO and KITTI sequence and tabulate
+the results.
 
     python devTools/datasets/run_sweep.py --root F:/vio-data --replay <vioReplay.bat or vioReplay>
                                           [--jobs 6] [--out F:/vio-data/results/sweep]
 
-Runs per EuRoC sequence: mode a (VO), mode b (VIO, IMU noise x10), and both again with bundle
-adjustment. Per KITTI sequence with ground truth (00-10): PnP only and with bundle adjustment.
+Runs per EuRoC-layout sequence (EuRoC, and TUM-VI and PennCOSYVIO as converted by vioconv into
+<root>/tumvi/<seq> and <root>/penncosyvio/<seq>): mode a (VO), mode b (VIO, IMU noise x10), and
+both again with bundle adjustment. Per KITTI sequence with ground truth (00-10): PnP only and with bundle adjustment.
 Writes each run's trajectory and output, then results.json and results.md, to --out. Runs in
 parallel, so the ms/frame figures include contention: use them to compare runs within a sweep,
 not as timings.
@@ -28,6 +30,12 @@ EUROC_RUNS = {
     "vo_ba": ["--mode", "vo", "--ba"],
     "vio_ba": ["--mode", "vio", "--imu-noise-scale", "10", "--ba"],
 }
+# EuRoC-layout datasets: folder under --root, result-key prefix, table heading
+ASL_SOURCES = (
+    ("euroc", "", "EuRoC"),
+    ("tumvi", "tumvi_", "TUM-VI"),
+    ("penncosyvio", "penn_", "PennCOSYVIO"),
+)
 KITTI_RUNS = {"pnp": ["--mode", "vo"], "ba": ["--mode", "vo", "--ba"]}
 
 PATTERNS = {
@@ -81,28 +89,40 @@ def fmt(v, digits):
     return "–" if v is None else f"{v:.{digits}f}"
 
 
+def _asl_key(prefix: str, seq: str) -> bool:
+    if prefix:
+        return seq.startswith(prefix)
+    return seq.startswith(("MH", "V1", "V2"))
+
+
 def tables(results: dict) -> str:
-    lines = [
-        "## EuRoC",
-        "",
-        "ATE RMSE in m (SE(3)-aligned); RPE drift over 1 s windows in %.",
-        "",
-    ]
+    lines = []
     head = (
         "| Sequence | " + " | ".join(f"{r} ATE | {r} drift" for r in EUROC_RUNS) + " |"
     )
-    lines += [head, "|" + "---|" * (1 + 2 * len(EUROC_RUNS))]
-    for seq in sorted(k for k in results if k.startswith(("MH", "V1", "V2"))):
-        cells = []
-        for r in EUROC_RUNS:
-            x = results[seq].get(r, {})
-            cells += [
-                fmt(x.get("ate"), 3) if x.get("exit") == 0 else "fail",
-                fmt(x.get("drift"), 2),
-            ]
-        lines.append(f"| {seq} | " + " | ".join(cells) + " |")
+    for _, prefix, title in ASL_SOURCES:
+        seqs = sorted(k for k in results if _asl_key(prefix, k))
+        if not seqs:
+            continue
+        lines += [
+            f"## {title}",
+            "",
+            "ATE RMSE in m (SE(3)-aligned); RPE drift over 1 s windows in %.",
+            "",
+            head,
+            "|" + "---|" * (1 + 2 * len(EUROC_RUNS)),
+        ]
+        for seq in seqs:
+            cells = []
+            for r in EUROC_RUNS:
+                x = results[seq].get(r, {})
+                cells += [
+                    fmt(x.get("ate"), 3) if x.get("exit") == 0 else "fail",
+                    fmt(x.get("drift"), 2),
+                ]
+            lines.append(f"| {seq.removeprefix(prefix)} | " + " | ".join(cells) + " |")
+        lines.append("")
     lines += [
-        "",
         "## KITTI",
         "",
         "KITTI drift (100-800 m segments): translation % / deg per 100 m; ATE in m.",
@@ -147,9 +167,10 @@ def main(argv=None) -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     jobs = []  # (key, run name, dataset, args)
-    for d in sorted((root / "euroc").glob("*/mav0")):
-        seq = d.parent.name
-        jobs += [(seq, r, d.parent, a) for r, a in EUROC_RUNS.items()]
+    for folder, prefix, _ in ASL_SOURCES:
+        for d in sorted((root / folder).glob("*/mav0")):
+            seq = prefix + d.parent.name
+            jobs += [(seq, r, d.parent, a) for r, a in EUROC_RUNS.items()]
     for d in sorted((root / "kitti" / "dataset" / "sequences").glob("*")):
         if (root / "kitti" / "dataset" / "poses" / f"{d.name}.txt").exists():
             jobs += [(f"kitti_{d.name}", r, d, a) for r, a in KITTI_RUNS.items()]
@@ -157,7 +178,10 @@ def main(argv=None) -> int:
         jobs = [
             j
             for j in jobs
-            if j[0] in args.only or j[0].removeprefix("kitti_") in args.only
+            if j[0] in args.only
+            or any(
+                j[0].removeprefix(p) in args.only for p in ("kitti_", "tumvi_", "penn_")
+            )
         ]
     # Longest first, so the pool finishes together
     jobs.sort(key=lambda j: ("ba" not in j[1], j[0]))

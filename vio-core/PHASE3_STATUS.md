@@ -133,6 +133,52 @@ Over the first 600 frames BA helps (rotation RPE 0.16°/s against 0.40°/s); its
 
 All of EuRoC is one drone (a MAV), so it is a harder case than a robot on carpet: fast turns and, in the V2 room, aggressive flight in dim light.
 
+## More datasets: TUM-VI and PennCOSYVIO (2026-12-23)
+
+Handheld rigs instead of a drone: TUM-VI's six rooms (fisheye stereo, BMI160) and PennCOSYVIO's
+four walks (VI-sensor, ADIS16448, AprilTag ground truth to ~10 cm). Converted with
+[devTools/datasets](../devTools/datasets/README.md); outputs in `F:\vio-data\results\more-2026-12-23`.
+ATE RMSE, m:
+
+| Sequence | a: VO | b: VIO | a + BA | b + BA |
+|---|---|---|---|---|
+| TUM-VI room1 | 2.08 | **0.245** | 3.09 | 0.270 |
+| room2 | 1.26 | 0.145 | 0.530 | **0.132** |
+| room3 | 0.831 | **0.116** | 0.797 | 0.183 |
+| room4 | 1.78 | **0.143** | 0.747 | 0.149 |
+| room5 | 3.95 | 0.274 | 3.21 | **0.268** |
+| room6 | 0.186 | **0.131** | 0.212 | 0.173 |
+| PennCOSYVIO af | 6.54 | **0.563** | 9.32 | 0.614 |
+| as | 1.05 | **0.695** | 0.898 | 1.12 |
+| bf | 3.50 | 0.538 | 6.60 | **0.409** |
+| bs | 1.51 | **0.768** | 3.03 | 0.976 |
+
+Mode b beats mode a on all ten. BA helps VO alone on only 4 of 10 and mode b on 3, so the open
+question of BA for FRC stays open. TUM-VI's VO still loses PnP on 3–26% of frames (room6 least,
+room5 most): fisheye images at 512x512, dark, with fast handheld turns.
+
+Two fixes came out of these runs:
+
+1. **Fisheye rectification.** OpenCV's fisheye stereo rectification kept almost the whole view
+   (TUM-VI: 153 deg across 512 px, a 62 px focal length), leaving ~2 px of disparity at 3 m. The
+   rectifier now keeps the lenses' own focal length (190 px, ~107 deg). Room1's PnP failures fell
+   from 631 to 450. Pinhole cameras (EuRoC, PennCOSYVIO, KITTI) are unaffected.
+2. **Recovery resets velocity only.** After 5 rejected VO motions in a row the filter recovers.
+   It used to also reset the bias and attitude uncertainty and take that motion's rotation. On
+   PennCOSYVIO as, a recovery just before a 120 deg turn let the next few motions drag the gyro
+   bias 1.5 deg/s off, which left a permanent 12 deg heading error (2.88 m ATE). Biases do not
+   move while the filter coasts and the attitude comes from the gyro, so recovery now keeps both
+   and resets only velocity and position: as 2.88 → 0.695 m. (Also tried: reopening attitude
+   uncertainty, worse everywhere; refusing to recover when VO's rotation disagrees with the gyro,
+   no help on as and af + BA diverged.)
+
+   EuRoC with this change (from the table above): b + BA improves on MH_01 (0.130 → 0.124),
+   MH_04 (0.291 → 0.187), MH_05 (0.240 → 0.223) and V1_03 (0.344 → 0.242); V2_02 b + BA goes
+   0.396 → 0.430; the rest are unchanged except **V2_01, which gets worse: 0.735 → 2.03 m in b and
+   0.745 → 2.01 m in b + BA**. Its error builds while VO is blind (1,008 PnP failures) and coasting
+   overshoots; the old bias reset happened to help there. V2 is the room where VO fails, so this
+   stays an open item with the other V2 VO failures rather than a reason to keep the old reset.
+
 ### Is the IMU data sound?
 
 EuRoC's ground truth is not the IMU: `state_groundtruth_estimate0` is a batch least-squares fit of the external tracker (Vicon in V1/V2, a Leica laser tracker in the Machine Hall) together with the IMU. [check_imu.py](../devTools/datasets/check_imu.py) checks the IMU against the raw tracker instead, which never saw the IMU:

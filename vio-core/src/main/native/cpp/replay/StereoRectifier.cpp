@@ -17,6 +17,7 @@
 
 #include "vio/replay/StereoRectifier.h"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -105,6 +106,18 @@ StereoRectifier::StereoRectifier(const EurocSensor& cam0,
     cv::fisheye::stereoRectify(K0, D(cam0), K1, D(cam1), size, R_cv, t_cv, R1,
                                R2, P1, P2, Q, cv::CALIB_ZERO_DISPARITY, size,
                                0.0, 1.0);
+    // OpenCV keeps nearly the whole fisheye view (TUM-VI: 153 deg across 512
+    // px, a 62 px focal length), which leaves ~2 px of disparity at 3 m. Keep
+    // the lenses' own focal length instead: full resolution at the centre,
+    // the outer field cropped. fov_scale divides the new focal length.
+    const double native = std::min({cam0.intrinsics[0], cam0.intrinsics[1],
+                                    cam1.intrinsics[0], cam1.intrinsics[1]});
+    const double opencv = P1.at<double>(0, 0);
+    if (opencv < native) {
+      cv::fisheye::stereoRectify(K0, D(cam0), K1, D(cam1), size, R_cv, t_cv, R1,
+                                 R2, P1, P2, Q, cv::CALIB_ZERO_DISPARITY, size,
+                                 0.0, opencv / native);
+    }
     cv::fisheye::initUndistortRectifyMap(K0, D(cam0), R1, P1, size, CV_32FC1,
                                          map_lx_, map_ly_);
     cv::fisheye::initUndistortRectifyMap(K1, D(cam1), R2, P2, size, CV_32FC1,

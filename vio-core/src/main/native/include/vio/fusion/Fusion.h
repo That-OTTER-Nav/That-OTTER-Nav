@@ -162,9 +162,10 @@ class Eskf {
   // After relocalize_after_rejections rejections in a row the filter has
   // lost track of its velocity, attitude or biases (it was coasting on the
   // IMU with nothing to correct them), and every later motion would be
-  // rejected too. It recovers instead: velocity from this motion, bias and
-  // attitude uncertainty opened up again, and the motion applied without the
-  // gate. Returns kRelocalized then.
+  // rejected too. It recovers instead: velocity and position from this
+  // motion's translation, without the gate. Biases and attitude are kept:
+  // they do not drift while the filter coasts, only the velocity does.
+  // Returns kRelocalized then.
   UpdateResult UpdateRelativePose(const Pose& motion, const Mat6& cov);
 
   // The body is at rest: velocity zero, and the gyro reads only its bias.

@@ -266,6 +266,28 @@ TEST(StereoRectifierTest, RectifiesAConvergedDistortedPair) {
   EXPECT_EQ(lo.size(), img.size());
 }
 
+TEST(StereoRectifierTest, KeepsAFisheyeLensFocalLength) {
+  // TUM-VI's 512x512 equidistant cameras (190 px focal, ~190 deg view)
+  EurocSensor left;
+  left.intrinsics = {190.98, 190.97, 254.93, 256.90};
+  left.distortion_model = "equidistant";
+  left.distortion_coefficients = {0.0035, 0.0007, -0.0021, 0.0002};
+  left.width = left.height = 512;
+  EurocSensor right = left;
+  right.intrinsics = {190.44, 190.43, 252.60, 254.92};
+  right.T_BS.translation() = Vec3(0.101, 0.002, 0.001);
+  const StereoRectifier r(left, right);
+  EXPECT_FALSE(r.passthrough());
+  EXPECT_NEAR(r.camera().fx, 190.43, 0.5);
+  EXPECT_NEAR(r.camera().baseline, right.T_BS.translation().norm(), 1e-9);
+  // The centre of the rectified image still sees the scene
+  cv::Mat img(512, 512, CV_8UC1, cv::Scalar(100));
+  cv::Mat lo, ro;
+  r.Rectify(img, img, lo, ro);
+  EXPECT_EQ(lo.at<uint8_t>(256, 256), 100);
+  EXPECT_EQ(ro.at<uint8_t>(256, 256), 100);
+}
+
 TEST(StereoRectifierTest, RejectsALeftHandedPair) {
   const test::StereoRig rig;
   Pose T_right = Pose::Identity();
