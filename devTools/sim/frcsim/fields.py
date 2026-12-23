@@ -36,9 +36,12 @@ _WPILIB_FIELDS = {
 _TAG_SPECS = {
     2023: ("tag16h5", 6.0 * INCH),
 }
-# FIRST's 2022 field had no AprilTags (WPILib's 2022 layout is unofficial), so 2022 loads as a
-# pre-tag field with its real dimensions.
-_NO_OFFICIAL_TAGS = {2022}
+# FIRST's 2022 field had no AprilTags. Its tags come from layouts/2022-rapidreact.json: WPILib's
+# unofficial k2022RapidReact layout (24 tags on the hub, hangars, terminals and alliance walls,
+# point-symmetric to 9 mm), checked against FIRST's 2022 field CAD (every tag within 14 mm of the
+# element face it is on). Tag36h11, 6.5 in, as the seasons after it. The file is a WPILib
+# AprilTagFieldLayout that PhotonVision imports as is.
+_LAYOUT_FILES = {2022: Path(__file__).with_name("layouts") / "2022-rapidreact.json"}
 _DEFAULT_TAG_SPEC = ("tag36h11", 6.5 * INCH)
 
 # Black-border width in cells and total width in cells (including the 1-cell white border).
@@ -90,8 +93,8 @@ def available_fields() -> list[tuple[int, str | None]]:
 
 
 def load_field(year: int | None, variant: str | None = None, tags: bool = True) -> FieldSpec:
-    """Load a field. year=None gives a pre-tag field of the default size; tags=False, or a year whose
-    official field had no AprilTags (2022), gives that year's field without tags."""
+    """Load a field. year=None gives a pre-tag field of the default size; tags=False gives that
+    year's field without tags."""
     family, size = _TAG_SPECS.get(year, _DEFAULT_TAG_SPEC)
     if year is None:
         return FieldSpec(None, None, DEFAULT_FIELD_LENGTH, DEFAULT_FIELD_WIDTH, family, size)
@@ -108,7 +111,9 @@ def load_field(year: int | None, variant: str | None = None, tags: bool = True) 
     spec = FieldSpec(
         year, key[1], layout.getFieldLength(), layout.getFieldWidth(), family, size, wpilib_field=name
     )
-    if tags and year not in _NO_OFFICIAL_TAGS:
+    if tags and year in _LAYOUT_FILES:
+        layout = ra.AprilTagFieldLayout(str(_LAYOUT_FILES[year]))
+    if tags:
         for t in layout.getTags():
             p = t.pose
             q = p.rotation().getQuaternion()

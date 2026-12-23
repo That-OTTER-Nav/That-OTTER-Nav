@@ -64,7 +64,7 @@ scenario.yaml + seed ──> scenario.build ──> Trajectory (planar path/trac
 |---|---|---|
 | Fields 2022–2026 + pre-tag | `fields.py`, `fieldcad.py` | Tag layouts from WPILib (`AprilTagFields`), checked tag by tag against FIRST's field drawings (`tests/first_tag_tables.py`); families and sizes from FIRST: 2023 16h5 6 in, 2024–2026 36h11 6.5 in. FIRST's 2022 field had no AprilTags, so 2022 loads as a tagless field with its real dimensions. Procedural field: carpet, tape, perimeter, a panel and post behind each tag, clutter. FIRST's official field CAD (`field.cad: true`, Isaac) is downloaded, converted and aligned locally; see *FIRST field CAD* below |
 | Robot | `motion.py`, `scenario.py` | Swerve (heading keyframes, fixed or tangent) or tank (tangent only; turn-in-place not modeled); stereo rig height, tilt, yaw, baseline; IMU offset and mounting yaw |
-| Cameras | `camera.py`, `optics.py`, `camera_presets.yaml`, `postprocess.py` | Sensor presets (OV9281, OV2311 mono; OV9782, AR0234 color; OV5647 rolling) and lens presets (50° rectilinear to 120° f-theta), or set by hand: resolution, exposure (motion blur), full-well/read noise, ADC depth, gamma, rolling-shutter toggle (Blender/Cycles) as a negative control. See *Cameras* below |
+| Cameras | `camera.py`, `optics.py`, `camera_presets.yaml`, `postprocess.py` | Sensor presets (OV9281, OV2311 mono; OV9782, AR0234 color; OV5647, LifeCam HD-3000 rolling), per camera in a heterogeneous pair, and lens presets (50° rectilinear to 120° f-theta), or set by hand: resolution, exposure (motion blur), full-well/read noise, ADC depth, gamma, rolling shutter. See *Cameras* below |
 | Conditions | `manifest.py`, `postprocess.py` | Lighting presets `arena`, `stage`, `glare`, `dim`, `dark`; 120 Hz flicker integrated over each exposure (per row with a rolling shutter); crowd density; clutter |
 | Disturbances | `disturbances.py`, `odometry.py` | Speed-locked vibration spectra per drivetrain (swerve 4–22 Hz band fitted to robot logs); impacts (smooth high-g spike + recovery + angular kicks; scripted or Poisson); wheel slip in `odometry0`; other robots as moving occluders; partial lens obstruction; mid-match faults (`camfaults.py`): dust landing on a lens, camera dropouts (monocular gaps), both listed in `photonvision.json` |
 | IMU devices | `imu_presets.yaml` | ideal, Pigeon 2, Pigeon 1, navX-MXP, navX2-MXP, Canandgyro, ADIS16470, ADXRS450 (heading only). Pigeon 2, navX-MXP and ADIS16470 carry values measured from public FRC robot logs (sources listed per preset; see `devTools/datasets` README, *FRC robot logs*); the others are placeholders until Phase 3's device models land |
@@ -121,13 +121,13 @@ and share the post-processing, so a dataset differs between them only in the lig
 | Spike corner error (mean / p95) | 0.31 / 0.51 px | 0.35 / 0.55 px |
 | Render time, 681 stereo frames | 9.2 min | 11.4 min |
 | Motion blur | yes (averages the exposure's sub-sample poses) | yes (Cycles motion blur) |
-| Rolling shutter | no: `--backend isaac` refuses rolling-shutter scenarios | yes |
+| Rolling shutter | yes, as 8 row bands (a frame takes 8 passes instead of 5) | yes (Cycles sweeps the rows) |
 | Hardware | NVIDIA RTX only, ~28 GB install | any GPU or CPU, ~0.5 GB |
 
 - Use **Isaac Sim** for global-shutter scenarios on RTX machines: faster, slightly lower corner
   error, and the path to physics-driven robots later.
-- Use **Blender** for rolling-shutter scenarios (`rolling_shutter_2024_negative_control`) and on
-  machines without an NVIDIA RTX GPU.
+- Use **Blender** on machines without an NVIDIA RTX GPU, and for rolling-shutter scenarios when a
+  continuous row sweep matters more than speed (`rolling_shutter_2024_negative_control`).
 - The CPU tag renderer (`--backend opencv`) draws only tags over a flat background. It's for
   tests, CI and tag insertion, not a fallback scene renderer.
 
@@ -182,6 +182,18 @@ keys set in the scenario override them.
   Real cameras whose ISP applies gamma should show the same effect. `frcsim validate` therefore
   detects on images linearized with the sensor's gamma (recorded in `photonvision.json`), which
   measures geometry; `--as-recorded` detects on the images as written.
+- **Heterogeneous pairs.** `robot.cameras.cam1: {sensor: ..., lens: ...}` (or `cam1_sensor`)
+  gives cam1 its own camera: resolution, intrinsics and distortion, color filter, noise, shutter
+  and exposure, e.g. a LifeCam HD-3000 (720p color, rolling) beside an OV9281 (800p mono,
+  global). What cam1 doesn't set is the pair's; mount, baseline and the trigger (frame rate,
+  timestamps) stay shared. Each camera's `sensor.yaml` has its own model; `photonvision.json`
+  records cam1 under `cameras.cam1` and `stereo.matched: false`. Library variations keep half the
+  rigs matched and pair the rest with a camera from `variations.CAMERA_POOL` (assumed list and
+  shares). Not yet: cameras on separate triggers or frame rates.
+- **Rolling shutter in Isaac.** RTX has none, so a rolling camera renders in 8 row bands, each at
+  its rows' time, composited (`manifest.ROLLING_BANDS`). A pass renders one band and the other
+  camera's next blur sub-sample, so a frame takes 8 passes instead of 5; each band takes one of
+  the exposure's sub-sample offsets in turn. Blender sweeps the rows itself.
 - **Check** (`tests/test_optics.py`, OpenCV renderer, linearized). Mean corner error is
   0.12–0.20 px for OV9281/OV9782/OV2311/AR0234 with 50°, 70°, 100° and 120° lenses, with no
   decodable view missed.
@@ -213,7 +225,7 @@ calibration and ground truth (plan item 4.4).
 - **Light.** Tags are drawn in linear light using the dataset's gamma (`photonvision.json`
   `cameras.gamma`; real datasets without it are taken as linear, as EuRoC's MT9V034 is).
 
-## FIRST field CAD (Isaac only)
+## FIRST field CAD
 
 `field: {cad: true}` renders FIRST's official field model instead of the procedural one. FIRST's
 CAD can't be committed, so it is downloaded and converted locally into `FRCSIM_FIELD_CAD`
@@ -221,7 +233,7 @@ CAD can't be committed, so it is downloaded and converted locally into `FRCSIM_F
 season on first use; to do it ahead of time:
 
 ```powershell
-.venv\Scripts\python -m frcsim field convert 2023 2024 2025 2026   # fetch STEP, convert to USD (~3-6 min each)
+.venv\Scripts\python -m frcsim field convert 2022 2023 2024 2025 2026   # fetch STEP, convert to USD (~3-6 min each)
 .venv\Scripts\python -m frcsim field align 2025 --variant welded
 .venv\Scripts\python -m frcsim field status
 ```
@@ -232,14 +244,24 @@ season on first use; to do it ahead of time:
 - **Alignment.** The CAD's own frame (inches, Y up, origin at field center) is fitted to the
   WPILib field frame from its tag faces (the vinyl sheets): a label-free rigid fit, with the CAD's
   tag labels used only to break the tie of a point-symmetric field. Residuals: 2023 0.3 mm,
-  2024 1.6 mm rms (4.3 max), 2025 1.0 mm (2.8 max), 2026 0.1 mm. Labels aren't trusted: the 2025 CAD
+  2024 1.6 mm rms (4.3 max), 2025 1.0 mm (2.8 max), 2026 0.1 mm. 2022 had no AprilTags: its CAD
+  uses the same frame, and WPILib's unofficial 2022 tags (on the hub, hangars and terminals) must
+  each lie on their element. The field is point-symmetric, so the alliance-named hangar parts
+  pick the orientation with blue's end at x = 0. Its tags are WPILib's unofficial 2022 layout,
+  kept as a PhotonVision-importable `frcsim/layouts/2022-rapidreact.json` (24 Tag36h11 tags,
+  point-symmetric, each within 14 mm of its element face in the CAD). Labels aren't trusted: the 2025 CAD
   labels the red processor tag 16 instead of 3. FIRST publishes one CAD per season. In 2025
   and 2026 it matches the welded field; the AndyMark layouts differ from it by up to 70 mm
-  (2025) and 20 mm (2026), so `cad: true` with `variant: andymark` is refused.
+  (2025) and 20 mm (2026), so `cad: true` with `variant: andymark` is refused. No AndyMark field CAD is published,
+  so the library's 2025 and 2026 scenarios use the welded field and its CAD.
 - **Rendering.** The aligned CAD is referenced into the Isaac stage. Its tag parts and carpet
   are hidden: the manifest still draws each tag and a 10.5 in backing panel exactly at the official
   pose, plus the textured carpet. The CAD supplies the walls, field elements and tape, so the
   procedural walls, clutter and tape lines are dropped. Materials: see *Field appearance*.
+  Blender can't apply those render-time edits itself, so `frcsim.cadbake` bakes them (alignment
+  transform, hidden parts, materials as UsdPreviewSurface) into a self-contained
+  `field.blender.<hash>.usdc` next to `field.usd`, cached by its inputs, which Blender imports
+  with no unit conversion. Rolling-shutter scenarios (Blender only) can therefore use the CAD too.
 - **Check.** Close-range renders validate on every CAD season: mean corner error 0.35 px (2023),
   0.19 (2024), 0.19 (2025), 0.16 (2026), with no decodable view missed (`tests/test_fieldcad.py`).
   Under the `arena` preset the 2023 driver-station wall clips to white at the reference exposure.
@@ -266,13 +288,77 @@ numbers live in `frcsim/carpet.py` and `frcsim/appearance.py`, with how each was
   `source/drawing_cells.json` keeps the text. Drawings cover 14–29% of CAD bodies (1070 in 2025,
   1584 in 2026); fasteners and bought parts keep the CAD's color, mapped to a material when it is a
   known SolidWorks appearance (`CAD_COLOR_CLASSES`).
-- **Albedos.** Black HDPE 0.06 (reef base 2025, tower 2026), natural HDPE 0.55 (2026 trench),
-  white panels 0.75 (2023), alliance red ~(0.2, 0.05, 0.03) and blue ~(0.03, 0.1, 0.25) linear RGB
-  (within ~50%). Metals and polycarbonate keep physically based values. 2024's tags sit behind
-  polycarbonate, whose glare spoils the reference; 2024 readings aren't used.
+- **Albedos and per-year rules** (second pass, Dec 2026). `frcsim/photocal.py` measures each
+  element against the biggest AprilTag in the same photo. The regions (photo, pixel rectangle,
+  reference) are in `frcsim/field_colors.yaml`, the results in `field_colors.results.yaml`, and
+  what each album shows in `docs/field_photo_notes.md`.
+  - Classes chosen: alliance red (0.85, 0.18, 0.12) and blue (0.20, 0.32, 0.68) from the 2023
+    grid ramps; 2026's glossy paint (0.50, 0.006, 0.017) / (0.0, 0.09, 0.63); black HDPE 0.04;
+    2025 cages and reef pipes; game pieces.
+  - The rules exist because the drawings alone left most alliance-colored parts gray. A drawn
+    part in an alliance CAD color takes that alliance (2023 grid HDPE, 2026 paint). 2024's CAD has
+    no colors, so its parts go by name (`GE24333_Red` speaker hood, ...). Parts FIRST drew once for
+    both alliances go by the half of the field they stand in (2026 bumps, trench, tower, hub base).
+  - Tape keeps its carpet-relative values.
+  - 2024's photos are only used for hue: stage lighting and glare make their levels unreliable.
+- **Polycarbonate is clear glass**: OmniGlass (thin-walled, IOR 1.58) in Isaac, full transmission
+  in Blender. A preview surface with opacity 0.25 renders as a quarter-opaque white sheet. That
+  veil over the grids, alliance walls and perimeter is what made frames look gray.
+  FIRST's standard perimeter parts aren't in the game drawings, so an all-years rule makes the
+  border and alliance-wall panels (FE-00008/9/10/12/44) clear and the CAD's white scoring table
+  black fabric.
+- **Raw headroom.** Renders are written as linear / 4 (`manifest.RAW_HEADROOM`) and scaled back
+  before the sensor model, which clips at its own full well. Before, a bright blue clipped to
+  cyan-white in the 16-bit PNG and came out gray.
+- **Mono sensors** weigh R, G, B by the bare sensor's response (`mono_rgb` in
+  `camera_presets.yaml`, ~flat 450–650 nm), not by photopic luminance, so red paint and bumpers
+  read as bright as they do on an OV9281.
 - **Instances.** RTX takes an instanced part's material from its prototype and ignores bindings
   above it, so bodies that get a drawing material are de-instanced (1004 instances in 2025). The
   2025 reef base went from albedo ~0.20 to ~0.08 in the render.
+
+## Other robots
+
+The five other robots in a match are published robot designs (`frcsim/robots.yaml`,
+`frcsim/robots.py`), not boxes: FIRST's KitBots (2024–2026), WCP's Competitive Concepts
+(2022–2025), Team 118's Everybots (2022–2026) and, as an Easter egg, Dozer. A robot's year
+needn't match the field's. They block the view the way robots do: partly, through open frames;
+bent and dimmed through polycarbonate; with sponsor stickers and team numbers. Arms, intakes,
+climbers and elevators move.
+
+- **CAD.** STEP converted to USD by Isaac Sim's CAD converter (as the field), Dozer from a GLB
+  (`frcsim/glbusd.py`). None has an explicit license, so the files stay local
+  (`devTools/datasets/data/robot_cad`, linked to `D:\frc-sim-library\local_assets\robots`); a
+  machine without one draws a box for it. KitBot and WCP files download directly; Everybot and
+  Dozer need a signed-in download (links in `everybot_links.md` there).
+- **Placement** (`robots.prepare`, cached as `robot.place.json`): each CAD's up and forward axes
+  (from robots.yaml, checked on silhouettes), origin on the floor under the box center. Keep-out
+  zone volumes in the CAD are hidden.
+- **Look** (`robots.instance`, per robot per dataset): alliance bumpers (the CAD's, recolored, or
+  drawn around the frame) with a white team number on each side; the CAD's clear parts and 0–2
+  added polycarbonate panels as glass; 2–7 sponsor stickers on outward-facing plates and the
+  panels, from the local logos (`local_assets\sponsor_logos`, never committed) printed on white
+  vinyl.
+- **Mechanisms** (robots.yaml): pivots and slides on named subassemblies, moved by
+  `robots.joint_track`: holds of 0.8–4 s, moves of 0.4–1.2 s, a third of the holds stowed.
+- **Assumed** (recorded in `photonvision.json` → `variation`): which design each robot is
+  (uniform over the catalog), its stickers and added polycarbonate, how its mechanisms move.
+  Measured: how many robots, and how they drive (real match traces).
+
+## Venue
+
+What the cameras see past the perimeter (`frcsim/venue.py`, `conditions.venue`). The venue kinds
+come from FIRST's photo albums and robot POV video (`docs/field_photo_notes.md`):
+
+- **gym:** light walls, wood floor, bleachers, banners, high-bay fixtures under an 8–12 m ceiling.
+- **hall:** black pipe-and-drape around the field, dark high ceiling, concrete floor (2024/2025 albums).
+- **arena:** steep seating on all sides and video boards. Its dimensions are assumed; no measured photos.
+
+Every kind gets drivers, coaches and human players behind both alliance walls, referees and a
+scoring table, and people in team shirts built from boxes (distant spectators are two boxes). Each
+overhead lamp gets a visible glowing housing, and the field carpet stops 1.5–3.5 m past the
+perimeter. Library variations draw the kind from `venue.KIND_SHARE`, an assumed share.
+`conditions.background: none` drops the venue.
 
 ## Pre-rendered library
 
@@ -284,9 +370,11 @@ and overrides (`sim/variation.json`), but the saved copy is the reference.
 # 1. Pool of real match windows and per-period motion limits, from the licensed FRC logs only
 cd ..\datasets && ..\sim\.venv\Scripts\python -m vioconv tracepool --out D:/frc-sim-library/traces --lengths 7 9 11 15 17 32
 # 2. Render (resumable; a finished dataset is skipped)
-cd ..\sim && .venv\Scripts\python -m frcsim library --variations 20 --pool D:/frc-sim-library/traces/index.json --out D:/frc-sim-library/v1 --video
+cd ..\sim && .venv\Scripts\python -m frcsim library --variations 20 --pool D:/frc-sim-library/traces/index.json --out D:/frc-sim-library/v2 --video
+# (stops resumably when D: has less than --min-free-gb free, default 60; the next render overlaps
+#  the previous dataset's post-processing, so up to two datasets' raw renders are on disk)
 # 3. Restore EuRoC PNG frames for a tool that needs them
-.venv\Scripts\python -m frcsim unpack D:/frc-sim-library/v1/spike_2024/v00
+.venv\Scripts\python -m frcsim unpack D:/frc-sim-library/v2/spike_2024/v00
 ```
 
 A scenario fixes what its datasets are about (field year and variant, drivetrain, camera sensor
@@ -301,6 +389,8 @@ from real-world data, never from what makes detection or VIO succeed (`frcsim/va
 | Collisions | 0.07 Hz, velocity change 0.5–2.0 m/s (events > 2 g in-band in two teams' accelerometer logs); spike 3–12 g | measured; spike assumed |
 | Vibration level | log-normal robot-to-robot spread, sigma 0.2 around the fitted preset | measured |
 | IMU device | in proportion to each device's Java import count on GitHub (navX 51%, Pigeon 2 24%, ADXRS450 10%, Pigeon 1 8%, ADIS 5%, Canandgyro 1%) | measured |
+| Other robots' designs | uniform over `robots.yaml` (KitBot, WCP CC, Everybot, Dozer); stickers, added polycarbonate, mechanism motion | assumed |
+| Second camera | matched half the time, else drawn from `CAMERA_POOL` (own sensor, lens, shutter; e.g. LifeCam HD-3000 beside an OV9281) | assumed |
 | Camera mount | height +-0.10 m, tilt +-8 deg around the scenario's | assumed |
 | Lighting | brightness log-normal sigma 0.2, crowd density 0.3–1.0 | assumed |
 
@@ -309,11 +399,13 @@ through a tag-bearing structure that is solid in the CAD scene or through anothe
 closer than 0.75 m), or a tank path needing a turn in place. No variation is dropped because of what the cameras would see. ADXRS450 robots have a
 heading but no 6-axis IMU (`imu0/heading.csv` only), as on real robots.
 
-Frames are stored as one lossless FFV1 video per camera (`mav0/camN/data.mkv`), checked frame by
-frame against the PNGs before these are deleted; `data.csv` still lists every frame by timestamp.
-FFV1 is 12% smaller than PNG on the spike render (H.264 lossless 19%, at half the encode speed).
+Frames are stored as one lossless intra-only H.264 video per camera (`mav0/camN/data.mp4`: 4:0:0
+gray for mono, RGB for color), checked frame by frame against the PNGs before these are deleted;
+`data.csv` still lists every frame by timestamp. Not FFV1: VLC 3's default Direct3D 11 output
+draws FFV1's RGB (bgr0) with shifted channels, a strong yellow cast, and OpenCV seeks H.264 exactly
+only in MP4. Sizes are within 3% of FFV1.
 One pass of the library is ~7.7k stereo frames; 20 variations are ~130 GB and ~35+ hours of
-Isaac time. The rolling-shutter control renders in Blender (Isaac has no rolling shutter).
+Isaac time. The rolling-shutter control renders in Blender by default (Isaac renders it in row bands).
 `library_log.jsonl` records each dataset's outcome and time.
 
 ## Layout

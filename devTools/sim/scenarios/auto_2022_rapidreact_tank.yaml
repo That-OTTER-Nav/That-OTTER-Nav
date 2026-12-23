@@ -1,9 +1,10 @@
-# 2022 (FIRST placed no AprilTags; a tagless VIO/VO run on the real field): tank drive toward the blue wall, then backs out. Single-axis
+# 2022 field CAD with WPILib's unofficial tag layout (FIRST placed no AprilTags; layouts/2022-rapidreact.json):
+# tank drive toward the blue wall, then backs out. Single-axis
 # heading-only gyro (ADXRS450, KOP 2016-2019): no imu0/data.csv, only imu0/heading.csv.
 name: auto_2022_rapidreact_tank
 seed: 2022
-description: 2022 field (no AprilTags), tank, ADXRS450 heading-only gyro, dim lighting
-field: {year: 2022}
+description: 2022 field (CAD, unofficial WPILib tags), tank, ADXRS450 heading-only gyro, dim lighting
+field: {year: 2022, cad: true}
 robot:
   drivetrain: tank
   motion:

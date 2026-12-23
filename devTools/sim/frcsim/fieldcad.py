@@ -34,6 +34,7 @@ import numpy as np
 from . import fields
 
 SOURCES = {
+    2022: "https://firstfrc.blob.core.windows.net/frc2022/FieldAssets/RAPIDREACT2022Field-STEP.zip",
     2023: "https://firstfrc.blob.core.windows.net/frc2023/FieldAssets/CHARGEDUP2023Field-STEP.zip",
     2024: "https://firstfrc.blob.core.windows.net/frc2024/FieldAssets/CRESCENDO2024Field-STEP.zip",
     2025: "https://firstfrc.blob.core.windows.net/frc2025/FieldAssets/2025Field-STEP.zip",
@@ -42,6 +43,8 @@ SOURCES = {
 # FIRST's drawing packages. They name each part's material; used where the CAD carries no colors
 # (the 2024 STEP is one gray throughout, so its clear polycarbonate would render opaque).
 DRAWINGS = {
+    2022: ["https://firstfrc.blob.core.windows.net/frc2022/FieldAssets/2022FieldDrawings-RAPIDREACTSpecific.pdf",
+           "https://firstfrc.blob.core.windows.net/frc2022/FieldAssets/2022FieldDrawings-Evergreen.pdf"],
     2023: ["https://firstfrc.blob.core.windows.net/frc2023/FieldAssets/2023FieldDrawings.zip"],
     2024: ["https://firstfrc.blob.core.windows.net/frc2024/FieldAssets/2024FieldDrawings.pdf",
            "https://firstfrc.blob.core.windows.net/frc2024/FieldAssets/2024FieldDrawings-Evergreen.pdf"],
@@ -284,6 +287,8 @@ def align(year: int, variant: str | None = None, log=print) -> dict:
     mpu = float(info["metersPerUnit"])
     spec = fields.load_field(year, variant)
     panels = info["tag_panels"]
+    if year in LANDMARKS:
+        return _align_by_landmarks(year, d, info, spec, log)
     if len(panels) < 3:
         raise RuntimeError(f"{year} CAD: found {len(panels)} tag parts; can't align")
     tags = spec.tags
@@ -325,6 +330,83 @@ def align(year: int, variant: str | None = None, log=print) -> dict:
     log(f"[frcsim] {year} {spec.variant or ''} CAD aligned: {len(panels)} panels, rms {out['rms_m'] * 1000:.1f} mm, "
         f"max {out['max_m'] * 1000:.1f} mm, label mismatches {[(x['cad_label'], x['id']) for x in out['label_mismatches']]}, "
         f"missing {missing}, {'OK' if out['ok'] else 'FAILED'}")
+    return out
+
+
+# Seasons whose field had no AprilTags. Their CAD uses the frame every season's CAD uses (inches,
+# Y up, origin at the field center), which leaves one choice: which alliance's end is WPILib x = 0.
+# It is settled by WPILib's unofficial tag layout for that year, whose tags sit on field elements:
+# CAD assembly -> the WPILib tag ids on it. A tag lies on its element's face, so its distance to
+# the element's bounding box is ~0 in the right orientation and meters in the wrong one. A field
+# that is point-symmetric (2022) fits both ways; then the parts named for an alliance decide:
+# blue's end is WPILib x = 0.
+LANDMARKS = {
+    2022: {"GE22100": [1, 2, 11, 12],              # hangars (tags on the truss)
+           "GE22000": [5, 6, 7, 15, 16, 17],       # terminals
+           "GE22300": [40, 41, 42, 43, 50, 51, 52, 53]},  # hub, lower and upper
+}
+MAX_LANDMARK_M = 0.15  # a tag farther than this from its element's box fails the alignment
+
+
+def _align_by_landmarks(year: int, d: Path, info: dict, spec, log=print) -> dict:
+    import robotpy_apriltag as ra
+    from pxr import Usd, UsdGeom
+
+    mpu = float(info["metersPerUnit"])
+    layout = ra.AprilTagFieldLayout.loadField(getattr(ra.AprilTagField, spec.wpilib_field))
+    tag_xy = {int(t.ID): np.array([t.pose.X(), t.pose.Y()]) for t in layout.getTags()}
+    st = Usd.Stage.Open(str(d / "field.usd"))
+    bc = UsdGeom.BBoxCache(Usd.TimeCode.Default(), ["default", "render"])
+    boxes = {k: [] for k in LANDMARKS[year]}  # CAD-unit (x, z) ranges per assembly instance
+    side_x = {"red": [], "blue": []}  # CAD x of parts named for an alliance
+    for prim in st.Traverse():
+        name = re.sub(r"^tn__", "", prim.GetName())
+        hit = re.search(r"(?:^|_)(red|blue)(?:_|$)", name, re.I)
+        if hit:
+            r = bc.ComputeWorldBound(prim).ComputeAlignedRange()
+            if not r.IsEmpty():
+                side_x[hit.group(1).lower()].append((r.GetMin()[0] + r.GetMax()[0]) / 2)
+        for k in boxes:
+            if re.match(rf"{k}(?![0-9])", name):
+                r = bc.ComputeWorldBound(prim).ComputeAlignedRange()
+                if not r.IsEmpty():
+                    boxes[k].append((np.array(r.GetMin()), np.array(r.GetMax())))
+    fits = []
+    for a in (-1.0, 1.0):  # field x = a * cad x; field y = -a * cad z; field z = cad y
+        R = np.array([[a, 0, 0], [0, 0, -a], [0, 1, 0]])
+        t = np.array([spec.length / 2, spec.width / 2, 0.0])
+        res = []
+        for k, ids in LANDMARKS[year].items():
+            rects = []
+            for lo, hi in boxes[k]:
+                c = np.array([R @ (lo * mpu), R @ (hi * mpu)])[:, :2] + t[:2]
+                rects.append((c.min(0), c.max(0)))
+            for i in ids:
+                q = tag_xy[i]
+                res.append(min(float(np.linalg.norm(np.maximum(0, np.maximum(lo - q, q - hi)))) for lo, hi in rects))
+        fits.append((R, t, np.array(res), a))
+    ok = [f for f in fits if f[2].max() <= MAX_LANDMARK_M]
+    if len(ok) == 2:  # symmetric: blue's parts go to the low-x end
+        if not (side_x["red"] and side_x["blue"]):
+            raise RuntimeError(f"{year} CAD fits both orientations and names no red/blue parts to choose")
+        blue_cad_x = float(np.mean(side_x["blue"])) - float(np.mean(side_x["red"]))
+        ok = [f for f in ok if f[3] * blue_cad_x < 0]
+    R, t, res, a = min(ok or fits, key=lambda f: f[2].max())
+    T = np.eye(4)
+    T[:3, :3] = R * mpu
+    T[:3, 3] = t
+    out = {
+        "year": year, "variant": spec.variant, "usd": str(d / "field.usd"), "default_prim": info.get("default_prim"),
+        "T_field_cad": T.tolist(), "method": "landmarks (no AprilTags; WPILib's unofficial tag layout)",
+        "rms_m": float(np.sqrt(np.mean(res ** 2))), "max_m": float(res.max()),
+        "label_mismatches": [], "missing_ids": [], "duplicate_ids": [], "tags": [],
+        "hide": list(info.get("floors", [])),
+        "materials": _body_materials(year, info, log),
+        "ok": bool(res.max() <= MAX_LANDMARK_M),
+    }
+    (d / f"align-{spec.variant or 'default'}.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    log(f"[frcsim] {year} CAD aligned by landmarks: field x = {a:+.0f} * CAD x, {len(res)} tags on elements, "
+        f"rms {out['rms_m'] * 1000:.0f} mm, max {out['max_m'] * 1000:.0f} mm, {'OK' if out['ok'] else 'FAILED'}")
     return out
 
 

@@ -4,7 +4,7 @@
 name: spike_2024
 seed: 1234
 description: Phase 5 spike - 2024 field loop around the blue stage, swerve, arena lighting
-field: {year: 2024}
+field: {year: 2024, cad: true}
 robot:
   drivetrain: swerve
   motion:

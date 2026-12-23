@@ -1,8 +1,8 @@
-# 2026 AndyMark: tank circles the red hub; lens distortion and a smudge on the left lens.
-name: auto_2026_andymark_tank
+# 2026 welded field (FIRST CAD): tank circles the red hub; lens distortion and a smudge on the left lens.
+name: auto_2026_welded_tank
 seed: 2626
-description: 2026 AndyMark field, tank around the red hub, lens distortion, partial lens obstruction, Pigeon 2
-field: {year: 2026, variant: andymark}
+description: 2026 welded field (CAD), tank around the red hub, lens distortion, partial lens obstruction, Pigeon 2
+field: {year: 2026, variant: welded, cad: true}
 robot:
   drivetrain: tank
   motion:

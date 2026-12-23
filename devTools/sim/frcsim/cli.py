@@ -77,8 +77,15 @@ def _library(args):
 
 def _library_variations(args, files):
     """Pre-render variations k = 0..N-1 of every scenario (frcsim/variations.py). Resumable: a
-    dataset whose sim/variation.json exists is complete and is skipped."""
+    dataset whose sim/variation.json exists is complete and is skipped.
+
+    Pipelined: once a dataset's renderer is done, its CPU side (sensor model, video packing,
+    metadata) runs on one background worker while the next dataset renders on the GPU. At most one
+    dataset is being finished at a time, so at most two datasets' raw renders are on disk."""
+    import shutil
+    import threading
     import time
+    from concurrent.futures import ThreadPoolExecutor
 
     from . import pipeline, scenario, variations, videostore
 
@@ -89,41 +96,73 @@ def _library_variations(args, files):
     root = Path(args.out)
     root.mkdir(parents=True, exist_ok=True)
     log = root / "library_log.jsonl"
-    failures = 0
-    ks = range(args.first, args.first + args.variations)
-    for k in ks:  # variation-major: a partial run still covers every scenario
-        for f in files:
-            cfg = scenario.load(f)
-            if cfg.get("library") is False:
-                continue
-            out = root / cfg["name"] / f"v{k:02d}"
-            if (out / "sim" / "variation.json").exists():
-                continue
-            backend = args.backend or ("blender" if cfg["robot"]["cameras"]["shutter"]["type"] == "rolling"
-                                       else cfg["render"]["backend"])
-            t = time.time()
-            try:
-                seed, over, info = variations.variation(f, k, pool)
-                summary = pipeline.generate(f, out, seed=seed, backend=backend, overrides=over)
-                info["backend"] = backend
-                info["seed"] = seed
-                if args.video and backend != "none":
-                    info["video"] = videostore.pack(out, float(scenario.load(f, seed=seed, overrides=over)
-                                                               ["robot"]["cameras"]["fps"]))
-                meta = json.loads((out / "photonvision.json").read_text(encoding="utf-8"))
-                meta["variation"] = info
-                (out / "photonvision.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-                (out / "sim" / "variation.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
-                rec = {"scenario": cfg["name"], "k": k, "ok": True, "frames": summary["frames"],
-                       "seconds": round(time.time() - t, 1)}
-            except Exception as e:  # keep going; report at the end
-                failures += 1
-                rec = {"scenario": cfg["name"], "k": k, "ok": False, "error": str(e)[:500],
-                       "seconds": round(time.time() - t, 1)}
-                print(f"[library] {cfg['name']} v{k:02d} failed: {e}", file=sys.stderr)
-            with open(log, "a", encoding="utf-8") as fh:
-                fh.write(json.dumps(rec) + "\n")
-    return 1 if failures else 0
+    log_lock = threading.Lock()
+    failures = []
+
+    def record(rec):
+        with log_lock, open(log, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec) + "\n")
+        if not rec["ok"]:
+            failures.append(rec)
+            print(f"[library] {rec['scenario']} v{rec['k']:02d} failed: {rec['error']}", file=sys.stderr)
+
+    def finish(name, k, f, out, seed, over, info, backend, complete, t):
+        try:
+            summary = complete()
+            info["backend"] = backend
+            info["seed"] = seed
+            if args.video and backend != "none":
+                info["video"] = videostore.pack(out, float(scenario.load(f, seed=seed, overrides=over)
+                                                           ["robot"]["cameras"]["fps"]))
+            meta = json.loads((out / "photonvision.json").read_text(encoding="utf-8"))
+            meta["variation"] = info
+            (out / "photonvision.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+            (out / "sim" / "variation.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+            record({"scenario": name, "k": k, "ok": True, "frames": summary["frames"],
+                    "seconds": round(time.time() - t, 1)})
+        except Exception as e:  # keep going; report at the end
+            record({"scenario": name, "k": k, "ok": False, "error": str(e)[:500],
+                    "seconds": round(time.time() - t, 1)})
+
+    finisher = ThreadPoolExecutor(max_workers=1)
+    pending = None
+    stopped = 0
+    try:
+        for k in range(args.first, args.first + args.variations):  # variation-major: a partial run covers every scenario
+            for f in files:
+                cfg = scenario.load(f)
+                if cfg.get("library") is False:
+                    continue
+                out = root / cfg["name"] / f"v{k:02d}"
+                if (out / "sim" / "variation.json").exists():
+                    continue
+                free_gb = shutil.disk_usage(root).free / 1e9
+                if free_gb < args.min_free_gb:  # raw renders and PNGs land before packing; stop before the disk fills
+                    print(f"[library] stopping: {free_gb:.0f} GB free on {root.anchor or root} (< --min-free-gb "
+                          f"{args.min_free_gb:g}); free space and rerun to resume at {cfg['name']} v{k:02d}",
+                          file=sys.stderr)
+                    stopped = 3
+                    break
+                backend = args.backend or ("blender" if cfg["robot"]["cameras"]["shutter"]["type"] == "rolling"
+                                           else cfg["render"]["backend"])
+                t = time.time()
+                try:
+                    seed, over, info = variations.variation(f, k, pool)
+                    complete = pipeline.generate(f, out, seed=seed, backend=backend, overrides=over, defer_post=True)
+                except Exception as e:
+                    record({"scenario": cfg["name"], "k": k, "ok": False, "error": str(e)[:500],
+                            "seconds": round(time.time() - t, 1)})
+                    continue
+                if pending is not None:
+                    pending.result()  # one dataset finishing at a time
+                pending = finisher.submit(finish, cfg["name"], k, f, out, seed, over, info, backend, complete, t)
+            if stopped:
+                break
+    finally:
+        if pending is not None:
+            pending.result()
+        finisher.shutdown(wait=True)
+    return stopped or (1 if failures else 0)
 
 
 def _unpack(args):
@@ -189,6 +228,24 @@ def _field(args):
     return 0
 
 
+def _robots(args):
+    from . import robots
+
+    names = args.names or list(robots.catalog())
+    for n in names:
+        if args.action == "fetch":
+            print(robots.fetch(n))
+        elif args.action == "convert":
+            robots.convert(n, lod=args.lod)
+        elif args.action == "prepare":
+            robots.prepare(n)
+        else:
+            e = robots.catalog()[n]
+            state = "converted" if robots.available(n) else ("STEP only" if (robots.root() / n / "robot.step").exists() else "missing")
+            print(f"{n}: {e['name']}, {'enabled' if e.get('enabled') else 'disabled'}, {state}")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="frcsim", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -227,6 +284,8 @@ def main(argv=None):
     lib.add_argument("--first", type=int, default=0, help="first variation index")
     lib.add_argument("--pool", help="trace pool index.json (python -m vioconv tracepool)")
     lib.add_argument("--video", action="store_true", help="pack frames into lossless FFV1 video per camera")
+    lib.add_argument("--min-free-gb", type=float, default=60.0,
+                     help="stop (resumably) before a dataset when the output disk has less free space")
     lib.set_defaults(func=_library)
 
     a = sub.add_parser("augment", help="modify an existing dataset")
@@ -263,6 +322,11 @@ def main(argv=None):
     fc.add_argument("--lod", type=int, default=2, help="tessellation level of detail (0 coarse .. 4 fine)")
     fc.add_argument("--inspect-only", action="store_true", help="re-read an existing USD's tag parts, floors, materials")
     fc.set_defaults(func=_field)
+    rb = sub.add_parser("robots", help="other robots' CAD (robots.yaml): fetch, convert to USD (Isaac), prepare, status")
+    rb.add_argument("action", choices=["fetch", "convert", "prepare", "status"])
+    rb.add_argument("names", nargs="*")
+    rb.add_argument("--lod", type=int, default=1, help="tessellation level of detail (0 coarse .. 4 fine)")
+    rb.set_defaults(func=_robots)
 
     i = sub.add_parser("info", help="list fields, IMU presets and the renderer found")
     i.set_defaults(func=_info)

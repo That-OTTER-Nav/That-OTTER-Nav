@@ -158,8 +158,20 @@ def test_isaac_render_validates(tmp_path):
     assert validate.passes(rep), rep["corner_error_px"]
 
 
-def test_isaac_backend_rejects_rolling_shutter(tmp_path):
-    cfg = close_range_scenario(robot={"cameras": {"shutter": {"type": "rolling", "readout_ms": 10.0}}},
-                               render={"backend": "isaac"})
-    with pytest.raises(ValueError, match="rolling shutter"):
-        pipeline.generate(cfg, tmp_path / "ds", log=lambda *_: None)
+def test_rolling_shutter_bands_follow_the_rows_times():
+    """Isaac has no rolling shutter: a rolling camera renders in row bands, band b at its rows'
+    time, readout * ((b + 0.5) / bands - 0.5) after the frame's center."""
+    from frcsim import manifest as mf
+    from frcsim import scenario
+
+    cfg = close_range_scenario(robot={"cameras": {"shutter": {"type": "rolling", "readout_ms": 10.0}}})
+    sim = scenario.build(scenario.load(cfg))
+    man = mf.build(sim, {})
+    k = len(sim.frame_times) // 2
+    mid = min(man["frames"][k]["sub"], key=lambda s: abs(s["dt"]))
+    bands = mid["bands"][0]
+    assert len(bands) == mf.ROLLING_BANDS and man["shutters"][0]["bands"] == mf.ROLLING_BANDS
+    t = sim.frame_times[k] + 0.010 * ((np.arange(mf.ROLLING_BANDS) + 0.5) / mf.ROLLING_BANDS - 0.5)
+    want = sim.T_world_cam(0, t)
+    for b, T in enumerate(bands):
+        assert np.allclose(np.asarray(T).reshape(4, 4), want[b], atol=1e-6)

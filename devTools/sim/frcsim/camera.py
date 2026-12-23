@@ -111,11 +111,16 @@ class CameraModel:
 @dataclass
 class StereoRig:
     """Two cameras on a rigid bar. cam0 (left, the reference) sits at +baseline/2 along the rig's
-    y axis (robot left), cam1 at -baseline/2. Both share intrinsics and trigger."""
+    y axis (robot left), cam1 at -baseline/2. They share the trigger; cam1 has its own model
+    (resolution, intrinsics, distortion) in a heterogeneous pair, else cam0's."""
 
     cam: CameraModel
     baseline: float
     T_chassis_rig: np.ndarray  # chassis-from-rig body frame (x forward, y left, z up)
+    cam1: CameraModel | None = None
+
+    def model(self, index: int) -> CameraModel:
+        return self.cam1 if index == 1 and self.cam1 is not None else self.cam
 
     def T_chassis_cam(self, index: int) -> np.ndarray:
         """Chassis-from-camera (OpenCV optical frame) for camera 0 or 1."""

@@ -82,7 +82,7 @@ delivers a fresh value and the in-band vibration while driving. Results (2026-12
 | Pigeon 2 (2151 2026) | 7 | 0.4 h | 0.00275° | 200 Hz | 0.014°/s | 8.8e-5 |
 
 - Devices were identified from each team's robot code (navX for StuyPulse is inferred from the
-  0.01° yaw step and drift behaviour). The navX and Pigeon 2 re-zero their bias when still, so
+  0.01° yaw step and drift behavior). The navX and Pigeon 2 re-zero their bias when still, so
   their still drift and long-τ terms are lower bounds; the ADIS16470 (WPILib's integrated yaw)
   does not, and drifts with a consistent sign after its 4 s startup calibration.
 - Accelerometers are leveled first: the mean reading while still gives the mount rotation

@@ -149,7 +149,7 @@ FIELD_POSE = ["/RealOutputs/Odometry/Robot", "/RealOutputs/Odometry/PoseEstimati
 def export_trace(path, t0, t1, out_csv, header: str, blend_s=0.7, key=None):
     """Write t, x, y, yaw (rad) at 50 Hz for [t0, t1] of a log, from the fused field-frame pose.
 
-    Vision corrections make the fused pose jump. Wheel odometry alone drifts metres over a match,
+    Vision corrections make the fused pose jump. Wheel odometry alone drifts meters over a match,
     so the jumps can't simply be removed; instead each correction is spread out: the trace is the
     jump-free odometry plus a Gaussian-smoothed (sigma blend_s) copy of the corrections. The result
     is continuous, stays in field coordinates, and differs from the fused pose only around jumps."""

@@ -3,7 +3,7 @@
 name: rolling_shutter_2024_negative_control
 seed: 1234
 description: spike_2024 path with a 12 ms rolling-shutter readout (negative control)
-field: {year: 2024}
+field: {year: 2024, cad: true}
 robot:
   drivetrain: swerve
   motion:
@@ -16,4 +16,4 @@ robot:
     mount: {xyz_m: [0.3, 0.0, 0.45], tilt_up_deg: 12}
     shutter: {type: rolling, readout_ms: 12.0}
 conditions: {lighting: arena}
-render: {backend: blender}  # Cycles: Isaac Sim has no rolling shutter
+render: {backend: blender}  # Cycles sweeps the rows continuously (Isaac renders row bands)

@@ -1,0 +1,410 @@
+# Field element colors, measured in FIRST's field photo albums (see docs/field_photo_notes.md).
+#
+# measurements: where each number came from (photo, rect as fractions of width/height, the tag that
+#   referenced it) and what frcsim.photocal measured there (result). Re-run with the photos present:
+#   python -m frcsim.photocal measure <photo root> --sheet crops.jpg
+# classes: the albedos the renderers use, chosen from the measurements (each says which), per year
+#   where the field's paint differs. (linear RGB, roughness, metallic, opacity)
+# rules: which CAD parts get which class, per year, on top of FIRST's drawings (fieldcad).
+#   name: regex on a prim's name; the deepest matching prim wins over its ancestors.
+#   alliance_cad_color: parts whose CAD color is alliance red/blue get that alliance's class
+#   (the drawings call them HDPE, steel or aluminum; the photos show them painted or colored).
+sources:
+  '2023':
+    url: https://firstfrc.blob.core.windows.net/frc2023/FieldAssets/WPIPlayingFieldImages.zip
+    files: 57
+    size_mb: 292
+    camera: Olympus (PC06xxxx.JPG, 2022-12-06 build day) plus 8 named views from the driver stations
+    contents: grids (cone/cube nodes, blue/red painted ramps), substations, charge station, cones, cubes, tape
+  '2024':
+    url: https://firstfrc.blob.core.windows.net/frc2024/FieldAssets/2024CRESCENDO-PlayingFieldImages.zip
+    files: 54
+    size_mb: 305
+    camera: Panasonic (P109xxxx.jpg), dark venue with colored stage lighting
+    contents: speakers (red/blue hood, black face, subwoofer), amps, stage truss, notes, source, tape
+  '2025':
+    url: https://firstfrc.blob.core.windows.net/frc2025/FieldAssets/2025PlayingFieldImages.zip
+    files: 66
+    size_mb: 62
+    camera: Samsung phone (20241112_hhmmss.jpg), bright even venue lighting
+    contents: reef (purple branches, black base), cages, coral (white PVC), algae, processor, barge, coral station
+  '2026':
+    url: https://firstfrc.blob.core.windows.net/frc2026/FieldAssets/2026-field-images.zip
+    files: 119
+    size_mb: 1320
+    camera: mixed; descriptive file names (blue-hub.jpg, red-tower-close.jpg, fuel-single.jpg ...)
+    contents: hubs, towers, trenches, bumps, outposts, depots, alliance walls, fuel, KitBot on field
+year_g:
+  2023: 0.82
+  2024: 1.2
+  2025: 0.85
+  2026: 1.0
+classes:
+  default:
+    drape_black:
+      value: [[0.02, 0.02, 0.02], 0.95, 0.0, 1.0]
+      from: []
+      note: assumed black fabric (scoring-table skirt in 2023 ScoringTableRef; not measured)
+    alliance_red:
+      value: [[0.85, 0.18, 0.12], 0.5, 0.0, 1.0]
+      from: [2023_grid_ramp_red, 2023_grid_ramp_red_2]
+    alliance_blue:
+      value: [[0.20, 0.32, 0.68], 0.5, 0.0, 1.0]
+      from: [2023_grid_ramp_blue, 2023_grid_ramp_blue_far]
+    hdpe_black:
+      value: [[0.04, 0.04, 0.04], 0.6, 0.0, 1.0]
+      from: [2025_reef_base_black, 2026_tower_panel_black, 2026_hub_panel_black, 2024_amp_black]
+      note: 0.02-0.04 here; the earlier pass read 0.057-0.071 around the 2025 reef tags
+    cage_red:
+      value: [[0.79, 0.005, 0.025], 0.35, 0.0, 1.0]
+      from: [2025_cage_red]
+      note: powder coat RAL 3020 (GE25201 drawing)
+    cage_blue:
+      value: [[0.0, 0.10, 0.26], 0.35, 0.0, 1.0]
+      from: []
+      note: no tag-referenced photo; RAL 5017 (GE25202 drawing) converted to linear sRGB
+    reef_purple:
+      value: [[0.39, 0.13, 0.32], 0.35, 0.0, 1.0]
+      from: [2025_reef_purple, 2025_reef_purple_2]
+    cone_yellow:
+      value: [[0.85, 0.61, 0.004], 0.6, 0.0, 1.0]
+      from: [2023_cone]
+    cube_purple:
+      value: [[0.45, 0.35, 0.78], 0.5, 0.0, 1.0]
+      from: [2023_cube]
+    algae_teal:
+      value: [[0.10, 0.53, 0.49], 0.7, 0.0, 1.0]
+      from: [2025_algae]
+    coral_white:
+      value: [[0.75, 0.75, 0.73], 0.4, 0.0, 1.0]
+      from: [2025_coral]
+      note: clipped in the photo (reads 1.0); white PVC assumed 0.75
+    note_orange:
+      value: [[0.85, 0.10, 0.02], 0.6, 0.0, 1.0]
+      from: [2024_note]
+      note: red channel at the clip (0.97); level capped at 0.85, hue kept
+    fuel_yellow:
+      value: [[0.85, 0.48, 0.0], 0.6, 0.0, 1.0]
+      from: [2026_fuel]
+      note: red channel clipped; referenced to carpet, so +-30%
+  '2026':
+    alliance_red:
+      value: [[0.50, 0.006, 0.017], 0.3, 0.0, 1.0]
+      from: [2026_tower_red]
+      note: glossy powder coat; the IQR reaches 0.9 on highlights
+    alliance_blue:
+      value: [[0.0, 0.09, 0.63], 0.3, 0.0, 1.0]
+      from: [2026_tower_blue, 2026_trench_blue]
+    alliance_navy:
+      value: [[0.018, 0.027, 0.072], 0.4, 0.0, 1.0]
+      from: [2026_bump_side_navy]
+rules:
+  # Every season: FIRST's standard perimeter parts aren't in the game drawings, and their CAD color
+  # (FFFFFF, C0C0C0 or E6E6E6) maps them to opaque white plastic or metal. Both are clear in the
+  # photos (2023 PC060006, the HeadReferee panorama; 2026 names it DriverStationAcrylic).
+  default:
+    name:
+    - ['^(tn__)?FE0000[89](?![0-9])', polycarbonate]  # border panels, 0.91 / 1.25 x 0.48 m x 6 mm sheet
+    - ['^(tn__)?FE00010(?![0-9])', polycarbonate]   # border (side wall) panel
+    - ['^(tn__)?FE00012(?![0-9])', polycarbonate]   # alliance-wall upper panel
+    - ['^(tn__)?FE00044(?![0-9])', polycarbonate]   # border panel in FE00047; the side border is clear end to end
+    - ['^(tn__)?ScoringTable(?![A-Za-z])', drape_black]  # white box in the CAD; black skirt in ScoringTableRef
+    - ['^(tn__)?BLOCKCADSCORINGTABLE', drape_black]     # the 2026 name for the same block
+  '2022': {alliance_cad_color: true}
+  '2023': {alliance_cad_color: true}
+  '2024':
+    alliance_cad_color: true
+    name:
+    - ['GE24333_Red', alliance_red]    # speaker hood panels, "see part number for color"
+    - ['GE24333_Blue', alliance_blue]
+    - ['GE24207_Red', alliance_red]    # stage HDPE
+    - ['GE24207_Blue', alliance_blue]
+    - ['GE24328Vinyl.*Red', alliance_red]   # hood side vinyl
+    - ['GE24328Vinyl.*Blue', alliance_blue]
+    - ['GE24501', note_orange]          # the note (foam ring, CirPattern torus); C0C0C0 in the CAD
+  '2025':
+    alliance_cad_color: true
+    name:
+    - ['GE25231Red', cage_red]
+    - ['GE25231Blue', cage_blue]
+    - ['GE25301', reef_purple]         # reef branch pipe, powder coated
+    - ['GE25501', algae_teal]          # algae (16 in ball); 3FFF75 green in the CAD
+  '2026':
+    alliance_cad_color: true
+    by_side:                           # drawn once for both alliances; painted per side in the photos
+    - 'GE26102BumpBaseAssy'
+    - 'GE26101BumpPlastic'
+    - 'GE26201TrenchHingedAssy'          # blue-trench3/4: arm, box and supports all painted
+    - 'GE26202TrenchFixedAssy'
+    - 'GE26502TowerUpright'              # blue-tower-close, red-tower-close: whole weldment painted
+    - 'GE26504TowerUprightSupport'       # blue-tower-supports
+    - 'GE26301HubBaseAssembly'           # blue-hub, red-hub: painted base
+    name:
+    - ['GE26501TowerBase', black_plastic]   # blue-tower-tags, red-tower-base-close: black base plate
+    - ['GE26900Fuel', fuel_yellow]          # fuel ball; FACB43 in the CAD
+measurements:
+- id: 2023_grid_ramp_blue
+  year: 2023
+  photo: PC060006.JPG
+  rect:
+  - 0.74
+  - 0.4
+  - 0.8
+  - 0.47
+  note: blue painted cone-node ramp of the blue grid, beside tag 8
+- id: 2023_grid_ramp_blue_far
+  year: 2023
+  photo: PC060016.JPG
+  rect:
+  - 0.8
+  - 0.38
+  - 0.84
+  - 0.46
+  note: same ramps along the grid, side view
+- id: 2023_grid_ramp_red
+  year: 2023
+  photo: PC060083.JPG
+  rect:
+  - 0.445
+  - 0.44
+  - 0.48
+  - 0.48
+  note: red grid ramp, head-on from mid-field, tag 3 beside it
+- id: 2023_grid_ramp_red_2
+  year: 2023
+  photo: PC060083.JPG
+  rect:
+  - 0.67
+  - 0.43
+  - 0.7
+  - 0.48
+  tags:
+  - 2
+- id: 2023_cone
+  year: 2023
+  photo: PC060006.JPG
+  rect:
+  - 0.355
+  - 0.7
+  - 0.39
+  - 0.76
+  note: game piece; lit face of the bottom cone
+- id: 2023_cube
+  year: 2023
+  photo: PC060025.JPG
+  rect:
+  - 0.01
+  - 0.58
+  - 0.08
+  - 0.66
+  note: game piece; inflatable cube, left edge
+- id: 2023_carpet
+  year: 2023
+  photo: PC060006.JPG
+  rect:
+  - 0.6
+  - 0.88
+  - 0.85
+  - 0.97
+  note: check against carpet.py
+- id: 2024_speaker_hood_red
+  year: 2024
+  photo: P1090410.jpg
+  rect:
+  - 0.04
+  - 0.255
+  - 0.14
+  - 0.285
+  note: red speaker hood (printed panel), plain area above the 2024 counter
+- id: 2024_subwoofer_red
+  year: 2024
+  photo: P1090410.jpg
+  rect:
+  - 0.1
+  - 0.85
+  - 0.3
+  - 0.92
+  note: red subwoofer side face
+- id: 2024_speaker_face_black
+  year: 2024
+  photo: P1090410.jpg
+  rect:
+  - 0.28
+  - 0.45
+  - 0.4
+  - 0.55
+  note: speaker front panel around tags 3/4
+- id: 2024_subwoofer_blue
+  year: 2024
+  photo: P1090434.jpg
+  rect:
+  - 0.81
+  - 0.9
+  - 0.95
+  - 0.96
+  note: blue subwoofer, below its window; tag 6 above it
+  tags:
+  - 6
+- id: 2024_amp_black
+  year: 2024
+  photo: P1090240.jpg
+  rect:
+  - 0.45
+  - 0.32
+  - 0.65
+  - 0.345
+  note: black amp face band below the polycarbonate window
+- id: 2024_carpet
+  year: 2024
+  photo: P1090240.jpg
+  rect:
+  - 0.1
+  - 0.7
+  - 0.3
+  - 0.85
+- id: 2025_cage_red
+  year: 2025
+  photo: 20241112_164736.jpg
+  rect:
+  - 0.447
+  - 0.72
+  - 0.452
+  - 0.86
+  note: red powder-coated cage upright (center cage), tag 5 above
+- id: 2025_reef_purple
+  year: 2025
+  photo: 20241112_164816.jpg
+  rect:
+  - 0.665
+  - 0.15
+  - 0.685
+  - 0.3
+  tags:
+  - 20
+  note: purple painted reef branch pipe
+- id: 2025_reef_purple_2
+  year: 2025
+  photo: 20241112_164857.jpg
+  rect:
+  - 0.335
+  - 0.05
+  - 0.365
+  - 0.25
+- id: 2025_reef_base_black
+  year: 2025
+  photo: 20241112_164816.jpg
+  rect:
+  - 0.28
+  - 0.63
+  - 0.45
+  - 0.7
+  tags:
+  - 20
+- id: 2025_algae
+  year: 2025
+  photo: 20241112_164816.jpg
+  rect:
+  - 0.45
+  - 0.33
+  - 0.62
+  - 0.37
+  tags:
+  - 20
+  note: game piece; teal ball
+- id: 2025_coral
+  year: 2025
+  photo: 20241112_164857.jpg
+  rect:
+  - 0.55
+  - 0.25
+  - 0.75
+  - 0.31
+  note: game piece; white PVC tube
+- id: 2025_carpet
+  year: 2025
+  photo: 20241112_164736.jpg
+  rect:
+  - 0.3
+  - 0.75
+  - 0.4
+  - 0.85
+- id: 2026_tower_blue
+  year: 2026
+  photo: blue-tower-tags.jpg
+  rect:
+  - 0.225
+  - 0.45
+  - 0.245
+  - 0.65
+  note: blue painted steel tower upright
+- id: 2026_tower_panel_black
+  year: 2026
+  photo: blue-tower-tags.jpg
+  rect:
+  - 0.3
+  - 0.45
+  - 0.4
+  - 0.62
+- id: 2026_trench_blue
+  year: 2026
+  photo: blue-trench4.jpg
+  rect:
+  - 0.3
+  - 0.48
+  - 0.55
+  - 0.53
+  note: blue painted trench arm
+- id: 2026_bump_side_navy
+  year: 2026
+  photo: blue-trench4.jpg
+  rect:
+  - 0.64
+  - 0.8
+  - 0.68
+  - 0.88
+  note: dark side panel of the blue bump
+- id: 2026_bump_ramp_blue
+  year: 2026
+  photo: blue-trench4.jpg
+  rect:
+  - 0.76
+  - 0.68
+  - 0.82
+  - 0.74
+- id: 2026_hub_panel_black
+  year: 2026
+  photo: red-hub-back-close.jpg
+  rect:
+  - 0.8
+  - 0.22
+  - 0.84
+  - 0.35
+- id: 2026_tower_red
+  year: 2026
+  photo: red-tower-close.jpg
+  rect:
+  - 0.58
+  - 0.62
+  - 0.62
+  - 0.8
+  note: red painted steel tower upright, flat face, tag 16 beside it
+- id: 2026_carpet
+  year: 2026
+  photo: blue-tower-tags.jpg
+  rect:
+  - 0.05
+  - 0.75
+  - 0.2
+  - 0.9
+- id: 2024_note
+  year: 2024
+  photo: P1090357.jpg
+  rect: [0.40, 0.30, 0.55, 0.40]
+  ref: {rect: [0.44, 0.80, 0.56, 0.88], albedo: [0.8, 0.8, 0.8]}
+  note: game piece; front face of a note, white tape (0.8) in the same light as the reference
+- id: 2026_fuel
+  year: 2026
+  photo: fuel-single.jpg
+  rect: [0.33, 0.55, 0.45, 0.65]
+  ref: {rect: [0.05, 0.10, 0.25, 0.30], albedo: [0.18, 0.15, 0.12]}
+  note: game piece; lit side of a fuel ball, referenced to the carpet (2026_carpet's tag-referenced value)

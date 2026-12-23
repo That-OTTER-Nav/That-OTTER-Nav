@@ -1,9 +1,9 @@
-# 2025 AndyMark: swerve from near the barge past the reef to the coral station, under glare and
+# 2025 welded field (FIRST CAD): swerve from near the barge past the reef to the coral station, under glare and
 # 120 Hz light flicker.
-name: auto_2025_andymark_coral
+name: auto_2025_welded_coral
 seed: 2525
-description: 2025 AndyMark field, swerve to the coral station, glare + flicker, Canandgyro
-field: {year: 2025, variant: andymark}
+description: 2025 welded field (CAD), swerve to the coral station, glare + flicker, Canandgyro
+field: {year: 2025, variant: welded, cad: true}
 robot:
   drivetrain: swerve
   motion:

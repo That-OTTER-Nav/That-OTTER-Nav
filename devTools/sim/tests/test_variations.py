@@ -107,3 +107,35 @@ def test_video_pack_roundtrip(tmp_path):
     assert videostore.unpack(tmp_path) == 7
     for name, img in imgs.items():
         np.testing.assert_array_equal(cv2.imread(str(cam / "data" / name), cv2.IMREAD_UNCHANGED), img)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not on PATH")
+@pytest.mark.parametrize("color", [False, True])
+def test_video_pack_seek_exact(tmp_path, color):
+    """Mono and color both pack to lossless H.264 in data.mp4 (VLC draws FFV1's bgr0 with shifted
+    channels); bit-exact, random access through imread returns the right frame, and unpack
+    restores the PNGs with their original channel count."""
+    import cv2
+
+    from frcsim import videostore
+
+    rng = np.random.default_rng(1)
+    cam = tmp_path / "mav0" / "cam0"
+    (cam / "data").mkdir(parents=True)
+    imgs, rows = {}, ["#timestamp [ns],filename"]
+    for k in range(12):
+        t = 2_000_000_000 + k * 16_666_667
+        img = rng.integers(0, 256, (48, 64, 3) if color else (48, 64), dtype=np.uint8)
+        cv2.imwrite(str(cam / "data" / f"{t}.png"), img)
+        imgs[f"{t}.png"] = img
+        rows.append(f"{t},{t}.png")
+    (cam / "data.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    rep = videostore.pack(tmp_path, 60.0)
+    assert rep["cam0"]["file"] == "data.mp4"
+    names = list(imgs)
+    for name in [names[9], names[2], names[11], names[0], names[5]]:  # out of order: forces seeks
+        np.testing.assert_array_equal(videostore.imread(cam / "data" / name), imgs[name])
+    videostore._READERS.clear()
+    assert videostore.unpack(tmp_path) == 12
+    for name, img in imgs.items():
+        np.testing.assert_array_equal(cv2.imread(str(cam / "data" / name), cv2.IMREAD_UNCHANGED), img)
