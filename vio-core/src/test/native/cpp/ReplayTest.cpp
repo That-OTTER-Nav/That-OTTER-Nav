@@ -110,6 +110,32 @@ distortion_coefficients: [-0.28, 0.07, 0.0002, 0.00002]
   EXPECT_TRUE(t.T_BS.isApprox(s.T_BS, 1e-12));
 }
 
+// FORMAT.md: k3 and k4..k6 come under their own keys (the simulator's lenses).
+// Dropping them bends the image instead of straightening it.
+TEST(EurocSensorTest, ReadsTheRationalDistortionTerms) {
+  TempDir dir("vio-euroc-rational");
+  const stdfs::path file = dir.path() / "sensor.yaml";
+  const std::string head =
+      "sensor_type: camera\ncamera_model: pinhole\n"
+      "distortion_model: radial-tangential\n"
+      "distortion_coefficients: [1.4, 0.5, 0.01, 0.02]\n";
+  std::ofstream(file) << head << "distortion_k3: 0.04\n"
+                      << "distortion_rational: [1.5, 0.6, 0.05]\n";
+  const EurocSensor s = EurocSensor::Load(file.string());
+  EXPECT_EQ(s.distortion_coefficients,
+            (std::vector<double>{1.4, 0.5, 0.01, 0.02, 0.04, 1.5, 0.6, 0.05}));
+
+  const stdfs::path again = dir.path() / "again.yaml";
+  s.Save(again.string());
+  EXPECT_EQ(EurocSensor::Load(again.string()).distortion_coefficients,
+            s.distortion_coefficients);
+
+  const stdfs::path k3 = dir.path() / "k3.yaml";
+  std::ofstream(k3) << head << "distortion_k3: 0.04\n";
+  EXPECT_EQ(EurocSensor::Load(k3.string()).distortion_coefficients,
+            (std::vector<double>{1.4, 0.5, 0.01, 0.02, 0.04}));
+}
+
 TEST(MetricsTest, UmeyamaRecoversARigidTransform) {
   Pose A = Pose::Identity();
   A.linear() = ExpSO3(Vec3(0.1, -0.2, 1.3));

@@ -23,6 +23,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <numbers>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -130,7 +131,7 @@ KittiDrift KittiSegmentError(const std::vector<Pose>& estimate,
   }
   if (out.segments > 0) {
     out.translation_percent = 100.0 * t_sum / out.segments;
-    out.rotation_deg_per_100m = 100.0 * r_sum / out.segments * 180.0 / M_PI;
+    out.rotation_deg_per_100m = 100.0 * r_sum / out.segments * 180.0 / std::numbers::pi;
   }
   return out;
 }
