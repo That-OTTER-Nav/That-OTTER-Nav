@@ -368,7 +368,7 @@ perimeter. Library variations draw the kind from `venue.KIND_SHARE`, an assumed 
 
 ## Pre-rendered library
 
-The benchmark library is pre-rendered and frozen: 10 scenarios x 20 variations, rendered once and
+The benchmark library is pre-rendered and frozen: 10 scenarios x 12 variations, rendered once and
 kept on D:, so every evaluation sees the same frames. Each variation is reproducible from its seed
 and overrides (`sim/variation.json`), but the saved copy is the reference.
 
@@ -376,7 +376,7 @@ and overrides (`sim/variation.json`), but the saved copy is the reference.
 # 1. Pool of real match windows and per-period motion limits, from the licensed FRC logs only
 cd ..\datasets && ..\sim\.venv\Scripts\python -m vioconv tracepool --out D:/frc-sim-library/traces --lengths 7 9 11 15 17 32
 # 2. Render (resumable; a finished dataset is skipped)
-cd ..\sim && .venv\Scripts\python -m frcsim library --variations 20 --pool D:/frc-sim-library/traces/index.json --out D:/frc-sim-library/v3 --video
+cd ..\sim && .venv\Scripts\python -m frcsim library --variations 12 --pool D:/frc-sim-library/traces/index.json --out D:/frc-sim-library/v3 --video
 # (stops resumably when D: has less than --min-free-gb free, default 60; the next render overlaps
 #  the previous dataset's post-processing, so up to two datasets' raw renders are on disk)
 # 3. Restore EuRoC PNG frames for a tool that needs them
@@ -410,7 +410,7 @@ gray for mono, RGB for color), checked frame by frame against the PNGs before th
 `data.csv` still lists every frame by timestamp. Not FFV1: VLC 3's default Direct3D 11 output
 draws FFV1's RGB (bgr0) with shifted channels, a strong yellow cast, and OpenCV seeks H.264 exactly
 only in MP4. Sizes are within 3% of FFV1.
-20 variations are ~170k stereo frames, ~280 GB and ~2 days on an RTX 5070 Ti, all rendered in Isaac.
+12 variations are ~98k stereo frames, ~170 GB and ~1 day on an RTX 5070 Ti, all rendered in Isaac.
 `library_log.jsonl` records each dataset's outcome and time.
 
 ## Layout
