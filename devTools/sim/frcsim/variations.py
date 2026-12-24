@@ -190,9 +190,14 @@ def _draw(cfg, k, pool: TracePool, rng, duration_s):
         vmax = float(np.clip(p["speed_p95"], 0.8, 5.0))
         amax = float(np.clip(p["accel_p95"], 1.5, 12.0))
         segs = copy.deepcopy(mc["segments"])
+        end = moved_end = None
         for s in segs:
             w = np.asarray(s["waypoints"], float)
-            s["waypoints"] = (w + rng.normal(0, WAYPOINT_JITTER_M, w.shape)).round(3).tolist()
+            moved = (w + rng.normal(0, WAYPOINT_JITTER_M, w.shape)).round(3)
+            if end is not None and np.allclose(w[0], end):
+                moved[0] = moved_end  # a shared waypoint moves once, or the robot would teleport
+            end, moved_end = w[-1], moved[-1].copy()
+            s["waypoints"] = moved.tolist()
         over["robot"]["motion"].update(max_speed=vmax, max_accel=amax, max_lateral_accel=min(amax, 8.0), segments=segs)
         info["motion_limits"] = {"value": {"max_speed": vmax, "max_accel": amax, "from_log": p["log"].split("frc-log-collection")[-1],
                                            "period": [p["t0"], p["t1"]]}, "source": "measured"}

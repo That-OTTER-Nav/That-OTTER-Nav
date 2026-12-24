@@ -162,3 +162,16 @@ def test_video_pack_seek_exact(tmp_path, color):
     assert videostore.unpack(tmp_path) == 12
     for name, img in imgs.items():
         np.testing.assert_array_equal(cv2.imread(str(cam / "data" / name), cv2.IMREAD_UNCHANGED), img)
+
+
+@pytest.mark.parametrize("name", ["auto_2022_rapidreact_tank", "auto_2023_chargedup_tank", "auto_2025_welded_coral"])
+def test_a_varied_path_never_teleports(pool, name):
+    """Each segment starts where the last one ended, whatever the waypoint jitter."""
+    f = SCEN / f"{name}.yaml"
+    for v in range(3):
+        seed, over, _ = V.variation(f, v, pool)
+        sim = sc.build(sc.load(f, seed=seed, overrides=over))
+        t = np.arange(sim.t0, sim.t1, 0.005)
+        e = sim.trajectory.planar.eval(t)
+        step = np.diff(e.xy, axis=0) - (e.vxy[1:] + e.vxy[:-1]) / 2 * 0.005
+        assert np.linalg.norm(step, axis=1).max() < 0.01
