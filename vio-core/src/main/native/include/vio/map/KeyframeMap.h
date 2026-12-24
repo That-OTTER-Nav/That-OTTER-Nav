@@ -1,0 +1,96 @@
+/*
+ * Copyright (C) Photon Vision.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include <opencv2/core.hpp>
+#include <opencv2/features2d.hpp>
+
+#include "vio/frontend/StereoMatcher.h"
+#include "vio/fusion/Fusion.h"
+#include "vio/math/Se3.h"
+#include "vio/motion/PnpMotion.h"
+
+namespace vio {
+
+// Remembers places, so that coming back to one corrects the drift since.
+//
+// A few times a second it takes ORB features from the left image. Where no
+// remembered view is near, it stores them with their stereo depth and the
+// current pose (a keyframe). Where an older one is near, it matches against
+// it, and PnP gives an absolute pose for the filter, as an AprilTag would.
+//
+// This is a light stand-in for ORB-SLAM3's place recognition and loop closing:
+// candidates come from the pose estimate rather than from appearance, so it
+// cannot find a place again once drift exceeds search_m, and past keyframes
+// are never corrected.
+class KeyframeMap {
+ public:
+  struct Options {
+    int features = 500;
+    double period_s = 0.25;     // between runs
+    double spacing_m = 0.5;     // store a view farther than this from all
+    double spacing_deg = 20.0;  // others, or turned more than this
+    double min_age_s = 5.0;     // only match keyframes at least this old
+    double search_m = 3.0;
+    double search_deg = 45.0;
+    int max_candidates = 3;
+    int min_inliers = 25;
+    size_t max_keyframes = 500;
+    // Uncertainty of a keyframe's own pose, added to each measurement
+    double keyframe_sigma_m = 0.03;
+    double keyframe_sigma_rad = 0.01;
+  };
+
+  KeyframeMap(const StereoCamera& camera, const Options& options);
+
+  // Rectified images. T_world_cam is the filter's camera pose now. Returns the
+  // camera pose measured against a keyframe; its covariance is a right
+  // perturbation in the camera frame.
+  std::optional<PoseMeasurement> Process(int64_t timestamp_ns,
+                                         const cv::Mat& left,
+                                         const cv::Mat& right,
+                                         StereoMatcher& matcher,
+                                         const Pose& T_world_cam);
+  // Forget everything: the world frame moved
+  void Clear() { keyframes_.clear(); }
+  size_t size() const { return keyframes_.size(); }
+
+ private:
+  struct Keyframe {
+    int64_t timestamp_ns;
+    Pose T_world_cam;
+    cv::Mat descriptors;
+    std::vector<cv::Point3f> points;
+    std::vector<Mat3> covariances;
+  };
+
+  StereoCamera camera_;
+  Options options_;
+  PnpMotion pnp_;
+  cv::Ptr<cv::ORB> orb_;
+  cv::BFMatcher matcher_;
+  std::vector<Keyframe> keyframes_;
+  int64_t last_ns_ = 0;
+  bool ran_ = false;
+};
+
+}  // namespace vio

@@ -1,20 +1,25 @@
-# Phase 2: Orange Pi 5B platform hardening (progress)
+# Phase 2: Orange Pi 5 platform hardening (progress)
+
+**Target board: Orange Pi 5** (RK3588S, as the 5B; microSD and M.2 NVMe, no eMMC, no onboard
+Wi-Fi or Bluetooth). Step 1 was built and checked against the 5B image; the tooling now starts from
+PhotonVision's Orange Pi 5 image, and the step 1 findings below are from the 5B image until
+`verify-image.sh` is rerun on the Orange Pi 5 base.
 
 See [PLAN.md](../../PLAN.md) Phase 2. Step 4 (the hardware check) is deferred until the board is
 used.
 
 | Step | Status |
 |---|---|
-| 1. Image build from PhotonVision's OPi5 tooling, 5B config, radio off | ✅ `devTools/image/` (below); booting it on the board is step 4 |
+| 1. Image build from PhotonVision's OPi5 tooling, board config, radio off | ✅ on the 5B image; retargeted to the Orange Pi 5, rerun the checks on its image. Booting it on the board is step 4 |
 | 2. Compute paths: threading, core affinity, accelerators behind interfaces with CPU fallbacks | ✅ |
 | 3. Synchronized dual-camera capture, one monotonic clock, replay with injected faults | ✅ (sync, replay and capture threads; virtual V4L2 not available, see below) |
 
 Steps 2 and 3 pass on Windows, Linux x86-64 and emulated arm64 (`devTools/testing/linux/`).
 | 4. Hardware check | deferred |
 
-## Step 1: Orange Pi 5B image
+## Step 1: Orange Pi image (checked on the 5B image)
 
-`devTools/image/` builds photonvision-vio's image from PhotonVision's v2026.1.3 Orange Pi 5B release,
+`devTools/image/` was built against PhotonVision's v2026.1.3 Orange Pi 5B release (it now starts from the Orange Pi 5 one),
 verifies it (25 checks) and smoketests it under QEMU. Details in [devTools/image/README.md](../image/README.md).
 
 | | Stock PhotonVision image | photonvision-vio image |
@@ -54,7 +59,7 @@ start; `Main` loads the config after `ConfigManager`; `GrayscalePipe`, `HSVPipe`
 `ResizeImagePipe`, `RotateImagePipe` and `Letterbox` call `ImageOps`. All pipeline goldens are
 unchanged.
 
-Example for the Orange Pi 5B:
+Example for the Orange Pi 5:
 
 ```json
 {"visionCores": "big", "vioCores": "big", "backgroundCores": "little"}

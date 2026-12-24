@@ -11,7 +11,10 @@
   image, in linear light (the dataset's gamma from photonvision.json). With occlusion=True, real
   objects in front of a tag (from stereo depth, realtags.OcclusionMasker) hide it; otherwise tags
   are always drawn in front. realtags.place_tags finds a layout on the scene's real surfaces.
-  Writes field.json so `frcsim validate` checks the result against the stock detector. Blur in
+  Writes field.json so `frcsim validate` checks the result against the stock detector. Tags are
+  motion-blurred over the exposure of the camera under test (exposure_s, or a global-shutter sensor
+  preset), from the ground-truth poses across it: the dataset's own camera, often 10+ ms, isn't the
+  one being tested (an FRC AprilTag pipeline runs ~1 ms). The background keeps the recording blur. Blur in
   linear light followed by the gamma curve pulls corners inward by about the blur size on
   gamma-encoded images (see README, *Cameras*); validation linearizes, so it measures geometry.
 
@@ -170,7 +173,41 @@ def augment_photometric(src, dst, seed=0, gain=1.0, gamma=1.0, noise_e=0.0, flic
     log(f"[augment] photometric: {n} images -> {dst}")
 
 
-def insert_tags(src, dst, layout, family="tag36h11", tag_size=0.1651, blur_sigma=0.3, occlusion=False, log=print):
+def tag_exposure(exposure_s=None, sensor=None):
+    """The exposure (s) tags are blurred over: the camera under test's, not the dataset's. `sensor`
+    names a camera_presets.yaml sensor (global shutter only); its exposure is `exposure_s`, or 1 ms,
+    the scenarios' default and typical of a manual-exposure AprilTag pipeline."""
+    if sensor is not None:
+        from .optics import load_presets
+
+        sh = load_presets()["sensors"][sensor]["shutter"]
+        if sh["type"] != "global":
+            raise ValueError(f"{sensor}: rolling shutter; inserted tags model global shutters only")
+    return 1e-3 if exposure_s is None else float(exposure_s)
+
+
+def _subframe_offsets(model, T_lo, T_hi, tags, size, exposure_s, max_step_px=0.5, max_n=32):
+    """Times (s, relative to the frame) to average a tag over: enough that no corner moves more
+    than max_step_px between neighbours."""
+    if exposure_s <= 0:
+        return np.zeros(1)
+    move = 0.0
+    for t in tags:
+        c = t.corners_world(size)
+        a, za = model.project(T_lo, c)
+        b, zb = model.project(T_hi, c)
+        if np.all(za > 0.05) and np.all(zb > 0.05):
+            move = max(move, float(np.max(np.linalg.norm(a - b, axis=1))))
+    n = int(np.clip(np.ceil(move / max_step_px) + 1, 2, max_n)) if move > max_step_px else 1
+    return np.zeros(1) if n == 1 else np.linspace(-exposure_s / 2, exposure_s / 2, n)
+
+
+def insert_tags(src, dst, layout, family="tag36h11", tag_size=0.1651, blur_sigma=0.3, occlusion=False,
+                exposure_s=None, sensor=None, log=print):
+    """exposure_s / sensor: the camera under test's shutter (tag_exposure). The tags are averaged
+    over the ground-truth camera poses across that exposure, centered on the frame time; the real
+    background keeps the recording camera's blur. exposure_s=0: no motion blur."""
+    exposure_s = tag_exposure(exposure_s, sensor)
     src, dst = _copy_dataset(src, dst, frames=True)
     from .realtags import OcclusionMasker
     from .validate import sensor_gamma
@@ -184,16 +221,20 @@ def insert_tags(src, dst, layout, family="tag36h11", tag_size=0.1651, blur_sigma
     tag_dicts = [{"id": t.id, "T": t.pose.reshape(-1).tolist(), "family": family, "full_size": tag_size * total / black}
                  for t in tags]
     textures = TagTextureCache()
-    n = 0
+    n = n_blurred = 0
     for c, cam in enumerate(_cams(dst)):
         model, _ = read_sensor_yaml(dst / "mav0" / cam / "sensor.yaml")
         pad, _ = model.padded_for_distortion()
         dmap = DistortionMap(model, pad)
         cam_d = {"fx": pad.fx, "fy": pad.fy, "cx": pad.cx, "cy": pad.cy}
         frames = _frames(dst, cam)
-        T_wc, _ = camera_poses(dst, c, np.array([f[0] for f in frames], dtype=np.int64))
+        t_ns = np.array([f[0] for f in frames], dtype=np.int64)
+        T_wc, _ = camera_poses(dst, c, t_ns)
+        half = int(round(exposure_s * 0.5e9))
+        T_lo, _ = camera_poses(dst, c, t_ns - half)
+        T_hi, _ = camera_poses(dst, c, t_ns + half)
         masker = OcclusionMasker(src, c) if occlusion else None
-        for (ts, fn), T in zip(frames, T_wc):
+        for (ts, fn), T, Tl, Th in zip(frames, T_wc, T_lo, T_hi):
             p = dst / "mav0" / cam / "data" / fn
             img = cv2.imread(str(p), cv2.IMREAD_UNCHANGED)
             lin = (img.astype(np.float32) / 255.0) ** gamma
@@ -211,7 +252,17 @@ def insert_tags(src, dst, layout, family="tag36h11", tag_size=0.1651, blur_sigma
                 # 90th percentile, never so dark that the white border loses its contrast.
                 return float(np.clip(np.percentile(patch, 90) / 0.6, 0.45, 1.5)) if patch.size else 1.0
 
-            color, alpha = draw_tags_layer(pad.width, pad.height, cam_d, T, tag_dicts, textures, shade=shade)
+            offsets = _subframe_offsets(model, Tl, Th, tags, tag_size, exposure_s)
+            if len(offsets) == 1:
+                color, alpha = draw_tags_layer(pad.width, pad.height, cam_d, T, tag_dicts, textures, shade=shade)
+            else:
+                # Motion blur: average the tag layer over the exposure (linear light)
+                subs, _ = camera_poses(dst, c, ts + np.round(offsets * 1e9).astype(np.int64))
+                color = alpha = 0
+                for Ts in subs:
+                    cl, al = draw_tags_layer(pad.width, pad.height, cam_d, Ts, tag_dicts, textures, shade=shade)
+                    color, alpha = color + cl / len(subs), alpha + al / len(subs)
+                n_blurred += 1
             if alpha.max() <= 0:
                 continue
             color, alpha = dmap.apply(color), dmap.apply(alpha)
@@ -233,5 +284,5 @@ def insert_tags(src, dst, layout, family="tag36h11", tag_size=0.1651, blur_sigma
         fj.unlink()
     shutil.copy2(layout, fj)
     _meta_note(dst, f"inserted {len(tags)} {family} tags from {layout.name}" + (" with stereo occlusion" if occlusion else ""),
-               tag_family=family, tag_size_m=tag_size)
-    log(f"[augment] tags: drew into {n} images -> {dst}")
+               tag_family=family, tag_size_m=tag_size, tag_exposure_s=exposure_s, tag_sensor=sensor)
+    log(f"[augment] tags: drew into {n} images ({n_blurred} motion-blurred over {exposure_s * 1e3:.2f} ms) -> {dst}")

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# photonvision-vio: checks a mounted Orange Pi 5B root filesystem. Every check prints PASS or FAIL;
+# photonvision-vio: checks a mounted Orange Pi 5 root filesystem. Every check prints PASS or FAIL;
 # exits non-zero if any fails.
 #
 #   verify-image.sh <root> [expected-jar]
@@ -17,9 +17,9 @@ kver=$(ls "$ROOT/lib/modules" | head -1)
 echo "-- board"
 check "Ubuntu 24.04 base" grep -q 'VERSION_ID="24.04"' "$ROOT/etc/os-release"
 check "kernel $kver is a Rockchip kernel" test -n "$(echo "$kver" | grep rockchip)"
-check "Orange Pi 5B device tree present" test -f "$ROOT/lib/firmware/$kver/device-tree/rockchip/rk3588s-orangepi-5b.dtb"
-check "boot menu uses the device-tree directory (U-Boot picks the 5B tree)" grep -q "fdtdir /lib/firmware/$kver/device-tree" "$ROOT/boot/extlinux/extlinux.conf"
-check "eMMC installer present (ubuntu-rockchip-install)" test -x "$ROOT/usr/bin/ubuntu-rockchip-install"
+check "Orange Pi 5 device tree present" test -f "$ROOT/lib/firmware/$kver/device-tree/rockchip/rk3588s-orangepi-5.dtb"
+check "boot menu uses the device-tree directory (U-Boot picks the board's tree)" grep -q "fdtdir /lib/firmware/$kver/device-tree" "$ROOT/boot/extlinux/extlinux.conf"
+check "installer present (ubuntu-rockchip-install, copies to NVMe)" test -x "$ROOT/usr/bin/ubuntu-rockchip-install"
 
 echo "-- PhotonVision"
 check "photonvision.service enabled" test -L "$ROOT/etc/systemd/system/multi-user.target.wants/photonvision.service"
@@ -33,7 +33,7 @@ if [ -n "$JAR" ]; then
 fi
 
 echo "-- radios off"
-check "Wi-Fi driver bcmdhd (AP6275P) refused" grep -q '^install bcmdhd /bin/false' "$ROOT"/etc/modprobe.d/photonvision-vio-no-radio.conf
+check "Wi-Fi driver bcmdhd (AP6275P, as on the 5B) refused" grep -q '^install bcmdhd /bin/false' "$ROOT"/etc/modprobe.d/photonvision-vio-no-radio.conf
 check "Wi-Fi driver brcmfmac refused" grep -q '^install brcmfmac /bin/false' "$ROOT"/etc/modprobe.d/photonvision-vio-no-radio.conf
 check "Bluetooth (hci_uart, bluetooth) refused" grep -q '^install hci_uart /bin/false' "$ROOT"/etc/modprobe.d/photonvision-vio-no-radio.conf
 check "kernel command line blacklists bcmdhd (boot now)" grep -q 'append .*modprobe.blacklist=.*bcmdhd' "$ROOT/boot/extlinux/extlinux.conf"

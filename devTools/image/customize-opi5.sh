@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# photonvision-vio: customizes a mounted PhotonVision Orange Pi 5B root filesystem.
+# photonvision-vio: customizes a mounted PhotonVision Orange Pi 5 root filesystem.
 #
-#   customize-opi5b.sh <root> <jar> <version> <base-image-name>
+#   customize-opi5.sh <root> <jar> <version> <base-image-name>
 #
 # File changes only (no chroot, no arm64 programs), so a build is deterministic and needs no
 # emulation. verify-image.sh checks every change made here.
@@ -9,9 +9,10 @@ set -euo pipefail
 ROOT=${1:?root} JAR=${2:?jar} VERSION=${3:?version} BASE=${4:?base image name}
 [ -f "$ROOT/etc/os-release" ] || { echo "not a root filesystem: $ROOT" >&2; exit 1; }
 
-# Wireless and Bluetooth drivers the Orange Pi 5 family can load. The 5B's AP6275P module uses the
-# Rockchip vendor driver bcmdhd on this kernel (upstream's newer Armbian script blacklists brcmfmac
-# but not bcmdhd); the rest cover mainline drivers and common PCIe/USB radios.
+# Wireless and Bluetooth drivers the Orange Pi 5 family can load. The Orange Pi 5 has no onboard
+# radio, but an M.2 or USB adapter can add one; the 5B's AP6275P module uses the Rockchip vendor
+# driver bcmdhd on this kernel (upstream's newer Armbian script blacklists brcmfmac but not bcmdhd).
+# The rest cover mainline drivers and common PCIe/USB radios.
 RADIO_MODULES="bcmdhd brcmfmac brcmutil rtw88_core rtw88_pci rtw88_usb rtw89_core rtw89_pci \
 mt7921e mt7921u iwlwifi bluetooth btbcm btintel btrtl btqca btusb hci_uart"
 
@@ -24,7 +25,7 @@ cat > "$ROOT/opt/photonvision/image-version.json" << JSON
   "build_date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "commit_sha": "${COMMIT_SHA:-unknown}",
   "commit_tag": "$VERSION",
-  "image_name": "opi5b",
+  "image_name": "opi5",
   "image_source": "photonvision-vio, from $BASE"
 }
 JSON

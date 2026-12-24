@@ -1,6 +1,6 @@
 # Linux and emulated arm64 test runs
 
-PhotonVision runs on Linux, and the Orange Pi 5B is arm64. These scripts run the test suites in
+PhotonVision runs on Linux, and the Orange Pi 5 is arm64. These scripts run the test suites in
 Ubuntu 24.04 containers (the same release upstream CI uses), natively on x86-64 or under QEMU as
 arm64. They work from WSL2 or Git Bash with Docker Desktop's WSL2 backend, or on any Linux host
 with Docker.
@@ -48,4 +48,4 @@ into `test-resources/golden/` and review the diff.
 
 ## OS image
 
-Building, checking and smoketesting the Orange Pi 5B image lives in [devTools/image](../../image/README.md).
+Building, checking and smoketesting the Orange Pi 5 image lives in [devTools/image](../../image/README.md).

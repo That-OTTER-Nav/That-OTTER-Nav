@@ -1,0 +1,389 @@
+/*
+ * Copyright (C) Photon Vision.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "vio/replay/Replay.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+#include <opencv2/imgcodecs.hpp>
+
+#include "SyntheticWorld.h"
+#include "vio/Frames.h"
+#include "vio/imu/Imu.h"
+#include "vio/replay/Euroc.h"
+#include "vio/replay/Kitti.h"
+#include "vio/replay/Metrics.h"
+#include "vio/replay/StereoRectifier.h"
+
+namespace stdfs = std::filesystem;
+
+namespace vio {
+namespace {
+
+const std::string kPresets = std::string(VIO_CORE_DIR) + "/imu-presets.json";
+
+// A fresh directory under the system temp folder, removed afterwards
+class TempDir {
+ public:
+  explicit TempDir(const std::string& name) {
+    Rng rng(static_cast<uint64_t>(
+        std::chrono::steady_clock::now().time_since_epoch().count()));
+    path_ = stdfs::temp_directory_path() /
+            (name + "-" + std::to_string(rng.NextU64() % 1000000000));
+    stdfs::create_directories(path_);
+  }
+  ~TempDir() {
+    std::error_code ec;
+    stdfs::remove_all(path_, ec);
+  }
+  const stdfs::path& path() const { return path_; }
+
+ private:
+  stdfs::path path_;
+};
+
+TEST(EurocSensorTest, ReadsAKalibrStyleFile) {
+  TempDir dir("vio-euroc-yaml");
+  const stdfs::path file = dir.path() / "sensor.yaml";
+  std::ofstream(file) << R"(%YAML:1.0
+# A camera in the EuRoC / Kalibr layout
+sensor_type: camera
+comment: test camera
+
+# Sensor extrinsics wrt. the body-frame.
+T_BS:
+  cols: 4
+  rows: 4
+  data: [0.0, -1.0, 0.0, 0.05,
+         1.0, 0.0, 0.0, -0.01,
+         0.0, 0.0, 1.0, 0.02,
+         0.0, 0.0, 0.0, 1.0]
+
+# Camera specific definitions.
+rate_hz: 20
+resolution: [752, 480]
+camera_model: pinhole
+intrinsics: [458.5, 457.25, 367.25, 248.5] #fu, fv, cu, cv
+distortion_model: radial-tangential
+distortion_coefficients: [-0.28, 0.07, 0.0002, 0.00002]
+)";
+  const EurocSensor s = EurocSensor::Load(file.string());
+  EXPECT_EQ(s.sensor_type, "camera");
+  EXPECT_DOUBLE_EQ(s.rate_hz, 20.0);
+  EXPECT_EQ(s.width, 752);
+  EXPECT_EQ(s.height, 480);
+  ASSERT_EQ(s.intrinsics.size(), 4u);
+  EXPECT_DOUBLE_EQ(s.intrinsics[3], 248.5);
+  ASSERT_EQ(s.distortion_coefficients.size(), 4u);
+  EXPECT_DOUBLE_EQ(s.distortion_coefficients[0], -0.28);
+  EXPECT_NEAR(s.T_BS.translation().x(), 0.05, 1e-12);
+  EXPECT_NEAR(s.T_BS.linear()(1, 0), 1.0, 1e-12);
+
+  // And back
+  const stdfs::path again = dir.path() / "again.yaml";
+  s.Save(again.string());
+  const EurocSensor t = EurocSensor::Load(again.string());
+  EXPECT_EQ(t.intrinsics, s.intrinsics);
+  EXPECT_EQ(t.distortion_coefficients, s.distortion_coefficients);
+  EXPECT_TRUE(t.T_BS.isApprox(s.T_BS, 1e-12));
+}
+
+TEST(MetricsTest, UmeyamaRecoversARigidTransform) {
+  Pose A = Pose::Identity();
+  A.linear() = ExpSO3(Vec3(0.1, -0.2, 1.3));
+  A.translation() = Vec3(4, -2, 0.5);
+  Trajectory est, truth;
+  const test::Path path;
+  for (int i = 0; i < 100; ++i) {
+    const Pose T = path.At(i * 0.1);
+    est.push_back({i * 100'000'000LL, A.inverse() * T});
+    truth.push_back({i * 100'000'000LL + 1'000, T});  // 1 us off
+  }
+  const auto pairs = Associate(est, truth);
+  ASSERT_EQ(pairs.size(), 100u);
+  EXPECT_TRUE(AlignUmeyama(pairs).isApprox(A, 1e-9));
+  EXPECT_LT(AbsoluteTrajectoryError(pairs).rmse, 1e-9);
+  EXPECT_GT(AbsoluteTrajectoryError(pairs, false).rmse, 1.0);
+  const RelativeError rpe = RelativePoseError(pairs, 1.0);
+  EXPECT_LT(rpe.translation.rmse, 1e-9);
+  EXPECT_LT(rpe.rotation.rmse, 1e-9);
+}
+
+TEST(MetricsTest, RelativeErrorMeasuresScaleDrift) {
+  Trajectory est, truth;
+  for (int i = 0; i <= 100; ++i) {
+    Pose T = Pose::Identity();
+    T.translation() = Vec3(0.1 * i, 0, 0);
+    truth.push_back({i * 100'000'000LL, T});
+    T.translation() *= 1.02;  // 2 % long
+    est.push_back({i * 100'000'000LL, T});
+  }
+  const RelativeError rpe = RelativePoseError(Associate(est, truth), 1.0);
+  EXPECT_NEAR(rpe.drift_percent, 2.0, 1e-6);
+}
+
+TEST(MetricsTest, TumRoundTrips) {
+  TempDir dir("vio-tum");
+  Trajectory t;
+  const test::Path path;
+  for (int i = 0; i < 10; ++i)
+    t.push_back({1'000'000'000LL + i * 33'333'333LL, path.At(i)});
+  const std::string file = (dir.path() / "traj.tum").string();
+  WriteTum(file, t);
+  const Trajectory back = ReadTum(file);
+  ASSERT_EQ(back.size(), t.size());
+  for (size_t i = 0; i < t.size(); ++i) {
+    EXPECT_NEAR(static_cast<double>(back[i].timestamp_ns - t[i].timestamp_ns),
+                0.0, 1.0);
+    EXPECT_TRUE(back[i].pose.isApprox(t[i].pose, 1e-7));
+  }
+}
+
+EurocSensor Camera(const StereoCamera& c, const Pose& T_BS) {
+  EurocSensor s;
+  s.sensor_type = "camera";
+  s.rate_hz = 30;
+  s.T_BS = T_BS;
+  s.intrinsics = {c.fx, c.fy, c.cx, c.cy};
+  s.distortion_coefficients = {0, 0, 0, 0};
+  s.width = c.width;
+  s.height = c.height;
+  return s;
+}
+
+// KITTI's segment metric: zero for a perfect estimate, the scale error for a
+// uniformly scaled one, and nothing for a path shorter than 100 m.
+TEST(KittiTest, SegmentErrorMeasuresScaleDrift) {
+  std::vector<Pose> truth, scaled, turned;
+  for (int k = 0; k < 900; ++k) {  // 1 m per frame along a slow curve
+    Pose T = Pose::Identity();
+    T.linear() = ExpSO3(Vec3(0.0, 0.002 * k, 0.0));
+    T.translation() = Vec3(std::sin(0.002 * k) / 0.002, 0.0,
+                           (1.0 - std::cos(0.002 * k)) / 0.002);
+    truth.push_back(T);
+    Pose S = T;
+    S.translation() *= 1.02;
+    scaled.push_back(S);
+  }
+  EXPECT_NEAR(KittiSegmentError(truth, truth).translation_percent, 0.0, 1e-9);
+  const KittiDrift d = KittiSegmentError(scaled, truth);
+  EXPECT_GT(d.segments, 300);
+  EXPECT_NEAR(d.translation_percent, 2.0, 0.05);
+  EXPECT_NEAR(d.rotation_deg_per_100m, 0.0, 1e-6);
+  const std::vector<Pose> short_path(truth.begin(), truth.begin() + 90);
+  EXPECT_EQ(KittiSegmentError(short_path, short_path).segments, 0);
+}
+
+// A KITTI sequence directory: calibration, times, images and the poses file
+// two levels up.
+TEST(KittiTest, LoadsASequence) {
+  TempDir dir("vio-kitti");
+  const stdfs::path seq = dir.path() / "dataset" / "sequences" / "07";
+  stdfs::create_directories(seq / "image_0");
+  stdfs::create_directories(seq / "image_1");
+  stdfs::create_directories(dir.path() / "dataset" / "poses");
+  std::ofstream(seq / "calib.txt")
+      << "P0: 700 0 600 0 0 700 180 0 0 0 1 0\n"
+         "P1: 700 0 600 -378 0 700 180 0 0 0 1 0\n";
+  std::ofstream(seq / "times.txt") << "0.0\n0.1\n";
+  std::ofstream(dir.path() / "dataset" / "poses" / "07.txt")
+      << "1 0 0 0 0 1 0 0 0 0 1 0\n1 0 0 0 0 1 0 0 0 0 1 1.5\n";
+  for (const char* side : {"image_0", "image_1"}) {
+    for (int k = 0; k < 2; ++k) {
+      char name[16];
+      std::snprintf(name, sizeof(name), "%06d.png", k);
+      cv::imwrite((seq / side / name).string(),
+                  cv::Mat(360, 1200, CV_8UC1, cv::Scalar(k)));
+    }
+  }
+  ASSERT_TRUE(KittiSequence::IsKitti(seq.string()));
+  EXPECT_FALSE(KittiSequence::IsKitti(dir.path().string()));
+  const KittiSequence s = KittiSequence::Load(seq.string());
+  EXPECT_DOUBLE_EQ(s.camera.fx, 700.0);
+  EXPECT_DOUBLE_EQ(s.camera.baseline, 0.54);
+  EXPECT_EQ(s.camera.width, 1200);
+  EXPECT_EQ(s.camera.height, 360);
+  ASSERT_EQ(s.timestamps_ns.size(), 2u);
+  EXPECT_EQ(s.timestamps_ns[1], 100'000'000);
+  ASSERT_EQ(s.ground_truth.size(), 2u);
+  EXPECT_DOUBLE_EQ(s.ground_truth[1].pose.translation().z(), 1.5);
+  EXPECT_EQ(s.ground_truth[1].timestamp_ns, 100'000'000);
+  EXPECT_THROW(KittiSequence::Load(dir.path().string()), std::runtime_error);
+}
+
+TEST(StereoRectifierTest, PassesARectifiedPairThrough) {
+  const test::StereoRig rig;
+  Pose right = rig.BodyFromLeftOptical();
+  right.translation() += right.linear() * Vec3(rig.camera.baseline, 0, 0);
+  const StereoRectifier r(Camera(rig.camera, rig.BodyFromLeftOptical()),
+                          Camera(rig.camera, right));
+  EXPECT_TRUE(r.passthrough());
+  EXPECT_NEAR(r.camera().baseline, rig.camera.baseline, 1e-12);
+  EXPECT_TRUE(r.bodyFromRectifiedLeft().isApprox(rig.BodyFromLeftOptical()));
+}
+
+TEST(StereoRectifierTest, RectifiesAConvergedDistortedPair) {
+  const test::StereoRig rig;
+  EurocSensor left = Camera(rig.camera, Pose::Identity());
+  left.distortion_coefficients = {-0.1, 0.01, 0, 0};
+  Pose T_right = Pose::Identity();
+  T_right.linear() = ExpSO3(Vec3(0.0, -0.03, 0.01));  // toed in a little
+  T_right.translation() = Vec3(0.1, 0.002, -0.001);
+  EurocSensor right = left;
+  right.T_BS = T_right;
+  const StereoRectifier r(left, right);
+  EXPECT_FALSE(r.passthrough());
+  EXPECT_NEAR(r.camera().baseline, T_right.translation().norm(), 1e-9);
+  // The rectified left camera points along the baseline's normal: its x
+  // axis is the baseline direction in the body
+  const Vec3 x_axis = r.bodyFromRectifiedLeft().linear().col(0);
+  EXPECT_NEAR(x_axis.dot(T_right.translation().normalized()), 1.0, 1e-9);
+  cv::Mat img(rig.camera.height, rig.camera.width, CV_8UC1, cv::Scalar(100));
+  cv::Mat lo, ro;
+  r.Rectify(img, img, lo, ro);
+  EXPECT_EQ(lo.size(), img.size());
+}
+
+TEST(StereoRectifierTest, KeepsAFisheyeLensFocalLength) {
+  // TUM-VI's 512x512 equidistant cameras (190 px focal, ~190 deg view)
+  EurocSensor left;
+  left.intrinsics = {190.98, 190.97, 254.93, 256.90};
+  left.distortion_model = "equidistant";
+  left.distortion_coefficients = {0.0035, 0.0007, -0.0021, 0.0002};
+  left.width = left.height = 512;
+  EurocSensor right = left;
+  right.intrinsics = {190.44, 190.43, 252.60, 254.92};
+  right.T_BS.translation() = Vec3(0.101, 0.002, 0.001);
+  const StereoRectifier r(left, right);
+  EXPECT_FALSE(r.passthrough());
+  EXPECT_NEAR(r.camera().fx, 190.43, 0.5);
+  EXPECT_NEAR(r.camera().baseline, right.T_BS.translation().norm(), 1e-9);
+  // The centre of the rectified image still sees the scene
+  cv::Mat img(512, 512, CV_8UC1, cv::Scalar(100));
+  cv::Mat lo, ro;
+  r.Rectify(img, img, lo, ro);
+  EXPECT_EQ(lo.at<uint8_t>(256, 256), 100);
+  EXPECT_EQ(ro.at<uint8_t>(256, 256), 100);
+}
+
+TEST(StereoRectifierTest, RejectsALeftHandedPair) {
+  const test::StereoRig rig;
+  Pose T_right = Pose::Identity();
+  T_right.translation() = Vec3(-0.1, 0, 0);
+  EXPECT_THROW(StereoRectifier(Camera(rig.camera, Pose::Identity()),
+                               Camera(rig.camera, T_right)),
+               std::invalid_argument);
+}
+
+// The whole replay path on a synthetic dataset written in the EuRoC layout:
+// render, simulate an IMU, write, read back, rectify, run modes a and b,
+// and score against the ground truth.
+TEST(ReplayTest, ReplaysASyntheticEurocDataset) {
+  TempDir dir("vio-replay");
+  const test::Room room;
+  const test::Path path;
+  const test::StereoRig rig;
+  const ImuPreset preset = ImuPreset::Load(kPresets, "systemcore");
+
+  Pose T_right = rig.BodyFromLeftOptical();
+  T_right.translation() += T_right.linear() * Vec3(rig.camera.baseline, 0, 0);
+  EurocSensor imu0;
+  imu0.sensor_type = "imu";
+  imu0.rate_hz = preset.model.rate_hz;
+  imu0.gyroscope_noise_density = preset.model.gyro_noise_density;
+  imu0.gyroscope_random_walk = preset.model.gyro_bias_random_walk;
+  imu0.accelerometer_noise_density = preset.model.accel_noise_density;
+  imu0.accelerometer_random_walk = preset.model.accel_bias_random_walk;
+  constexpr double kSeconds = 4.0, kFps = 30.0;
+  {
+    EurocWriter writer(dir.path().string(),
+                       Camera(rig.camera, rig.BodyFromLeftOptical()),
+                       Camera(rig.camera, T_right), imu0,
+                       R"({"format": "photonvision-vio-dataset", "version": 1,
+ "source": "vio-core ReplayTest", "license": "GPL-3.0", "seed": 1,
+ "stereo": {"trigger": "hardware", "baseline_m": 0.12},
+ "imu_model": "systemcore", "notes": "rendered room, Lissajous path"})");
+    ImuSimulator sim(preset, 1);
+    const double imu_dt = 1.0 / preset.model.rate_hz;
+    for (int i = 0; i * imu_dt <= kSeconds + 0.1; ++i) {
+      const double t = i * imu_dt;
+      const Pose T = path.At(t);
+      writer.AddImu(sim.Sample(
+          static_cast<int64_t>(std::llround(t * 1e9)) + 1'000'000'000,
+          path.AngularVelocityBody(t),
+          SpecificForce(T.linear(), path.AccelerationWorld(t)),
+          Yaw(T.linear())));
+    }
+    for (int k = 0; k <= kSeconds * kFps; ++k) {
+      const double t = k / kFps;
+      const int64_t t_ns = std::llround(t * 1e9) + 1'000'000'000;
+      const Pose T = path.At(t);
+      writer.AddFrame(t_ns, rig.Render(room, T, false),
+                      rig.Render(room, T, true));
+      constexpr double h = 1e-4;
+      writer.AddGroundTruth(
+          {t_ns, T,
+           Vec3((path.At(t + h).translation() - path.At(t - h).translation()) /
+                (2 * h))});
+    }
+  }
+
+  const EurocDataset dataset(dir.path().string());
+  ASSERT_EQ(dataset.frames().size(), static_cast<size_t>(kSeconds * kFps + 1));
+  ASSERT_FALSE(dataset.imu().empty());
+  ASSERT_EQ(dataset.imuModel().value_or(""), "systemcore");
+
+  ReplayOptions options;
+  options.vo.pixel_sigma = 0.15;  // rendered images, as StereoOdometryTest
+  options.presets_path = kPresets;
+  const ReplayResult vo = RunReplay(dataset, options);
+  options.mode = ReplayOptions::Mode::kVio;
+  const ReplayResult vio = RunReplay(dataset, options);
+
+  double length = 0.0;
+  for (size_t i = 1; i < dataset.groundTruth().size(); ++i) {
+    length += (dataset.groundTruth()[i].T_world_body.translation() -
+               dataset.groundTruth()[i - 1].T_world_body.translation())
+                  .norm();
+  }
+  std::printf(
+      "Replay of a %.1f m synthetic EuRoC dataset: VO ATE %.4f m (RPE drift "
+      "%.2f %%), VIO ATE %.4f m (RPE drift %.2f %%), %.1f ms/frame\n",
+      length, vo.ate.rmse, vo.rpe.drift_percent, vio.ate.rmse,
+      vio.rpe.drift_percent, vo.mean_frame_ms);
+  EXPECT_TRUE(vo.has_ground_truth);
+  EXPECT_EQ(vo.frames, static_cast<int>(dataset.frames().size()));
+  EXPECT_EQ(vo.pnp_failures, 0);
+  EXPECT_LT(vo.ate.rmse, 0.01 * length);
+  EXPECT_LT(vio.ate.rmse, 0.01 * length);
+  EXPECT_LT(vio.rejected_updates, 3);
+
+  const std::string tum = (dir.path() / "vio.tum").string();
+  WriteTum(tum, vio.trajectory);
+  EXPECT_EQ(ReadTum(tum).size(), vio.trajectory.size());
+}
+
+}  // namespace
+}  // namespace vio

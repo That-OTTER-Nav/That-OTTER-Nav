@@ -51,3 +51,38 @@ def test_augment_photometric_is_reproducible(tmp_path):
     a = (tmp_path / "a/mav0/cam0/data" / f).read_bytes()
     assert a == (tmp_path / "b/mav0/cam0/data" / f).read_bytes()
     assert a != (src / "mav0/cam0/data" / f).read_bytes()
+
+
+def test_inserted_tags_blur_over_the_camera_under_tests_exposure(tmp_path):
+    src = _pretag(tmp_path)
+    layout = tmp_path / "layout.json"
+    layout.write_text(json.dumps(fields.field_layout_json(fields.load_field(2024))))
+    quiet = dict(log=lambda *_: None)
+    augment.insert_tags(src, tmp_path / "sharp", layout, exposure_s=0.0, **quiet)
+    augment.insert_tags(src, tmp_path / "blur", layout, exposure_s=0.03, sensor="ov9281", **quiet)
+    meta = json.loads((tmp_path / "blur/photonvision.json").read_text())
+    assert meta["augmentations"][-1]["tag_exposure_s"] == 0.03
+    rows = [r for r in (src / "mav0/cam0/data.csv").read_text().splitlines() if r and not r.startswith("#")]
+    import cv2
+
+    sharp_grad = blur_grad = 0.0
+    for r in rows[10:20]:
+        f = r.split(",")[1]
+        o = cv2.imread(str(src / "mav0/cam0/data" / f), 0).astype(float)
+        a = cv2.imread(str(tmp_path / "sharp/mav0/cam0/data" / f), 0).astype(float)
+        b = cv2.imread(str(tmp_path / "blur/mav0/cam0/data" / f), 0).astype(float)
+        tag = cv2.dilate(((a != o) | (b != o)).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+        # Gradient energy: a blurred edge keeps its summed |gradient| but loses energy
+        sharp_grad += (cv2.Sobel(a, cv2.CV_64F, 1, 0) ** 2 + cv2.Sobel(a, cv2.CV_64F, 0, 1) ** 2)[tag].sum()
+        blur_grad += (cv2.Sobel(b, cv2.CV_64F, 1, 0) ** 2 + cv2.Sobel(b, cv2.CV_64F, 0, 1) ** 2)[tag].sum()
+    assert blur_grad < 0.85 * sharp_grad  # the moving robot smears the tags' edges
+    rep = validate.validate(tmp_path / "blur", **quiet)
+    assert rep["detections"] >= 10
+
+
+def test_tag_exposure_refuses_rolling_shutters():
+    import pytest
+
+    assert augment.tag_exposure() == 1e-3
+    with pytest.raises(ValueError):
+        augment.tag_exposure(1e-3, sensor="ov5647_rolling")

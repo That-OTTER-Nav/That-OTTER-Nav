@@ -2,11 +2,12 @@
 
 Download, conversion and augmentation tooling for benchmark datasets. See [PLAN.md](../../PLAN.md), Phase 4.
 
-- Candidates: EuRoC MAV, TUM-VI, KITTI, PennCOSYVIO, A-SVIO, AirMuseum (needs adaptation)
+- Datasets: EuRoC MAV, KITTI, TUM-VI (rooms), PennCOSYVIO converted and benchmarked. A-SVIO is a localization method, not a public dataset; AirMuseum needs an IEEE DataPort login (free account), so it is not fetched
 - Common format: images + CSV IMU + CSV ground truth + calibration YAML, in the EuRoC/ASL layout: see [FORMAT.md](FORMAT.md)
 - Augmentation: synthetic FRC IMU streams from ground truth, AprilTag insertion from ground truth
+- [imu_models.py](imu_models.py): the FRC/FTC IMU presets of [vio-core/imu-presets.json](../../vio-core/imu-presets.json) and a simulator that draws the same stream as vio-core's C++ one for a given seed. Tests: `python -m pytest devTools/datasets`
 
-Dataset files are stored under `devTools/datasets/data/`, which is git-ignored.
+Large datasets live outside the repo, in the folder `$VIO_DATA` names (here `F:\vio-data`). [fetch_datasets.py](fetch_datasets.py) downloads EuRoC (only each sequence's ASL zip, out of ETH's per-environment archives, CRC-checked), KITTI odometry, TUM-VI and PennCOSYVIO there, converting the last two into the EuRoC layout: `python devTools/datasets/fetch_datasets.py --root F:/vio-data euroc kitti tumvi penncosyvio`. [check_imu.py](check_imu.py) checks a EuRoC sequence's IMU against the raw Vicon/Leica tracker (rates, gaps, gyro and accelerometer fits, tracker clock offset). [run_sweep.py](run_sweep.py) runs `vioReplay` over every downloaded sequence (EuRoC, TUM-VI and PennCOSYVIO in modes a and b, with and without bundle adjustment; KITTI 00-10 with and without) and writes `results.md` and `results.json`. The `vioconv` converters below keep their data in `devTools/datasets/data/`, which is git-ignored.
 
 ## Converters (`vioconv`)
 
@@ -27,6 +28,25 @@ python -m vioconv euroc all                         # -> data/converted/euroc_<s
 - **Converted so far:** V1_01_easy (2912 stereo pairs, 146 s), V1_02_medium (1710, 85 s),
   V1_03_difficult (2149, 107 s): cameras 20 Hz, IMU 200 Hz, Vicon ground truth 200 Hz covering
   97–99% of frames.
+- **TUM-VI** (CC BY 4.0, [vioconv/tumvi.py](vioconv/tumvi.py)). The six room sequences of the
+  512x512 EuRoC export (1.4–1.8 GB each, md5-checked): the only ones with motion capture over the
+  whole run. They come in the ASL layout without sensor.yaml files; conversion writes them from
+  TUM's Kalibr camchain (equidistant fisheye, T_cam_imu inverted to T_BS) and imu_config.yaml, and
+  copies mocap0 (already the IMU's pose) to state_groundtruth_estimate0. 111–144 s each, OptiTrack
+  ~110 Hz covering 99–100% of frames. Images are 16-bit PNGs; the replay reads them as 8-bit.
+- **PennCOSYVIO** ([vioconv/penncosyvio.py](vioconv/penncosyvio.py); no license stated, cite
+  Pfrommer et al., ICRA 2017). The VI-sensor tar (10.5 GB, frames + imu.txt + ROS bags, from Penn),
+  the Kalibr stereo calibration (project site) and the ground truth (GitHub); Penn lists no
+  checksums, so the fetcher checks SHA-256 values of the first copies. Four sequences (as, af, bs,
+  bf; 96–167 s), ground truth from AprilTags seen by a GoPro rig (~10 cm, 30 Hz). Conversion moves
+  the ground truth from the rig body to the IMU with the site's extrinsics, and reorders imu.txt
+  (accel first) into ASL order. Checked: the ground truth's rotation rate against the gyro gives
+  zero lag, a 0.98 scale and IMU axes within ~1 deg of the extrinsics, and the VO's rotation rate
+  matches the gyro at zero lag (correlation ≥ 0.99), so the nominal frame times (exactly 50 ms
+  apart) are right. Against 30 Hz ground truth the replay's 5 ms matching scores about a third of
+  the frames, spread over the whole run.
+  The VI-sensor cameras also see the site's 36h11 tags: at least one in ~35% of frames, up to 5.
+  With the tag map (not in the archives fetched), these could test tag fusion on real images.
 - **Tags in EuRoC.** `frcsim augment tags data/converted/euroc_V1_01_easy DST --layout auto
   --occlusion` places AprilTags on the room's real flat surfaces from stereo and inserts them with
   ground-truth poses (see `devTools/sim/README.md`, *Tags in real datasets*). On V1_01_easy

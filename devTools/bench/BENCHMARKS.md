@@ -1,0 +1,157 @@
+# Benchmarks: vio-core against published VIO results (2026-12-24)
+
+With its default settings, our stereo VIO averages **0.055 m** ATE on EuRoC's eight Machine Hall
+and Vicon Room 1 sequences; ORB-SLAM3 stereo-inertial averages 0.039 m and BASALT
+0.058 m. On TUM-VI's rooms most of our gain comes from recognising places seen
+before: 0.027 m with it and 0.143 m without, against 0.063 m for OKVIS and 0.010 m for
+ORB-SLAM3.
+
+ATE is the RMS position error in metres after an SE(3) alignment (rotation and translation, no
+scale); lower is better. Our numbers are one run each, on a desktop. Published numbers are as the
+cited papers report them. The data, with the source of every figure, is in
+[odometry.csv](benchmarks/odometry.csv) and [tags.csv](benchmarks/tags.csv). Accuracy and cost of
+each option: [ABLATION.md](ABLATION.md).
+
+"Ours, previous settings" is `--baseline` started at the ground-truth pose and velocity, so it isn't
+like-for-like with the other rows, which start without any ground truth.
+
+## EuRoC MAV
+
+A drone in a machine hall (MH) and two Vicon rooms (V1, V2). Over all 11 sequences we average
+0.092 m against 0.035 m for ORB-SLAM3; most of that gap is V2_03, a dark and violent flight. A
+dash is a sequence the system failed or didn't report.
+
+| System | Loop closure | Mean, MH + V1 | Mean, all 11 | MH_01 | MH_02 | MH_03 | MH_04 | MH_05 | V1_01 | V1_02 | V1_03 | V2_01 | V2_02 | V2_03 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ours (VIO) | place recognition | 0.055 | 0.092 | 0.061 | 0.103 | 0.049 | 0.058 | 0.061 | 0.038 | 0.028 | 0.037 | 0.066 | 0.073 | 0.435 |
+| Ours (VIO), no place recognition | no | 0.064 | 0.113 | 0.057 | 0.066 | 0.042 | 0.074 | 0.103 | 0.046 | 0.053 | 0.070 | 0.048 | 0.090 | 0.598 |
+| Ours, previous settings (VIO) | no | 0.081 | 0.685 | 0.088 | 0.044 | 0.077 | 0.104 | 0.136 | 0.048 | 0.042 | 0.111 | 2.026 | 0.526 | 4.332 |
+| Ours (VO) | place recognition | 0.116 | 0.725 | 0.049 | 0.076 | 0.048 | 0.198 | 0.131 | 0.053 | 0.116 | 0.255 | 0.139 | 0.147 | 6.758 |
+| ORB-SLAM3 (stereo-inertial) | yes | 0.039 | 0.035 | 0.036 | 0.033 | 0.035 | 0.051 | 0.082 | 0.038 | 0.014 | 0.024 | 0.032 | 0.014 | 0.024 |
+| ORB-SLAM3 (stereo) | yes | 0.041 | 0.084 | 0.029 | 0.019 | 0.024 | 0.085 | 0.052 | 0.035 | 0.025 | 0.061 | 0.041 | 0.028 | 0.521 |
+| BASALT (stereo-inertial) | no | 0.058 | – | 0.080 | 0.060 | 0.050 | 0.100 | 0.080 | 0.040 | 0.020 | 0.030 | 0.030 | 0.020 | – |
+| SVO (stereo) | no | 0.103 | 0.159 | 0.040 | 0.070 | 0.270 | 0.170 | 0.120 | 0.040 | 0.040 | 0.070 | 0.050 | 0.090 | 0.790 |
+| VINS-Mono (mono-inertial) | yes | 0.103 | 0.110 | 0.084 | 0.105 | 0.074 | 0.122 | 0.147 | 0.047 | 0.066 | 0.180 | 0.056 | 0.090 | 0.244 |
+| Kimera (stereo-inertial) | unknown | 0.119 | 0.119 | 0.080 | 0.090 | 0.110 | 0.150 | 0.240 | 0.050 | 0.110 | 0.120 | 0.070 | 0.100 | 0.190 |
+| VINS-Fusion (stereo-inertial) | unknown | 0.158 | 0.138 | 0.166 | 0.152 | 0.125 | 0.280 | 0.284 | 0.076 | 0.069 | 0.114 | 0.066 | 0.091 | 0.096 |
+| OKVIS (mono-inertial) | no | 0.245 | 0.231 | 0.160 | 0.220 | 0.240 | 0.340 | 0.470 | 0.090 | 0.200 | 0.240 | 0.130 | 0.160 | 0.290 |
+| ROVIO (mono-inertial) | no | 0.258 | 0.224 | 0.210 | 0.250 | 0.250 | 0.490 | 0.520 | 0.100 | 0.100 | 0.140 | 0.120 | 0.140 | 0.140 |
+| MSCKF (mono-inertial) | no | 0.395 | 0.414 | 0.420 | 0.450 | 0.230 | 0.370 | 0.480 | 0.340 | 0.200 | 0.670 | 0.100 | 0.160 | 1.130 |
+
+## TUM-VI rooms
+
+A hand-held fisheye stereo rig. Each sequence keeps returning to the same small room, which is where
+place recognition helps most.
+
+| System | Loop closure | Mean | room1 | room2 | room3 | room4 | room5 | room6 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Ours (VIO) | place recognition | 0.027 | 0.024 | 0.026 | 0.016 | 0.031 | 0.046 | 0.016 |
+| Ours (VIO), no place recognition | no | 0.143 | 0.218 | 0.093 | 0.093 | 0.128 | 0.223 | 0.100 |
+| Ours, previous settings (VIO) | no | 0.175 | 0.245 | 0.145 | 0.116 | 0.143 | 0.274 | 0.131 |
+| Ours (VO) | place recognition | 0.703 | 1.241 | 0.150 | 0.349 | 0.270 | 2.179 | 0.029 |
+| ORB-SLAM3 (stereo-inertial) | yes | 0.010 | 0.010 | 0.010 | 0.010 | 0.010 | 0.010 | 0.010 |
+| ORB-SLAM3 (mono-inertial) | yes | 0.018 | 0.010 | 0.020 | 0.040 | 0.010 | 0.020 | 0.010 |
+| OKVIS (mono-inertial) | no | 0.063 | 0.060 | 0.110 | 0.070 | 0.030 | 0.070 | 0.040 |
+| BASALT (stereo-inertial) | no | 0.082 | 0.090 | 0.070 | 0.130 | 0.050 | 0.130 | 0.020 |
+| VINS-Mono (mono-inertial) | yes | 0.095 | 0.070 | 0.070 | 0.110 | 0.040 | 0.200 | 0.080 |
+| ROVIO (mono-inertial) | no | 0.150 | 0.160 | 0.330 | 0.150 | 0.090 | 0.120 | 0.050 |
+
+## PennCOSYVIO
+
+A hand-held rig walking about 150 m from outdoors into a glass-walled building. We found no published
+per-sequence results for its stereo sensor. The only outside number is Google Tango's VIO on `af`, a
+different device with a rolling-shutter camera. Ground truth is accurate to about 10 cm. The new
+settings make little difference here: the walks rarely return to a place, and VO alone still drifts
+by metres.
+
+| System | Mean | as | af | bs | bf |
+|---|---:|---:|---:|---:|---:|
+| Ours (VIO) + AprilTag map | 0.286 | 0.226 | 0.245 | 0.185 | 0.489 |
+| Ours (VO) + AprilTag map | 0.361 | 0.180 | 0.442 | 0.173 | 0.650 |
+| Ours, previous settings (VIO) | 0.641 | 0.695 | 0.563 | 0.768 | 0.538 |
+| Ours (VIO) | 0.661 | 0.804 | 0.588 | 0.756 | 0.497 |
+| Ours (VIO), no place recognition | 0.736 | 0.878 | 0.641 | 0.928 | 0.497 |
+| Ours (VO) | 3.769 | 1.961 | 4.169 | 3.312 | 5.633 |
+| Google Tango (proprietary VIO) | – | – | 2.497 | – | – |
+
+The AprilTag rows use the site's surveyed tag map, so they are localization rather than odometry.
+They start at the ground-truth pose: without it the filter has no field position until its first
+tag, and a whole-run average would mostly measure the wait.
+
+## AprilTag detection: PhotonVision and NAPA
+
+Every image of all four PennCOSYVIO sequences and three EuRoC sequences (MH_04, V1_01, V1_03), both
+cameras. No detector reported an ID that isn't on the map.
+
+**PennCOSYVIO, real tags.** PhotonVision's default finds 60.4 % of the confirmed tag views, NAPA
+75.1 %, or 89.6 % with its fine search, in a small fraction of the time.
+
+| Detector | Tag views found | Recall | Edge error (mm) | ms per image |
+|---|---:|---:|---:|---:|
+| PhotonVision default | 9,760 | 60.4 % | 6.8 | 10.69 |
+| PhotonVision, no margin filter | 11,020 | 68.2 % | 6.8 | 10.69 |
+| PhotonVision, decimate 2 | 6,149 | 37.9 % | 6.4 | 3.01 |
+| NAPA default | 12,130 | 75.1 % | 4.9 | 0.20 |
+| NAPA fine search | 14,448 | 89.6 % | 5.3 | 0.26 |
+| NAPA edge fit | 12,130 | 75.1 % | 4.6 | 0.21 |
+
+**EuRoC, tags drawn in.** NAPA finds fewer tags than PhotonVision but places their corners more
+accurately.
+
+| Detector | Tag views found | Corner error (px) | Edge error (mm) |
+|---|---:|---:|---:|
+| PhotonVision default | 19,011 | 0.127 | 4.1 |
+| PhotonVision, no margin filter | 19,014 | 0.127 | 4.1 |
+| PhotonVision, decimate 2 | 13,593 | 0.121 | 3.9 |
+| NAPA default | 17,038 | 0.086 | 1.9 |
+| NAPA fine search | 17,694 | 0.087 | 2.0 |
+| NAPA edge fit | 17,038 | 0.090 | 2.1 |
+
+- A tag view is one tag in one image. It is confirmed when any detector found it within 40 px of
+  where the tag map puts it, so recall is relative: tags that every detector missed aren't counted.
+- Errors are the mean over sequences of each sequence's median. Edge error triangulates a tag's
+  corners from both cameras and compares its sides with the real size, on tags that PhotonVision's
+  default also found, within 4 m.
+- Times are medians on one desktop thread with nothing else running: compare detectors with them,
+  not boards.
+- "No margin filter" drops PhotonVision's decision-margin cutoff of 35.
+
+## What is and isn't like-for-like
+
+- **Alignment: like-for-like.** SE(3) without scale, as ORB-SLAM3 uses for everything except pure
+  monocular, which is left out here.
+- **Loop closure: partly.** ORB-SLAM3 and VINS-Mono close loops and reuse their maps. Our default
+  recognises places seen in the same run and corrects the pose, but doesn't re-optimise the past
+  trajectory. Compare "no place recognition" with OKVIS, ROVIO, MSCKF and BASALT.
+- **Sensors: they favour us.** The OKVIS, ROVIO, MSCKF and VINS-Mono figures are monocular-inertial;
+  we use stereo, which gives scale directly.
+- **Runs: they favour the others.** ORB-SLAM3 reports the median of 10 runs on EuRoC and 3 on TUM-VI.
+- **Trajectory scored.** BASALT's EuRoC figures cover keyframes only; ours and ORB-SLAM3's cover
+  every frame. On EuRoC we score against `state_groundtruth_estimate0`, which we take to be the
+  "processed GT" ORB-SLAM3 refers to.
+- **Tuning: it favours us a little.** The defaults were chosen on MH_02, V1_03, V2_01, room1 and as,
+  and one setting came from looking at MH_01. The same settings run on every sequence, with IMU noise
+  at 10 times the datasheet values as margin for robot vibration.
+- **Speed: not compared.** Nothing has been timed on the Orange Pi 5 yet.
+- **PennCOSYVIO metric.** The dataset's tool weights each pose's error by the time step before it,
+  which at a constant frame rate equals our per-pose RMS. The Tango figure is that tool's example
+  output, with scale not applied.
+
+## Reproducing
+
+```
+vioReplay DATASET --mode vio --imu-noise-scale 10 --no-gt-start                  # Ours (VIO)
+vioReplay DATASET --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse   # no place recognition
+vioReplay DATASET --mode vo --no-gt-start                                        # Ours (VO)
+vioReplay DATASET --mode vio --imu-noise-scale 10 --tags                         # VIO + AprilTag map
+python -m pvbench tags DATASET... --out DIR                                      # tag detection
+```
+
+## Sources
+
+- Campos et al., "ORB-SLAM3", IEEE T-RO 2021 ([arXiv 2007.11898](https://arxiv.org/abs/2007.11898)),
+  Tables II and III; it takes the OKVIS, ROVIO and MSCKF figures on EuRoC from Delmerico &
+  Scaramuzza 2018, and the non-ORB-SLAM3 figures on TUM-VI from the TUM-VI authors.
+- Pfrommer et al., "PennCOSYVIO", ICRA 2017, and its
+  [benchmarking page](https://daniilidis-group.github.io/penncosyvio/benchmarking).
+- [NAPA](https://github.com/zwatx/NAPA) (napa-vision 1.1.0) by Zachary Wilson.

@@ -27,7 +27,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
  * <p>Core selections are "default" (don't pin), "big", "little", "all", or an explicit list such as
  * "4-7" or "0,2". On a machine without LITTLE cores, "little" falls back to all cores.
  *
- * <p>Example for an Orange Pi 5B, vision on the A76 cores and housekeeping on the A55 cores:
+ * <p>Example for an Orange Pi 5, vision on the A76 cores and housekeeping on the A55 cores:
  *
  * <pre>{"visionCores": "big", "vioCores": "big", "backgroundCores": "little"}</pre>
  */
