@@ -118,6 +118,26 @@ delivers a fresh value and the in-band vibration while driving. Results (2026-12
 - Logs record what reaches the roboRIO (mostly fused yaw at 50–250 Hz, after the device's own
   filtering), so short-τ values describe the device as FRC robots use it.
 
+### Gyro yaw error in matches
+
+`python -m vioconv gyroyaw` (`vioconv/gyroyaw.py`, writes `results/gyro_yaw.json`) compares gyro
+yaw with AprilTag yaw through whole matches: 53 of 3467's (Pigeon 2, 2026) and 13 of 2204's
+(ADIS16470, 2024). It uses frames where the robot barely turns, takes medians over 5 s, and fits
+drift and scale together, because a scale error looks like drift when a robot turns mostly one way.
+
+| | Drift while playing, median / p90 | Scale error, median / p90 | Start to end of match, median / max |
+|---|---|---|---|
+| Pigeon 2, 34 matches | 0.009 / 0.023 deg/s | 0.15 / 0.26 % | 1.4 / 7.3 deg |
+| Pigeon 2, 19 matches with the scale off | 0.006 / 0.019 deg/s | 1.02 / 1.13 % | 7.7 / 29 deg |
+| ADIS16470, 13 matches | 0.080 / 0.115 deg/s | 0.18 / 0.59 % (6) | 9.2 / 14.8 deg |
+
+- The 19 matches are nearly all from one event (April 4-5); by the next one the error was gone.
+  Turning a robot ten times and reading the gyro shows a scale error directly.
+- Hits leave no measurable yaw step: 0.97 deg RMS across 152 of them, 0.96 deg at quiet moments.
+  The logged acceleration never exceeds 2.8 g, so harder hits may not show at full strength.
+- navX: no usable tag poses in its logs, so not measured while playing.
+- Drift while playing is well above drift while still (previous table), which the devices zero.
+
 ### Driving statistics and traces
 
 `vioconv/motionstats.py` measures speed, profile acceleration (0.5 s window, because logged
