@@ -47,6 +47,20 @@ run() {  # run <suite> <command...>
     fi
 }
 
+run_gtest() {  # run_gtest <dir> <test program> <shards>: fails if any shard fails
+    local dir=$1 exe=$2 n=$3 tmp rc=0 i pids=()
+    tmp=$(mktemp -d)
+    for ((i = 0; i < n; i++)); do
+        (cd "$dir" && GTEST_TOTAL_SHARDS=$n GTEST_SHARD_INDEX=$i LD_LIBRARY_PATH=. "./$exe") \
+            > "$tmp/$i.log" 2>&1 &
+        pids+=($!)
+    done
+    for ((i = 0; i < n; i++)); do wait "${pids[$i]}" || { rc=1; echo "shard $i failed" >> "$tmp/$i.log"; }; done
+    for ((i = 0; i < n; i++)); do cat "$tmp/$i.log"; done
+    rm -rf "$tmp"
+    return $rc
+}
+
 has() { [[ " ${SUITES[*]} " == *" $1 "* ]]; }
 
 if has java; then
@@ -83,7 +97,9 @@ if has cpp; then
         vio-core:viocoreTest:release; do
         build=${mod##*:}; mod=${mod%:*}
         dir="${mod%%:*}/build/install/${mod##*:}/$plat/$build/lib"
-        run "cpp-${mod##*:}" bash -c "cd '$dir' && LD_LIBRARY_PATH=. ./${mod##*:}"
+        # vio-core's tests are slow, more so under QEMU: run them as parallel shards
+        shards=$([ "${mod##*:}" = viocoreTest ] && echo 5 || echo 1)
+        run "cpp-${mod##*:}" run_gtest "$dir" "${mod##*:}" "$shards"
         grep -E '^\[  (PASSED|FAILED) ' "/out/cpp-${mod##*:}.log" | sed 's/^/   /' | tee -a "$SUMMARY"
     done
 fi
@@ -91,8 +107,8 @@ fi
 if has python; then
     VENV=/work/venv
     [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"
-    run python-setup "$VENV/bin/pip" install -q -e photon-lib/py pytest
-    run python "$VENV/bin/python" -m pytest --import-mode=importlib -q -p no:cacheprovider \
+    run python-setup "$VENV/bin/pip" install -q -e photon-lib/py pytest scipy pyyaml
+    run python env PYTHONPATH=devTools/datasets "$VENV/bin/python" -m pytest --import-mode=importlib -q -p no:cacheprovider \
         photon-lib/py/test/ devTools/testing/test_coverage_gate.py devTools/datasets/
     tail -1 /out/python.log | sed 's/^/   /' | tee -a "$SUMMARY"
 fi
