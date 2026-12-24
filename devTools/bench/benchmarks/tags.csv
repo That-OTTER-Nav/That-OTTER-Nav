@@ -1,0 +1,43 @@
+set,sequence,detector,images,tag_views,confirmed_found,confirmed_views,recall,false_ids,off_map,corner_err_px_median,edge_err_mm_median_common,ms_per_image
+PennCOSYVIO (real tags),as,PhotonVision default,6218,3124,3124,5152,0.6064,0,0,,6.362,11.403
+PennCOSYVIO (real tags),as,"PhotonVision, no margin filter",6218,3491,3491,5152,0.6776,0,0,,6.362,11.388
+PennCOSYVIO (real tags),as,"PhotonVision, decimate 2",6218,1997,1997,5152,0.3876,0,0,,5.559,3.272
+PennCOSYVIO (real tags),as,NAPA default,6218,3944,3944,5152,0.7655,0,0,,4.234,0.193
+PennCOSYVIO (real tags),as,NAPA fine search,6218,4652,4652,5152,0.903,0,0,,4.399,0.254
+PennCOSYVIO (real tags),as,NAPA edge fit,6218,3944,3944,5152,0.7655,0,0,,3.888,0.199
+PennCOSYVIO (real tags),af,PhotonVision default,3852,2124,2124,3355,0.6331,0,0,,7.318,10.605
+PennCOSYVIO (real tags),af,"PhotonVision, no margin filter",3852,2366,2366,3355,0.7052,0,0,,7.318,10.529
+PennCOSYVIO (real tags),af,"PhotonVision, decimate 2",3852,1253,1253,3355,0.3735,0,0,,6.615,2.978
+PennCOSYVIO (real tags),af,NAPA default,3852,2526,2526,3355,0.7529,0,0,,5.745,0.216
+PennCOSYVIO (real tags),af,NAPA fine search,3852,3011,3011,3355,0.8975,0,0,,6.342,0.282
+PennCOSYVIO (real tags),af,NAPA edge fit,3852,2526,2526,3355,0.7529,0,0,,5.538,0.241
+PennCOSYVIO (real tags),bs,PhotonVision default,6680,3042,3025,4935,0.613,0,17,,7.994,10.713
+PennCOSYVIO (real tags),bs,"PhotonVision, no margin filter",6680,3477,3460,4935,0.7011,0,17,,7.994,10.747
+PennCOSYVIO (real tags),bs,"PhotonVision, decimate 2",6680,1966,1950,4935,0.3951,0,16,,7.843,2.993
+PennCOSYVIO (real tags),bs,NAPA default,6680,3649,3632,4935,0.736,0,17,,5.533,0.202
+PennCOSYVIO (real tags),bs,NAPA fine search,6680,4388,4371,4935,0.8857,0,17,,5.905,0.257
+PennCOSYVIO (real tags),bs,NAPA edge fit,6680,3649,3632,4935,0.736,0,17,,5.221,0.206
+PennCOSYVIO (real tags),bf,PhotonVision default,4058,1470,1367,2528,0.5407,0,103,,5.564,10.021
+PennCOSYVIO (real tags),bf,"PhotonVision, no margin filter",4058,1686,1575,2528,0.623,0,111,,5.564,10.09
+PennCOSYVIO (real tags),bf,"PhotonVision, decimate 2",4058,933,854,2528,0.3378,0,79,,5.393,2.788
+PennCOSYVIO (real tags),bf,NAPA default,4058,2011,1896,2528,0.75,0,115,,4.149,0.189
+PennCOSYVIO (real tags),bf,NAPA fine search,4058,2397,2277,2528,0.9007,0,120,,4.419,0.252
+PennCOSYVIO (real tags),bf,NAPA edge fit,4058,2011,1895,2528,0.7496,0,116,,3.672,0.193
+EuRoC (inserted tags),MH_04_difficult,PhotonVision default,4066,353,,,,0,0,0.1461,4.808,
+EuRoC (inserted tags),MH_04_difficult,"PhotonVision, no margin filter",4066,356,,,,0,0,0.1462,4.808,
+EuRoC (inserted tags),MH_04_difficult,"PhotonVision, decimate 2",4066,199,,,,0,0,0.1099,4.683,
+EuRoC (inserted tags),MH_04_difficult,NAPA default,4066,252,,,,0,0,0.1013,1.558,
+EuRoC (inserted tags),MH_04_difficult,NAPA fine search,4066,270,,,,0,0,0.1013,1.558,
+EuRoC (inserted tags),MH_04_difficult,NAPA edge fit,4066,252,,,,0,0,0.1097,1.953,
+EuRoC (inserted tags),V1_01_easy,PhotonVision default,5824,11887,,,,0,0,0.1212,3.519,
+EuRoC (inserted tags),V1_01_easy,"PhotonVision, no margin filter",5824,11887,,,,0,0,0.1212,3.519,
+EuRoC (inserted tags),V1_01_easy,"PhotonVision, decimate 2",5824,8113,,,,0,0,0.1274,3.107,
+EuRoC (inserted tags),V1_01_easy,NAPA default,5824,10611,,,,0,0,0.081,1.814,
+EuRoC (inserted tags),V1_01_easy,NAPA fine search,5824,11096,,,,0,0,0.0823,1.85,
+EuRoC (inserted tags),V1_01_easy,NAPA edge fit,5824,10611,,,,0,0,0.0839,1.891,
+EuRoC (inserted tags),V1_03_difficult,PhotonVision default,4298,6771,,,,0,0,0.1131,3.939,
+EuRoC (inserted tags),V1_03_difficult,"PhotonVision, no margin filter",4298,6771,,,,0,0,0.1131,3.939,
+EuRoC (inserted tags),V1_03_difficult,"PhotonVision, decimate 2",4298,5281,,,,0,0,0.1271,3.943,
+EuRoC (inserted tags),V1_03_difficult,NAPA default,4298,6175,,,,0,0,0.0758,2.44,
+EuRoC (inserted tags),V1_03_difficult,NAPA fine search,4298,6328,,,,0,0,0.0761,2.507,
+EuRoC (inserted tags),V1_03_difficult,NAPA edge fit,4298,6175,,,,0,0,0.075,2.37,
