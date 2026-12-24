@@ -351,14 +351,40 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     }
     if (tags) {
       const auto t_tags = std::chrono::steady_clock::now();
+      const auto detections = tags->Detect(dataset.Left(f));
       const TagLocalizer::Result tr =
-          tags->Localize(f.timestamp_ns, dataset.Left(f));
+          tags->Localize(f.timestamp_ns, detections);
+      // Yaw from the gyro where the tags pin it poorly. Not before the first
+      // full pose, which has to place the filter on the field.
+      const bool weak_yaw = tr.measurement
+                                ? tr.yaw_sigma > options.tag_gyro_yaw_deg *
+                                                     std::numbers::pi / 180.0
+                                : tr.rejected == "ambiguous";
+      const bool gyro_yaw = vio && options.tag_gyro_yaw_deg > 0.0 &&
+                            tr.known > 0 && weak_yaw && eskf->localized();
+      std::optional<PositionMeasurement> position;
+      if (gyro_yaw) {
+        position = tags->LocalizePosition(f.timestamp_ns, detections,
+                                          eskf->pose().linear());
+      }
       tag_ms += std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - t_tags)
                     .count();
       std::string what = tr.known ? tr.rejected : "";
       if (tr.known) ++result.tag_frames;
-      if (tr.measurement) {
+      if (gyro_yaw) {
+        if (!position) {
+          what = "position refused";
+          ++result.tag_refused;
+        } else if (eskf->UpdateFieldPosition(*position) ==
+                   UpdateResult::kApplied) {
+          what = "position applied";
+          ++result.tag_position_applied;
+        } else {
+          what = "position rejected";
+          ++result.tag_position_rejected;
+        }
+      } else if (tr.measurement) {
         const UpdateResult u =
             vio ? eskf->UpdateFieldPose(*tr.measurement)
                 : pose_filter->UpdateFieldPose(*tr.measurement);

@@ -24,11 +24,13 @@
 #include <map>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include <Eigen/QR>
 #include <frc/apriltag/AprilTagDetector.h>
 #include <opencv2/calib3d.hpp>
 #include <units/angle.h>
@@ -70,6 +72,40 @@ void Residuals(const Pose& T_wb, const Pose& T_bc,
     (*r)[2 * i] = p.x() / p.z() - obs[i].x;
     (*r)[2 * i + 1] = p.y() / p.z() - obs[i].y;
   }
+}
+
+// Camera position in the field from normalized observations, with its rotation
+// known: linear in the position, reweighted by depth so that it minimizes the
+// reprojection error. Returns false when a point is not in front.
+bool SolvePosition(const std::vector<Vec3>& world,
+                   const std::vector<cv::Point2d>& obs, const Mat3& R_wc,
+                   Vec3* c, Mat3* JtJ, double* squared_error) {
+  const int n = static_cast<int>(world.size());
+  const Mat3 R_cw = R_wc.transpose();
+  Eigen::MatrixXd A(2 * n, 3);
+  Eigen::VectorXd b(2 * n);
+  for (int i = 0; i < n; ++i) {
+    A.row(2 * i) = obs[i].x * R_cw.row(2) - R_cw.row(0);
+    A.row(2 * i + 1) = obs[i].y * R_cw.row(2) - R_cw.row(1);
+    b.segment<2>(2 * i) = A.middleRows<2>(2 * i) * world[i];
+  }
+  Eigen::VectorXd w = Eigen::VectorXd::Ones(2 * n);
+  for (int k = 0; k < 5; ++k) {
+    const Eigen::MatrixXd Aw = w.asDiagonal() * A;
+    const Eigen::VectorXd bw = w.asDiagonal() * b;
+    const Eigen::ColPivHouseholderQR<Eigen::MatrixXd> qr(Aw);
+    if (qr.rank() < 3) return false;
+    *c = qr.solve(bw);
+    for (int i = 0; i < n; ++i) {
+      const double z = R_cw.row(2).dot(world[i] - *c);
+      if (z < 0.05) return false;
+      w.segment<2>(2 * i).setConstant(1.0 / z);
+    }
+  }
+  const Eigen::MatrixXd J = w.asDiagonal() * A;
+  *JtJ = J.transpose() * J;
+  *squared_error = (w.asDiagonal() * (A * *c - b)).squaredNorm();
+  return true;
 }
 
 }  // namespace
@@ -209,6 +245,64 @@ std::vector<cv::Point2d> TagLocalizer::Normalize(
   return out;
 }
 
+std::vector<int> TagLocalizer::KnownCorners(
+    const std::vector<TagDetection>& detections, std::vector<Vec3>* world,
+    std::vector<cv::Point2d>* px) const {
+  std::vector<int> ids;
+  for (const auto& d : detections) {
+    if (!tags_.contains(d.id)) continue;
+    ids.push_back(d.id);
+    const auto c = Corners(d.id);
+    for (int i = 0; i < 4; ++i) {
+      world->push_back(c[i]);
+      px->push_back(d.corners[i]);
+    }
+  }
+  return ids;
+}
+
+std::optional<PositionMeasurement> TagLocalizer::LocalizePosition(
+    int64_t timestamp_ns, const std::vector<TagDetection>& detections,
+    const Mat3& R_world_body) const {
+  std::vector<Vec3> world;
+  std::vector<cv::Point2d> px;
+  if (KnownCorners(detections, &world, &px).empty()) return std::nullopt;
+  const std::vector<cv::Point2d> obs = Normalize(px);
+  Mat3 JtJ;
+  double e2 = 0.0;
+  // The body's position for a body rotation
+  auto solve = [&](const Mat3& R, Vec3* p) {
+    Vec3 c;
+    if (!SolvePosition(world, obs, R * camera_.T_BS.linear(), &c, &JtJ, &e2)) {
+      return false;
+    }
+    *p = c - R * camera_.T_BS.translation();
+    return true;
+  };
+  PositionMeasurement m;
+  m.timestamp_ns = timestamp_ns;
+  constexpr double eps = 1e-4;
+  for (int i = 0; i < 3; ++i) {
+    Vec3 plus, minus;
+    if (!solve(R_world_body * ExpSO3(eps * Vec3::Unit(i)), &plus) ||
+        !solve(R_world_body * ExpSO3(-eps * Vec3::Unit(i)), &minus)) {
+      return std::nullopt;
+    }
+    m.d_rotation.col(i) = (plus - minus) / (2 * eps);
+  }
+  if (!solve(R_world_body, &m.p_world_body)) return std::nullopt;
+  if (std::sqrt(e2 / world.size()) * fx_ > options_.max_rms_px) {
+    return std::nullopt;
+  }
+  const double dof = 2.0 * world.size() - 3.0;
+  const double sigma =
+      std::max(options_.corner_sigma_px / fx_, std::sqrt(e2 / dof));
+  m.covariance = sigma * sigma * JtJ.inverse() +
+                 Mat3::Identity() * options_.map_sigma_m * options_.map_sigma_m;
+  m.covariance = 0.5 * (m.covariance + m.covariance.transpose()).eval();
+  return m;
+}
+
 TagLocalizer::Result TagLocalizer::Localize(int64_t timestamp_ns,
                                             const cv::Mat& gray) const {
   return Localize(timestamp_ns, Detect(gray));
@@ -220,16 +314,7 @@ TagLocalizer::Result TagLocalizer::Localize(
   res.detections = static_cast<int>(detections.size());
   std::vector<Vec3> world;
   std::vector<cv::Point2d> px;
-  std::vector<int> ids;
-  for (const auto& d : detections) {
-    if (!tags_.contains(d.id)) continue;
-    ids.push_back(d.id);
-    const auto c = Corners(d.id);
-    for (int i = 0; i < 4; ++i) {
-      world.push_back(c[i]);
-      px.push_back(d.corners[i]);
-    }
-  }
+  const std::vector<int> ids = KnownCorners(detections, &world, &px);
   res.known = static_cast<int>(ids.size());
   if (ids.empty()) return res;
   const std::vector<cv::Point2d> obs = Normalize(px);
@@ -318,7 +403,9 @@ TagLocalizer::Result TagLocalizer::Localize(
     cov.bottomRightCorner<3, 3>() +=
         Mat3::Identity() * options_.map_sigma_m * options_.map_sigma_m;
   }
-  cov = 0.5 * (cov + cov.transpose());
+  cov = 0.5 * (cov + cov.transpose()).eval();
+  const Vec3 up = T_wb.linear().transpose() * Vec3::UnitZ();
+  res.yaw_sigma = std::sqrt(up.dot(cov.topLeftCorner<3, 3>() * up));
   res.measurement = PoseMeasurement{timestamp_ns, T_wb, cov};
   return res;
 }

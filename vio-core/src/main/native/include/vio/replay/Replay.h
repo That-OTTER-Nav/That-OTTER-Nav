@@ -64,6 +64,12 @@ struct ReplayOptions {
   // PoseFilter (VO motion + tags) instead of chaining VO alone.
   bool tags = false;
   TagLocalizer::Options tag_options;
+  // Mode b with tags: a lone tag with an ambiguous pose, or a frame whose tags
+  // give the yaw worse than this (1 sigma, deg), corrects only the position,
+  // with the rotation from the filter (so from the gyro). 180: ambiguous tags
+  // only; a weak yaw still counts, with its covariance. 0: off, ambiguous
+  // tags are dropped. Mode a ignores it.
+  double tag_gyro_yaw_deg = 180.0;
   // Optional per-detection CSV: time, tags, PnP result against the truth
   std::string tag_trace_path;
   // Correct drift against remembered views (KeyframeMap), in both modes.
@@ -120,6 +126,9 @@ struct ReplayResult {
   int tag_rejected = 0;
   int tag_relocalized = 0;
   int tag_refused = 0;
+  // Of the frames with a known tag: position-only updates (tag_gyro_yaw_deg)
+  int tag_position_applied = 0;
+  int tag_position_rejected = 0;
   double mean_tag_ms = 0.0;
   RelativeError rpe;
   bool has_kitti = false;  // KITTI sequences with ground truth

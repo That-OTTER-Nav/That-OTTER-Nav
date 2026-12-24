@@ -342,6 +342,19 @@ UpdateResult Eskf::UpdateFieldPose(const PoseMeasurement& m) {
   return result;
 }
 
+UpdateResult Eskf::UpdateFieldPosition(const PositionMeasurement& m) {
+  if (!localized_) return UpdateResult::kRejected;
+  // The measured position moves with the rotation it was solved with, so an
+  // attitude error shows up in it: r = z(R) - p
+  const Vec3 r = m.p_world_body - p_;
+  Eigen::Matrix<double, 3, kN> H = Eigen::Matrix<double, 3, kN>::Zero();
+  H.block<3, 3>(0, P).setIdentity();
+  H.block<3, 3>(0, TH) = -m.d_rotation;
+  const UpdateResult result = Update<3>(r, H, m.covariance, kChi2Gate3);
+  if (result == UpdateResult::kApplied) ClonePose();
+  return result;
+}
+
 void Eskf::Relocalize(const PoseMeasurement& m) {
   // Move the gravity-aligned world into the field frame with a yaw and a
   // translation (both are z-up), then let the measurement set position and

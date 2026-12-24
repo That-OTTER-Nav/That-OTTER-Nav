@@ -61,6 +61,13 @@ void Usage() {
       "  --no-gt-start        do not start at the ground-truth pose\n"
       "  --tags               AprilTag field poses from field.json (both "
       "modes)\n"
+      "  --tag-gyro-yaw DEG   mode vio with --tags: a lone tag with an "
+      "ambiguous\n"
+      "                       pose, or tags giving the yaw worse than DEG, "
+      "correct\n"
+      "                       only the position, with the gyro's yaw (default "
+      "180:\n"
+      "                       ambiguous tags only; 0: off)\n"
       "  --tag-trace PATH     per-detection CSV of the tag poses\n"
       "  --map-sigma M        map error added to tag poses (m, default 0)\n"
       "  --vo KEY=VALUE       set one VoConfig field (bools: 0 or 1); may be\n"
@@ -118,6 +125,14 @@ void PrintResult(const vio::ReplayResult& r,
         "re-anchored, %d refused by the localizer; %.1f ms/frame\n",
         r.tag_frames, r.tag_applied, r.tag_rejected, r.tag_relocalized,
         r.tag_refused, r.mean_tag_ms);
+    if (options.mode == vio::ReplayOptions::Mode::kVio &&
+        options.tag_gyro_yaw_deg > 0.0) {
+      std::printf(
+          "TAGS yaw from the gyro (worse than %.1f deg or ambiguous): %d "
+          "positions applied, %d rejected\n",
+          options.tag_gyro_yaw_deg, r.tag_position_applied,
+          r.tag_position_rejected);
+    }
   }
   if (r.has_kitti) {
     std::printf(
@@ -189,6 +204,8 @@ int main(int argc, char** argv) {
       options.max_frames = std::atoi(next().c_str());
     } else if (a == "--tags") {
       options.tags = true;
+    } else if (a == "--tag-gyro-yaw") {
+      options.tag_gyro_yaw_deg = std::atof(next().c_str());
     } else if (a == "--tag-trace") {
       options.tag_trace_path = next();
     } else if (a == "--map-sigma") {

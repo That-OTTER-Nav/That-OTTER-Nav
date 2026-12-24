@@ -49,11 +49,24 @@ struct PoseMeasurement {
   Mat6 covariance = Mat6::Identity();
 };
 
+// A field position measured with the body's rotation given (tags that pin the
+// yaw poorly: the filter supplies the rotation, so the gyro does). The
+// position depends on that rotation, which the update has to know.
+struct PositionMeasurement {
+  int64_t timestamp_ns = 0;
+  Vec3 p_world_body = Vec3::Zero();
+  // From the corner noise alone, in the world frame
+  Mat3 covariance = Mat3::Identity();
+  // d position / d rotation, for a right perturbation R Exp(dtheta)
+  Mat3 d_rotation = Mat3::Zero();
+};
+
 // Outcome of a measurement update
 enum class UpdateResult { kApplied, kRejected, kRelocalized };
 
-// Chi-square gates for 1 and 6 degrees of freedom at about p = 1e-4
+// Chi-square gates for 1, 3 and 6 degrees of freedom at about p = 1e-4
 constexpr double kChi2Gate1 = 15.1;
+constexpr double kChi2Gate3 = 21.1;
 constexpr double kChi2Gate6 = 27.9;
 
 class PoseFilter {
@@ -180,6 +193,10 @@ class Eskf {
   void ClonePose();
 
   UpdateResult UpdateFieldPose(const PoseMeasurement& m);
+  // A field position solved with this filter's rotation at this moment.
+  // Rejected until a field pose has placed the filter on the field, and never
+  // re-anchors: it says nothing independent about the rotation.
+  UpdateResult UpdateFieldPosition(const PositionMeasurement& m);
 
   Pose pose() const;
   const Vec3& velocity() const { return v_; }

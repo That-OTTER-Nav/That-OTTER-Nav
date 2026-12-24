@@ -66,7 +66,7 @@ by metres.
 
 | System | Mean | as | af | bs | bf |
 |---|---:|---:|---:|---:|---:|
-| Ours (VIO) + AprilTag map | 0.286 | 0.226 | 0.245 | 0.185 | 0.489 |
+| Ours (VIO) + AprilTag map | 0.250 | 0.191 | 0.152 | 0.171 | 0.485 |
 | Ours (VO) + AprilTag map | 0.361 | 0.180 | 0.442 | 0.173 | 0.650 |
 | Ours, previous settings (VIO) | 0.641 | 0.695 | 0.563 | 0.768 | 0.538 |
 | Ours (VIO) | 0.661 | 0.804 | 0.588 | 0.756 | 0.497 |
@@ -77,6 +77,10 @@ by metres.
 The AprilTag rows use the site's surveyed tag map, so they are localization rather than odometry.
 They start at the ground-truth pose: without it the filter has no field position until its first
 tag, and a whole-run average would mostly measure the wait.
+
+With VIO, a lone tag whose pose is ambiguous corrects only the position, with the rotation from the
+gyro. Dropping those tags instead (`--tag-gyro-yaw 0`) averages 0.286 m. That default was chosen on
+these same four sequences, so the gain still needs confirming on other footage.
 
 ## AprilTag detection: PhotonVision and NAPA
 
@@ -131,7 +135,8 @@ accurately.
   "processed GT" ORB-SLAM3 refers to.
 - **Tuning: it favours us a little.** The defaults were chosen on MH_02, V1_03, V2_01, room1 and as,
   and one setting came from looking at MH_01. The same settings run on every sequence, with IMU noise
-  at 10 times the datasheet values as margin for robot vibration.
+  at 10 times the datasheet values as margin for robot vibration. The handling of ambiguous tags was
+  chosen on the four PennCOSYVIO sequences it is reported on.
 - **Speed: not compared.** Nothing has been timed on the Orange Pi 5 yet.
 - **PennCOSYVIO metric.** The dataset's tool weights each pose's error by the time step before it,
   which at a constant frame rate equals our per-pose RMS. The Tango figure is that tool's example

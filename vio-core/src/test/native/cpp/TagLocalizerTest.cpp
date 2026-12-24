@@ -182,6 +182,68 @@ TEST(TagLocalizerTest, SingleTagUsesTheRightSquareFrame) {
              1e-5);
 }
 
+TEST(TagLocalizerTest, PositionWithAKnownRotation) {
+  // One tag seen almost head-on: its full pose is ambiguous, but with the
+  // rotation known the position is not
+  for (const std::string model : {"radial-tangential", "equidistant"}) {
+    const EurocSensor cam = Camera(model);
+    TagLocalizer loc(Wall(), kSize, cam);
+    const Pose T_wc = CameraAt(Vec3(0.2, -0.7, 1.1), 2.0);
+    const Pose truth = T_wc * cam.T_BS.inverse();
+    const auto clean = Project(loc, T_wc, cam, {1});
+    const auto m = loc.LocalizePosition(5, clean, truth.linear());
+    ASSERT_TRUE(m) << model;
+    EXPECT_EQ(m->timestamp_ns, 5);
+    EXPECT_LT((m->p_world_body - truth.translation()).norm(), 1e-5);
+
+    // d_rotation: solving with a slightly wrong rotation moves the position
+    // by that much
+    const Vec3 dth(0.002, -0.001, 0.003);
+    const auto turned =
+        loc.LocalizePosition(5, clean, truth.linear() * ExpSO3(dth));
+    ASSERT_TRUE(turned);
+    const Vec3 moved = turned->p_world_body - m->p_world_body;
+    EXPECT_GT(moved.norm(), 5e-3);
+    EXPECT_LT((moved - m->d_rotation * dth).norm(), 0.02 * moved.norm());
+
+    // 0.5 px corner noise: the spread matches the covariance (3 dof)
+    cv::RNG rng(4);
+    double nees = 0.0;
+    int n = 0, ambiguous = 0;
+    for (int k = 0; k < 400; ++k) {
+      auto dets = clean;
+      for (auto& c : dets[0].corners) {
+        c.x += rng.gaussian(0.5);
+        c.y += rng.gaussian(0.5);
+      }
+      ambiguous += loc.Localize(5, dets).rejected == "ambiguous";
+      const auto noisy = loc.LocalizePosition(5, dets, truth.linear());
+      if (!noisy) continue;
+      const Vec3 e = noisy->p_world_body - truth.translation();
+      nees += e.dot(noisy->covariance.ldlt().solve(e));
+      ++n;
+    }
+    EXPECT_GT(ambiguous, 200);
+    ASSERT_GT(n, 390);
+    EXPECT_GT(nees / n, 2.0);
+    EXPECT_LT(nees / n, 4.0);
+  }
+}
+
+TEST(TagLocalizerTest, YawSigmaGrowsWithDistanceAndShrinksWithTags) {
+  const EurocSensor cam = Camera("radial-tangential");
+  TagLocalizer loc(Wall(), kSize, cam);
+  auto sigma_deg = [&](double x, const std::vector<int>& ids) {
+    const Pose T_wc = CameraAt(Vec3(x, 0.1, 1.1), 0.0);
+    const auto r = loc.Localize(5, Project(loc, T_wc, cam, ids));
+    EXPECT_TRUE(r.measurement) << r.rejected;
+    return r.yaw_sigma * 180.0 / std::numbers::pi;
+  };
+  EXPECT_LT(sigma_deg(0.2, {1, 2, 3}), 1.0);
+  EXPECT_GT(sigma_deg(0.2, {2}), 1.0);
+  EXPECT_GT(sigma_deg(-4.0, {1, 2, 3}), sigma_deg(0.2, {1, 2, 3}));
+}
+
 TEST(TagLocalizerTest, UnknownTagsAreIgnoredAndBadFitsRefused) {
   const EurocSensor cam = Camera("radial-tangential");
   TagLocalizer loc(Wall(), kSize, cam);

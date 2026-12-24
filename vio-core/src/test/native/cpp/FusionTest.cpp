@@ -299,6 +299,60 @@ TEST(EskfTest, LevelsFromGravityAndMovesIntoTheFieldFrame) {
   EXPECT_LT(Compare(eskf.pose(), wrong).position, 0.05);
 }
 
+TEST(EskfTest, FieldPositionCorrectsThePositionAndKeepsTheYaw) {
+  Eskf eskf{Eskf::Options{}};
+  Mat6 cov = Mat6::Identity() * 1e-4;
+  cov.bottomRightCorner<3, 3>() = Mat3::Identity() * 0.04;  // 0.2 m
+  Pose start = Pose::Identity();
+  start.linear() = ExpSO3(Vec3(0, 0, 0.7));
+  eskf.Initialize(Ns(1.0), start, Vec3::Zero(), cov);
+
+  PositionMeasurement m;
+  m.timestamp_ns = Ns(1.0);
+  m.p_world_body = Vec3(0.3, -0.2, 0.1);
+  m.covariance = Mat3::Identity() * 1e-4;
+  // No field frame yet: a position without a yaw cannot place the filter
+  EXPECT_EQ(eskf.UpdateFieldPosition(m), UpdateResult::kRejected);
+  EXPECT_LT(eskf.pose().translation().norm(), 1e-12);
+
+  eskf.MarkLocalized();
+  EXPECT_EQ(eskf.UpdateFieldPosition(m), UpdateResult::kApplied);
+  EXPECT_LT((eskf.pose().translation() - m.p_world_body).norm(), 2e-3);
+  EXPECT_LT(LogSO3(start.linear().transpose() * eskf.pose().linear()).norm(),
+            1e-9);
+
+  // Far outside the uncertainty: gated, however often it repeats
+  m.p_world_body = Vec3(3.0, 0, 0);
+  const Vec3 before = eskf.pose().translation();
+  for (int i = 0; i < 20; ++i) {
+    EXPECT_EQ(eskf.UpdateFieldPosition(m), UpdateResult::kRejected);
+  }
+  EXPECT_LT((eskf.pose().translation() - before).norm(), 1e-12);
+}
+
+TEST(EskfTest, FieldPositionAllowsForTheRotationItWasSolvedWith) {
+  // 5 m from the tag, a 1 deg attitude error moves the solved position by
+  // 9 cm. Told so, the filter puts a 5 cm offset down to its rotation; not
+  // told, it moves by all of it.
+  auto corrected_y = [](const Mat3& d_rotation) {
+    Eskf eskf{Eskf::Options{}};
+    Mat6 cov = Mat6::Identity() * 3e-4;  // 1 deg, 1.7 cm
+    eskf.Initialize(Ns(1.0), Pose::Identity(), Vec3::Zero(), cov);
+    eskf.MarkLocalized();
+    PositionMeasurement m;
+    m.timestamp_ns = Ns(1.0);
+    m.p_world_body = Vec3(0, 0.05, 0);
+    m.covariance = Mat3::Identity() * 1e-6;
+    m.d_rotation = d_rotation;
+    EXPECT_EQ(eskf.UpdateFieldPosition(m), UpdateResult::kApplied);
+    return eskf.pose().translation().y();
+  };
+  Mat3 lever = Mat3::Zero();
+  lever(1, 2) = 5.0;
+  EXPECT_GT(corrected_y(Mat3::Zero()), 0.045);
+  EXPECT_LT(corrected_y(lever), 0.01);
+}
+
 TEST(EskfTest, RefusesHeadingOnlyDevices) {
   EXPECT_THROW(Eskf::Options::FromPreset(ImuPreset::Load(kPresets, "pinpoint")),
                std::invalid_argument);

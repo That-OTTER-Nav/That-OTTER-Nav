@@ -95,7 +95,10 @@ class TagLocalizer {
     int known = 0;       // of those, in the layout
     double rms_px = 0.0;
     double ambiguity = 0.0;  // single tag only
-    std::string rejected;    // why no measurement, when known > 0
+    // 1-sigma yaw (about the field's vertical) the corners give, with a
+    // measurement (rad)
+    double yaw_sigma = 0.0;
+    std::string rejected;  // why no measurement, when known > 0
   };
 
   // The body's field pose from the tags in one image (camera = this
@@ -104,12 +107,23 @@ class TagLocalizer {
   Result Localize(int64_t timestamp_ns,
                   const std::vector<TagDetection>& detections) const;
 
+  // The body's field position alone, with its rotation known (the filter's,
+  // so the gyro's). One tag is enough and it has no two-fold ambiguity.
+  // Nothing when no tag is known or the corners don't fit that rotation.
+  std::optional<PositionMeasurement> LocalizePosition(
+      int64_t timestamp_ns, const std::vector<TagDetection>& detections,
+      const Mat3& R_world_body) const;
+
   // The four corners of a tag in the field frame, detector order
   std::array<Vec3, 4> Corners(int id) const;
   const std::map<int, Pose>& tags() const { return tags_; }
 
  private:
   std::vector<cv::Point2d> Normalize(const std::vector<cv::Point2d>& px) const;
+  // Field corners and pixels of the tags in the layout; returns their ids
+  std::vector<int> KnownCorners(const std::vector<TagDetection>& detections,
+                                std::vector<Vec3>* world,
+                                std::vector<cv::Point2d>* px) const;
 
   std::map<int, Pose> tags_;
   double size_;
