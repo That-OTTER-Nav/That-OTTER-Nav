@@ -33,6 +33,11 @@ LICENSE = "no license stated; cite Pfrommer et al., ICRA 2017 (PennCOSYVIO)"
 URL = "https://visiondata.cis.upenn.edu/penncosyvio/tarfiles/visensor.tar"
 CALIB_URL = "https://daniilidis-group.github.io/penncosyvio/docs/visensor_calib.zip"
 GT_URL = "https://raw.githubusercontent.com/daniilidis-group/penncosyvio/master/data/ground_truth/{}/pose.txt"
+# The site's tag map. One row per tag: ID, edge length (mm), center x y z (mm) in the ground
+# truth's world frame, rotation as axis (3) and angle (rad). Corners are center + R (+-1, +-1, 0)
+# edge / 2 (tools/matlab/find_points3d.m). Checked by projection through the ground-truth poses.
+TAGS_URL = "https://raw.githubusercontent.com/daniilidis-group/penncosyvio/master/tools/misc/tags.txt"
+TAG_FAMILY = "tag36h11"
 SEQUENCES = ("as", "af", "bs", "bf")
 CAMERA = {
     "sensor": "MT9V034",
@@ -125,6 +130,40 @@ def ground_truth(pose_txt: np.ndarray) -> np.ndarray:
     return np.array(out)
 
 
+# The map's tag frame to WPILib's (x out of the tag's face, y left, z up). The map lists corners in
+# the reverse of the detector's order: detector corner k is the map's corner 3 - k.
+_M_WPILIB_FROM_MAP = np.array([[0.0, 1.0, 0.0], [0.0, 0.0, -1.0], [-1.0, 0.0, 0.0]])
+
+
+def tag_layout(tags_txt) -> tuple[dict, float]:
+    """WPILib AprilTagFieldLayout (dict) of the site's tags in the world frame, and the tag size (m)."""
+    rows = np.loadtxt(tags_txt, ndmin=2)
+    sizes = np.unique(rows[:, 1])
+    if len(sizes) != 1:
+        raise ValueError(f"tags of several sizes: {sizes} mm")
+    if len(np.unique(rows[:, 0])) != len(rows):
+        raise ValueError("duplicate tag IDs")
+    tags = []
+    for r in rows:
+        a = r[5:8] / np.linalg.norm(r[5:8])
+        k = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+        R_map = np.eye(3) + np.sin(r[8]) * k + (1 - np.cos(r[8])) * (k @ k)
+        w, x, y, z = quat_wxyz(R_map @ _M_WPILIB_FROM_MAP).tolist()
+        px, py, pz = (r[2:5] * 1e-3).tolist()
+        tags.append(
+            {
+                "ID": int(r[0]),
+                "pose": {
+                    "translation": {"x": px, "y": py, "z": pz},
+                    "rotation": {"quaternion": {"W": w, "X": x, "Y": y, "Z": z}},
+                },
+            }
+        )
+    lo, hi = rows[:, 2:5].min(0) * 1e-3, rows[:, 2:5].max(0) * 1e-3
+    field = {"length": float(hi[0] - lo[0]), "width": float(hi[1] - lo[1])}
+    return {"tags": tags, "field": field}, float(sizes[0]) * 1e-3
+
+
 def unpack(tar_path: Path, out_dir: Path) -> Path:
     """Extract the VI-sensor frames, IMU and timestamps (not the ROS bags or videos)."""
     tar_path, out_dir = Path(tar_path), Path(out_dir)
@@ -167,9 +206,10 @@ def _link(src: Path, dst: Path):
         shutil.copy2(src, dst)
 
 
-def convert(seq_dir, gt_file, calib_yaml, dst, log=print) -> dict:
+def convert(seq_dir, gt_file, calib_yaml, dst, tags_txt=None, log=print) -> dict:
     """Convert one sequence folder (visensor/<as|af|bs|bf>) with its pose.txt and Kalibr
-    visensor_calib.yaml; returns photonvision.json."""
+    visensor_calib.yaml; returns photonvision.json. With the site's tags.txt it also writes
+    field.json, the tag map as a WPILib layout."""
     seq_dir, dst = Path(seq_dir), Path(dst)
     name = seq_dir.name
     calib = yaml.safe_load(Path(calib_yaml).read_text(encoding="utf-8"))
@@ -263,6 +303,12 @@ def convert(seq_dir, gt_file, calib_yaml, dst, log=print) -> dict:
         "cameras": CAMERA,
         "conversion": summary,
     }
+    if tags_txt is not None:
+        layout, size = tag_layout(tags_txt)
+        text = json.dumps(layout, indent=2)
+        (dst / "field.json").write_text(text, encoding="utf-8")
+        meta.update(tag_family=TAG_FAMILY, tag_size_m=size)
+        meta["notes"] += f"; field.json: the site's {len(layout['tags'])} tags"
     (dst / "photonvision.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     log(
         f"[penncosyvio] {name}: {summary['frames']['stereo_pairs']} stereo pairs, {summary['duration_s']:.1f} s, "

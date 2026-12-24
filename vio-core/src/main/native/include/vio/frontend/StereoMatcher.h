@@ -43,6 +43,7 @@
 #include <cstddef>
 #include <vector>
 
+#include <Eigen/Core>
 #include <opencv2/core.hpp>
 
 #include "vio/StereoConfig.h"
@@ -58,6 +59,32 @@ struct StereoMatches {
   bool HasDepth(size_t i) const { return points_cam[i].z > 0.0f; }
 };
 
+// Learns how far the right camera has turned from its calibration, in pitch
+// and roll, from the vertical offset of stereo matches. Yaw is left alone:
+// it changes disparities (depth) and hardly moves a match off its row, so the
+// matches cannot tell it from depth.
+class EpipolarCalibrator {
+ public:
+  explicit EpipolarCalibrator(const StereoCamera& camera) : camera_(camera) {}
+
+  // Where the right pixel would be with the camera as calibrated
+  cv::Point2f Correct(const cv::Point2f& right) const;
+  // Matches from one frame: rows may be off by up to kMaxOffset px
+  void Update(const std::vector<cv::Point2f>& left,
+              const std::vector<cv::Point2f>& right);
+  double pitch() const { return pitch_; }  // rad
+  double roll() const { return roll_; }
+
+  static constexpr float kMaxOffset = 12.0f;
+
+ private:
+  StereoCamera camera_;
+  double pitch_ = 0.0, roll_ = 0.0;
+  Eigen::Matrix2d H_ = Eigen::Matrix2d::Zero();
+  Eigen::Vector2d b_ = Eigen::Vector2d::Zero();
+  bool started_ = false;
+};
+
 // Depth from a rectified stereo pair.
 //
 // In a rectified pair a point appears on the same row in both images, shifted
@@ -69,13 +96,26 @@ class StereoMatcher {
  public:
   StereoMatcher(const StereoCamera& camera, double max_depth);
 
-  StereoMatches Match(const cv::Mat& left, const cv::Mat& right,
-                      const std::vector<cv::Point2f>& points) const;
+  StereoMatcher(const StereoCamera& camera, const VoConfig& config);
+
+  // Images may be pyramids from cv::buildOpticalFlowPyramid
+  StereoMatches Match(cv::InputArray left, cv::InputArray right,
+                      const std::vector<cv::Point2f>& points);
+
+  const EpipolarCalibrator& calibrator() const { return calibrator_; }
 
  private:
   StereoCamera camera_;
   double max_depth_;
   cv::TermCriteria klt_criteria_;
+  cv::Size klt_window_{21, 21};
+  int klt_levels_ = 3;
+  float max_row_diff_ = 1.5f;
+  bool autocal_ = false;
+  bool patch_flow_ = false;
+  bool rescue_ = false;
+  float max_round_trip_ = 1.0f;  // px
+  EpipolarCalibrator calibrator_;
 };
 
 }  // namespace vio

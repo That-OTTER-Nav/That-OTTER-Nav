@@ -153,7 +153,9 @@ def _augment(args):
             layout = realtags.write_layout(lay, Path(str(args.dst).rstrip("/\\") + ".layout.json"))
             print(f"[augment] tag layout on real surfaces: {layout}")
         augment.insert_tags(args.src, args.dst, layout, family=args.family, tag_size=args.tag_size,
-                            blur_sigma=args.blur_sigma, occlusion=args.occlusion)
+                            blur_sigma=args.blur_sigma, occlusion=args.occlusion,
+                            exposure_s=None if args.exposure_ms is None else args.exposure_ms * 1e-3,
+                            sensor=args.sensor)
     return 0
 
 
@@ -250,6 +252,10 @@ def main(argv=None):
     a.add_argument("--tag-size", type=float, default=0.1651)
     a.add_argument("--blur-sigma", type=float, default=0.3,
                    help="optical blur of inserted tags, px; the detector moves corners ~1 px per px of blur")
+    a.add_argument("--exposure-ms", type=float, default=None,
+                   help="exposure of the camera under test: inserted tags are motion-blurred over it (default 1 ms; "
+                        "0 for none). The dataset's own camera is not the one tested")
+    a.add_argument("--sensor", default=None, help="camera_presets.yaml sensor under test (global shutter)")
     a.set_defaults(func=_augment)
 
     up = sub.add_parser("unpack", help="restore EuRoC PNG frames from a dataset's lossless videos")

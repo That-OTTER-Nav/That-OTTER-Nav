@@ -41,18 +41,19 @@
 #include "vio/frontend/FeatureTracker.h"
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 #include <opencv2/imgproc.hpp>
 #include <opencv2/video/tracking.hpp>
 
+#include "vio/frontend/PatchFlow.h"
+
 namespace vio {
 
 namespace {
-constexpr float kMaxRoundTripError = 1.0f;  // px
-constexpr int kBorder = 8;                  // px
-constexpr int kMinSpacing = 10;             // px between features
-const cv::Size kKltWindow(21, 21);
+constexpr int kBorder = 8;       // px
+constexpr int kMinSpacing = 10;  // px between features
 constexpr int kKltLevels = 3;
 }  // namespace
 
@@ -73,8 +74,22 @@ FeatureTracker::FeatureTracker(int fast_threshold)
       klt_criteria_(cv::TermCriteria::COUNT + cv::TermCriteria::EPS, 30, 0.01) {
 }
 
-Features FeatureTracker::Track(const cv::Mat& prev_image, const cv::Mat& image,
-                               const Features& previous,
+FeatureTracker::FeatureTracker(const VoConfig& config)
+    : FeatureTracker(config.grid_detection ? config.fast_threshold_low
+                                           : config.fast_threshold) {
+  klt_window_ = cv::Size(config.klt_window, config.klt_window);
+  grid_ = config.grid_detection;
+  fast_threshold_ = config.fast_threshold;
+  grid_cell_ = config.grid_cell;
+  patch_flow_ = config.patch_flow;
+  if (patch_flow_) {
+    max_round_trip_ = static_cast<float>(config.patch_round_trip_px);
+  }
+}
+
+Features FeatureTracker::Track(cv::InputArray prev_image, cv::InputArray image,
+                               cv::Size size, const Features& previous,
+                               const std::vector<cv::Point2f>& predicted,
                                std::vector<size_t>& source) const {
   Features tracked;
   source.clear();
@@ -83,18 +98,42 @@ Features FeatureTracker::Track(const cv::Mat& prev_image, const cv::Mat& image,
   std::vector<cv::Point2f> forward, back;
   std::vector<uchar> ok_forward, ok_back;
   std::vector<float> err;
-  cv::calcOpticalFlowPyrLK(prev_image, image, previous.points, forward,
-                           ok_forward, err, kKltWindow, kKltLevels,
-                           klt_criteria_);
-  cv::calcOpticalFlowPyrLK(image, prev_image, forward, back, ok_back, err,
-                           kKltWindow, kKltLevels, klt_criteria_);
+  int flags = 0;
+  if (!predicted.empty()) {
+    forward = predicted;
+    flags = cv::OPTFLOW_USE_INITIAL_FLOW;
+  }
+  if (patch_flow_) {
+    if (predicted.empty()) forward = previous.points;
+    PatchFlow(prev_image, image, previous.points, forward, ok_forward,
+              kKltLevels);
+  } else {
+    cv::calcOpticalFlowPyrLK(prev_image, image, previous.points, forward,
+                             ok_forward, err, klt_window_, kKltLevels,
+                             klt_criteria_, flags);
+  }
+  if (!predicted.empty()) {
+    // Go back by the predicted motion, not to the known start: the check has
+    // to be able to fail
+    back = forward;
+    for (size_t i = 0; i < back.size(); ++i) {
+      back[i] += previous.points[i] - predicted[i];
+    }
+  }
+  if (patch_flow_) {
+    if (predicted.empty()) back = forward;
+    PatchFlow(image, prev_image, forward, back, ok_back, kKltLevels);
+  } else {
+    cv::calcOpticalFlowPyrLK(image, prev_image, forward, back, ok_back, err,
+                             klt_window_, kKltLevels, klt_criteria_, flags);
+  }
 
   for (size_t i = 0; i < forward.size(); ++i) {
     if (!ok_forward[i] || !ok_back[i]) continue;
-    if (cv::norm(back[i] - previous.points[i]) > kMaxRoundTripError) continue;
+    if (cv::norm(back[i] - previous.points[i]) > max_round_trip_) continue;
     const cv::Point2f& p = forward[i];
-    if (p.x < kBorder || p.y < kBorder || p.x >= image.cols - kBorder ||
-        p.y >= image.rows - kBorder) {
+    if (p.x < kBorder || p.y < kBorder || p.x >= size.width - kBorder ||
+        p.y >= size.height - kBorder) {
       continue;
     }
     tracked.points.push_back(p);
@@ -125,6 +164,31 @@ void FeatureTracker::TopUp(const cv::Mat& image, Features& features,
             [](const cv::KeyPoint& a, const cv::KeyPoint& b) {
               return a.response > b.response;
             });
+
+  if (grid_) {
+    // Strongest first within each cell, then one corner per cell in turn.
+    // Corners under fast_threshold_ count only in cells without a stronger
+    // one. (A FAST response is the highest threshold it would still pass.)
+    const int columns = image.cols / grid_cell_ + 1;
+    std::vector<int> rank(columns * (image.rows / grid_cell_ + 1), 0);
+    std::vector<uchar> strong(rank.size(), 0);
+    std::vector<std::pair<int, cv::KeyPoint>> ranked;
+    for (const auto& c : corners) {
+      const int cell = static_cast<int>(c.pt.y) / grid_cell_ * columns +
+                       static_cast<int>(c.pt.x) / grid_cell_;
+      if (c.response >= fast_threshold_) {
+        strong[cell] = 1;
+      } else if (strong[cell]) {
+        continue;
+      }
+      ranked.emplace_back(rank[cell]++, c);
+    }
+    std::stable_sort(
+        ranked.begin(), ranked.end(),
+        [](const auto& a, const auto& b) { return a.first < b.first; });
+    corners.clear();
+    for (const auto& r : ranked) corners.push_back(r.second);
+  }
 
   for (const auto& c : corners) {
     if (static_cast<int>(features.size()) >= max_features) break;

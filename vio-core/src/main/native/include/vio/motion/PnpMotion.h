@@ -78,9 +78,29 @@ class PnpMotion {
       const std::vector<float>& prev_disparity,
       const std::vector<cv::Point2f>& curr_pixels) const;
 
+  // The same, with each point's 3x3 covariance (m^2, previous optical frame).
+  // `predicted` is T_prev_curr from the IMU or constant velocity: robust_pose
+  // starts there, and falls back to RANSAC when too few tracks agree with it.
+  std::optional<MotionEstimate> Estimate(
+      const std::vector<cv::Point3f>& prev_points_cam,
+      const std::vector<Mat3>& point_covariances,
+      const std::vector<cv::Point2f>& curr_pixels,
+      const std::optional<Pose>& predicted) const;
+
+  // Covariance of a stereo point (previous optical frame) from pixel noise of
+  // sigma px on u, v (left) and u (right)
+  static Mat3 PointCovariance(const StereoCamera& camera, const Vec3& point,
+                              double disparity, double sigma);
+
  private:
+  // Robust refinement on every track; false if it does not end with enough
+  // inliers
+  bool Refine(const std::vector<cv::Point3f>& points,
+              const std::vector<Mat3>& covariances,
+              const std::vector<cv::Point2f>& pixels, Pose& T_curr_prev,
+              std::vector<int>& inliers) const;
   Mat6 Covariance(const std::vector<cv::Point3f>& prev_points,
-                  const std::vector<float>& prev_disparity,
+                  const std::vector<Mat3>& point_covariances,
                   const std::vector<int>& inliers,
                   const Pose& T_curr_prev) const;
 
@@ -89,6 +109,8 @@ class PnpMotion {
   int min_inliers_;
   double ransac_px_;
   double pixel_sigma_;
+  bool robust_;
+  double robust_sigma_;
 };
 
 }  // namespace vio

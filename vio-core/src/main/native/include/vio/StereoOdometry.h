@@ -42,7 +42,9 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -107,8 +109,16 @@ class StereoOdometry {
 
   // Grayscale, rectified left and right images taken at the same time.
   // Throws std::invalid_argument for empty or mismatched images.
+  // `predicted_motion` (T_prev_curr, optical frames) is where the IMU says the
+  // camera went; without one, predict_flow and robust_pose assume constant
+  // velocity.
   VoFrame Process(int64_t timestamp_ns, const cv::Mat& left,
-                  const cv::Mat& right);
+                  const cv::Mat& right,
+                  const std::optional<Pose>& predicted_motion = std::nullopt);
+
+  // The last frame's features and their stereo points, for KeyframeMap
+  const Features& features() const { return prev_features_; }
+  StereoMatcher& matcher() { return matcher_; }
 
   void Reset();
   const Pose& pose() const { return pose_; }
@@ -116,6 +126,15 @@ class StereoOdometry {
   const StereoConfig& config() const { return config_; }
 
  private:
+  // A tracked feature's 3D point (local_map), averaged over its sightings
+  struct Landmark {
+    Vec3 point = Vec3::Zero();  // in the frame of pose_
+    Mat3 information = Mat3::Zero();
+  };
+  // Where the previous features should appear in the new image
+  std::vector<cv::Point2f> PredictPixels(const Pose& motion) const;
+  void UpdateLandmarks(const Features& features, const StereoMatches& stereo);
+
   StereoConfig config_;
   FeatureTracker tracker_;
   StereoMatcher matcher_;
@@ -131,6 +150,10 @@ class StereoOdometry {
   cv::Mat prev_left_;
   Features prev_features_;
   StereoMatches prev_stereo_;
+  std::vector<cv::Mat> prev_pyramid_;            // share_pyramids
+  std::unordered_map<int, Landmark> landmarks_;  // local_map, by track id
+  bool last_motion_measured_ = false;
+  int last_refresh_ = 0;  // frame_count_ of the last refresh_depthless
 };
 
 }  // namespace vio

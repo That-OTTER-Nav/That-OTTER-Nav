@@ -47,6 +47,8 @@
 #include <opencv2/core.hpp>
 #include <opencv2/features2d.hpp>
 
+#include "vio/StereoConfig.h"
+
 namespace vio {
 
 // Features in one image. Each has a track id that stays the same while it is
@@ -71,11 +73,21 @@ struct Features {
 class FeatureTracker {
  public:
   explicit FeatureTracker(int fast_threshold = 20);
+  explicit FeatureTracker(const VoConfig& config);
 
   // Track `previous` features from prev_image into image. source[i] is the
   // index in `previous` of returned feature i.
+  // Images may be pyramids from cv::buildOpticalFlowPyramid; `size` is the
+  // full image's. `predicted`, when not empty, holds where each previous
+  // feature is expected in `image`.
+  Features Track(cv::InputArray prev_image, cv::InputArray image, cv::Size size,
+                 const Features& previous,
+                 const std::vector<cv::Point2f>& predicted,
+                 std::vector<size_t>& source) const;
   Features Track(const cv::Mat& prev_image, const cv::Mat& image,
-                 const Features& previous, std::vector<size_t>& source) const;
+                 const Features& previous, std::vector<size_t>& source) const {
+    return Track(prev_image, image, image.size(), previous, {}, source);
+  }
 
   // Add new corners with fresh ids until `features` holds max_features.
   void TopUp(const cv::Mat& image, Features& features, int max_features);
@@ -83,6 +95,12 @@ class FeatureTracker {
  private:
   cv::Ptr<cv::FastFeatureDetector> detector_;
   cv::TermCriteria klt_criteria_;
+  cv::Size klt_window_{21, 21};
+  bool grid_ = false;
+  int grid_cell_ = 60;
+  bool patch_flow_ = false;
+  float max_round_trip_ = 1.0f;  // px
+  int fast_threshold_ = 20;
   int next_id_ = 0;
 };
 

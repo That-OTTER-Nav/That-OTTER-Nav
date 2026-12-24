@@ -1,0 +1,237 @@
+/*
+ * Copyright (C) Photon Vision.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "vio/tags/TagLocalizer.h"
+
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <numbers>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+#include <opencv2/calib3d.hpp>
+#include <opencv2/imgproc.hpp>
+#include <opencv2/objdetect/aruco_dictionary.hpp>
+
+using namespace vio;
+
+namespace {
+
+constexpr double kSize = 0.1651;
+
+// A tag on a wall at x = x0 facing -x (toward a camera on the -x side)
+Pose WallTag(double x0, double y, double z, double yaw_deg = 0.0) {
+  Pose T = Pose::Identity();
+  T.linear() = Eigen::AngleAxisd((180.0 + yaw_deg) * std::numbers::pi / 180.0,
+                                 Vec3::UnitZ())
+                   .toRotationMatrix();
+  T.translation() = Vec3(x0, y, z);
+  return T;
+}
+
+// Camera looking along world +x from `p`, turned by yaw about z
+Pose CameraAt(const Vec3& p, double yaw_deg) {
+  Mat3 R;
+  R.col(0) = -Vec3::UnitY();  // image right
+  R.col(1) = -Vec3::UnitZ();  // image down
+  R.col(2) = Vec3::UnitX();   // optical axis
+  Pose T = Pose::Identity();
+  T.linear() =
+      Eigen::AngleAxisd(yaw_deg * std::numbers::pi / 180.0, Vec3::UnitZ())
+          .toRotationMatrix() *
+      R;
+  T.translation() = p;
+  return T;
+}
+
+EurocSensor Camera(const std::string& model) {
+  EurocSensor c;
+  c.sensor_type = "camera";
+  c.width = 752;
+  c.height = 480;
+  c.intrinsics = {460.0, 458.0, 367.0, 248.0};
+  c.distortion_model = model;
+  c.distortion_coefficients =
+      model == "equidistant" ? std::vector<double>{0.01, -0.005, 0.002, 0}
+                             : std::vector<double>{-0.28, 0.07, 2e-4, 2e-5};
+  // Camera 5 cm right of and 3 cm above the body origin, turned 2 deg
+  c.T_BS = Pose::Identity();
+  c.T_BS.linear() = Eigen::AngleAxisd(0.035, Vec3(0.2, 1, 0.1).normalized())
+                        .toRotationMatrix();
+  c.T_BS.translation() = Vec3(0.02, -0.05, 0.03);
+  return c;
+}
+
+std::vector<TagDetection> Project(const TagLocalizer& loc, const Pose& T_wc,
+                                  const EurocSensor& cam,
+                                  const std::vector<int>& ids) {
+  const cv::Matx33d K(cam.intrinsics[0], 0, cam.intrinsics[2], 0,
+                      cam.intrinsics[1], cam.intrinsics[3], 0, 0, 1);
+  const Pose T_cw = T_wc.inverse();
+  std::vector<TagDetection> out;
+  for (int id : ids) {
+    std::vector<cv::Point3d> pc;
+    for (const Vec3& p : loc.Corners(id)) {
+      const Vec3 q = T_cw * p;
+      pc.emplace_back(q.x(), q.y(), q.z());
+    }
+    std::vector<cv::Point2d> uv;
+    const cv::Mat z = cv::Mat::zeros(3, 1, CV_64F);
+    if (cam.distortion_model == "equidistant") {
+      cv::fisheye::projectPoints(pc, uv, z, z, K, cam.distortion_coefficients);
+    } else {
+      cv::projectPoints(pc, z, z, K, cam.distortion_coefficients, uv);
+    }
+    TagDetection d;
+    d.id = id;
+    for (int i = 0; i < 4; ++i) d.corners[i] = uv[i];
+    out.push_back(d);
+  }
+  return out;
+}
+
+void ExpectPose(const Pose& got, const Pose& want, double tol_m,
+                double tol_rad) {
+  EXPECT_LT((got.translation() - want.translation()).norm(), tol_m);
+  EXPECT_LT(LogSO3(want.linear().transpose() * got.linear()).norm(), tol_rad);
+}
+
+std::map<int, Pose> Wall() {
+  return {{1, WallTag(3.0, -0.8, 1.2)},
+          {2, WallTag(3.0, 0.4, 0.9, 20.0)},
+          {3, WallTag(3.0, 1.0, 1.5, -15.0)}};
+}
+
+}  // namespace
+
+TEST(TagLocalizerTest, MultiTagPoseFromProjectedCorners) {
+  for (const std::string model : {"radial-tangential", "equidistant"}) {
+    const EurocSensor cam = Camera(model);
+    TagLocalizer loc(Wall(), kSize, cam);
+    const Pose T_wc = CameraAt(Vec3(0.2, 0.1, 1.1), 8.0);
+    const auto dets = Project(loc, T_wc, cam, {1, 2, 3});
+    const auto r = loc.Localize(5, dets);
+    ASSERT_TRUE(r.measurement) << model << ": " << r.rejected;
+    EXPECT_EQ(r.known, 3);
+    EXPECT_LT(r.rms_px, 1e-3);
+    ExpectPose(r.measurement->T_world_body, T_wc * cam.T_BS.inverse(), 1e-5,
+               1e-5);
+    const Mat6& P = r.measurement->covariance;
+    EXPECT_TRUE(P.isApprox(P.transpose()));
+    EXPECT_GT(P.ldlt().vectorD().minCoeff(), 0.0);
+  }
+}
+
+TEST(TagLocalizerTest, CovarianceMatchesCornerNoise) {
+  // 0.5 px corner noise (the floor), 400 trials: the spread of the poses
+  // matches the covariance the localizer reports (NEES ~ 6)
+  const EurocSensor cam = Camera("radial-tangential");
+  TagLocalizer loc(Wall(), kSize, cam);
+  const Pose T_wc = CameraAt(Vec3(0.2, 0.1, 1.1), 8.0);
+  const Pose truth = T_wc * cam.T_BS.inverse();
+  const auto clean = Project(loc, T_wc, cam, {1, 2, 3});
+  cv::RNG rng(3);
+  double nees = 0.0;
+  int n = 0;
+  for (int k = 0; k < 400; ++k) {
+    auto dets = clean;
+    for (auto& d : dets) {
+      for (auto& c : d.corners) {
+        c.x += rng.gaussian(0.5);
+        c.y += rng.gaussian(0.5);
+      }
+    }
+    const auto r = loc.Localize(5, dets);
+    if (!r.measurement) continue;
+    const Vec6 e = LogSE3(r.measurement->T_world_body.inverse() * truth);
+    nees += e.dot(r.measurement->covariance.ldlt().solve(e));
+    ++n;
+  }
+  ASSERT_GT(n, 390);
+  EXPECT_GT(nees / n, 4.5);
+  EXPECT_LT(nees / n, 8.0);
+}
+
+TEST(TagLocalizerTest, SingleTagUsesTheRightSquareFrame) {
+  // One tag seen obliquely (no pose ambiguity): IPPE solves in the tag's
+  // square frame, which must map onto WPILib's tag frame corner by corner
+  const EurocSensor cam = Camera("radial-tangential");
+  TagLocalizer loc(Wall(), kSize, cam);
+  const Pose T_wc = CameraAt(Vec3(1.6, -0.2, 1.0), -25.0);
+  const auto dets = Project(loc, T_wc, cam, {2});
+  const auto r = loc.Localize(5, dets);
+  ASSERT_TRUE(r.measurement) << r.rejected;
+  EXPECT_LT(r.ambiguity, 0.2);
+  ExpectPose(r.measurement->T_world_body, T_wc * cam.T_BS.inverse(), 1e-5,
+             1e-5);
+}
+
+TEST(TagLocalizerTest, UnknownTagsAreIgnoredAndBadFitsRefused) {
+  const EurocSensor cam = Camera("radial-tangential");
+  TagLocalizer loc(Wall(), kSize, cam);
+  const Pose T_wc = CameraAt(Vec3(0.2, 0.1, 1.1), 0.0);
+  auto dets = Project(loc, T_wc, cam, {1, 2, 3});
+  dets[0].id = 42;  // not in the layout
+  auto r = loc.Localize(5, dets);
+  EXPECT_EQ(r.detections, 3);
+  EXPECT_EQ(r.known, 2);
+  ASSERT_TRUE(r.measurement);
+  // One corner misread by 20 px: the fit's residual refuses it
+  dets = Project(loc, T_wc, cam, {1, 2, 3});
+  dets[1].corners[2].x += 20.0;
+  r = loc.Localize(5, dets);
+  EXPECT_FALSE(r.measurement);
+  EXPECT_EQ(r.rejected, "reprojection error");
+}
+
+TEST(TagLocalizerTest, DetectsARenderedTagInOpenCvConvention) {
+  // A 36h11 tag drawn on white with its outer black square on whole pixels
+  // [100, 260): the corners sit at 99.5 and 259.5 in OpenCV's convention
+  cv::Mat marker;
+  const auto dict =
+      cv::aruco::getPredefinedDictionary(cv::aruco::DICT_APRILTAG_36h11);
+  dict.generateImageMarker(7, 160, marker, 1);
+  cv::Mat img(480, 640, CV_8UC1, cv::Scalar(255));
+  marker.copyTo(img(cv::Rect(100, 100, 160, 160)));
+  TagLocalizer loc({}, kSize, Camera("radial-tangential"));
+  const auto dets = loc.Detect(img);
+  ASSERT_EQ(dets.size(), 1u);
+  EXPECT_EQ(dets[0].id, 7);
+  for (const auto& c : dets[0].corners) {
+    const double ex = c.x < 180 ? 99.5 : 259.5;
+    const double ey = c.y < 180 ? 99.5 : 259.5;
+    EXPECT_NEAR(c.x, ex, 0.3);
+    EXPECT_NEAR(c.y, ey, 0.3);
+  }
+}
+
+TEST(TagLocalizerTest, LoadsAWpilibLayout) {
+  const auto path =
+      std::filesystem::temp_directory_path() / "vio_tag_layout_test.json";
+  std::ofstream(path)
+      << R"({"tags": [{"ID": 4, "pose": {"translation": {"x": 1, "y": 2, "z": 0.5},
+            "rotation": {"quaternion": {"W": 0.7071067811865476, "X": 0, "Y": 0,
+            "Z": 0.7071067811865476}}}}], "field": {"length": 16, "width": 8}})";
+  const auto tags = LoadTagLayout(path.string());
+  std::filesystem::remove(path);
+  ASSERT_EQ(tags.size(), 1u);
+  const Pose& T = tags.at(4);
+  EXPECT_TRUE(T.translation().isApprox(Vec3(1, 2, 0.5)));
+  EXPECT_TRUE((T.linear() * Vec3::UnitX()).isApprox(Vec3::UnitY(), 1e-12));
+}

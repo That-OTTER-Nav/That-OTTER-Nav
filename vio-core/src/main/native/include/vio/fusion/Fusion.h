@@ -85,6 +85,9 @@ class PoseFilter {
   const Pose& pose() const { return pose_; }
   Mat6 covariance() const { return P_.topLeftCorner<6, 6>(); }
   bool localized() const { return localized_; }
+  // The current pose is already in the frame field poses are given in, so the
+  // next one corrects it instead of replacing it
+  void MarkLocalized() { localized_ = true; }
   int64_t timestamp_ns() const { return timestamp_ns_; }
 
  private:
@@ -185,6 +188,9 @@ class Eskf {
   // Pose covariance, [rot; trans] as a right perturbation
   Mat6 poseCovariance() const;
   bool localized() const { return localized_; }
+  // The current pose is already in the frame field poses are given in, so the
+  // next one corrects it instead of replacing it
+  void MarkLocalized() { localized_ = true; }
   int64_t timestamp_ns() const { return timestamp_ns_; }
   // Normalized innovation squared of the last update (gated or not)
   double lastNis() const { return last_nis_; }

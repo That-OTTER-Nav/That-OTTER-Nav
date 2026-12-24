@@ -179,6 +179,21 @@ Two fixes came out of these runs:
    overshoots; the old bias reset happened to help there. V2 is the room where VO fails, so this
    stays an open item with the other V2 VO failures rather than a reason to keep the old reset.
 
+## Ablation study: ORB-SLAM3 and Basalt ideas (2026-12-23)
+
+Full results, costs and board picks: [ABLATION.md](../devTools/bench/ABLATION.md). The recommended
+stack has 31 % of mode b's error above at about 75 % of its time. It is now the default. The
+other tables in this file were measured before that, with what `vioReplay --baseline` runs; KITTI
+replays still use those settings. The study explains three problems recorded here:
+
+1. **The V2 room was mostly a calibration problem.** The right camera sits about 0.21 degrees in
+   pitch from its published calibration, which put stereo matches outside the 1.5 px row limit.
+   `stereo_autocal` learns it: V2_01 2.03 to 0.064 m, V2_02 0.53 to 0.12 m. V2_03 remains hard.
+2. **The near-field blind spot** came from optical flow not reaching large disparities.
+   `stereo_rescue` searches along the row instead.
+3. **A camera at rest could keep only features without depth** and never look for new ones (MH_01).
+   `refresh_depthless` replaces them.
+
 ### Is the IMU data sound?
 
 EuRoC's ground truth is not the IMU: `state_groundtruth_estimate0` is a batch least-squares fit of the external tracker (Vicon in V1/V2, a Leica laser tracker in the Machine Hall) together with the IMU. [check_imu.py](../devTools/datasets/check_imu.py) checks the IMU against the raw tracker instead, which never saw the IMU:
@@ -204,7 +219,7 @@ Fixes (in [Fusion.h](src/main/native/include/vio/fusion/Fusion.h)):
 - **Recovery:** after `relocalize_after_rejections` (5) VO rejections in a row, the filter takes its velocity from the VO motion, reopens velocity, bias and attitude uncertainty, and applies the motion. Position keeps the drift already accumulated.
 - **Stationary updates** (`UpdateStationary`, `StationaryDetector`): zero velocity and zero turn rate (learning the gyro bias). Used only while VO is blind, when the tracked features do not move in the image (`VoFrame::median_flow_px` under 0.5 px; needs no stereo depth) or the IMU is quiet. While PnP works, VO's own motion holds the velocity. A first version also used image stillness with PnP working, and it fired 495 times on MH_01, where slow flight past distant features moves them under a pixel; MH_01 went from 0.088 to 1.08 m. Hence the VO-blind condition. The IMU-only detector never fires on EuRoC (the rotors make the drone vibrate on the floor about as much as in flight); it is there for a robot sitting with its motors off.
 
-Open: the near-field stereo blind spot (a robot against a wall or another robot); the V2 room's VO failures (up to 90 % of frames on V2_03); testing mode b with the EuRoC IMU degraded by the simulator to look like a Pigeon 2 or SystemCore.
+Since addressed by options in the [ablation study](#ablation-study-orb-slam3-and-basalt-ideas-2026-12-23): the near-field stereo blind spot (a robot against a wall or another robot) and most of the V2 room's VO failures. Open then: testing mode b with the EuRoC IMU degraded by the simulator to look like a Pigeon 2 or SystemCore.
 
 ### Is the VO uncertainty right? (NIS)
 

@@ -75,6 +75,7 @@ PENN_SHA256 = {
     "gt/as/pose.txt": "bf1535a6376da72f7f5577c97065598bd548c44a60966599ef0bc5544209bb95",
     "gt/bf/pose.txt": "b2f39e8d99b8b70a1c8ab5bedc1486abd86fd2afdadf4e9256a59048efb0df21",
     "gt/bs/pose.txt": "d243f95b22dffbb1891b2152a477dd60175ea15b43d7c33d41dca3fadcb75f73",
+    "tags.txt": "655fd09462b687f29774786b4ee10dd677600b4355ff1665ee7adf5a265c03da",
 }
 
 CHUNK = 64 << 20
@@ -294,6 +295,7 @@ def penncosyvio(root: Path) -> None:
     _small(conv.CALIB_URL, dl / "visensor_calib.zip")
     for s in conv.SEQUENCES:
         _small(conv.GT_URL.format(s), dl / "gt" / s / "pose.txt")
+    _small(conv.TAGS_URL, dl / "tags.txt")
     for name, want in PENN_SHA256.items():
         if _digest(dl / name, "sha256") != want:
             raise RuntimeError(
@@ -306,12 +308,13 @@ def penncosyvio(root: Path) -> None:
     with _zip.ZipFile(dl / "visensor_calib.zip") as z:
         z.extract("visensor_calib.yaml", raw / "calib")
     for s in conv.SEQUENCES:
-        if not (d / s / "photonvision.json").exists():
+        if not (d / s / "field.json").exists():
             conv.convert(
                 raw / "visensor" / s,
                 dl / "gt" / s / "pose.txt",
                 raw / "calib" / "visensor_calib.yaml",
                 d / s,
+                tags_txt=dl / "tags.txt",
             )
 
 

@@ -3,6 +3,7 @@
     python -m pvbench run --mode wheel_odometry odometry_heading --dataset D:/frc-sim-library/v1/*/v0* [--imu pigeon2 navx_mxp] [--name RUN]
     python -m pvbench report results/RUN
     python -m pvbench modes
+    python -m pvbench tags DATASET... [--detectors photonvision napa ...] [--stride N] [--out DIR]
 """
 
 from __future__ import annotations
@@ -73,6 +74,34 @@ def _run(args):
     return 1 if failures else 0
 
 
+def _all_detectors():
+    from .tagdet import DETECTORS
+
+    return DETECTORS
+
+
+def _tags(args):
+    from . import tagdet
+
+    results = []
+    for d in _datasets(args.dataset):
+        if not (d / "field.json").exists():
+            print(f"[tags] {d}: no field.json, skipped", file=sys.stderr)
+            continue
+        results.append(tagdet.compare(d, args.detectors, stride=args.stride, max_frames=args.max_frames))
+    if not results:
+        print("[tags] no datasets with tags", file=sys.stderr)
+        return 2
+    md = tagdet.table(results)
+    print(md)
+    if args.out:
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "tags.json").write_text(json.dumps(results, indent=1), encoding="utf-8")
+        (out / "tags.md").write_text(md + "\n", encoding="utf-8")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="pvbench")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -91,6 +120,13 @@ def main(argv=None):
     m = sub.add_parser("modes", help="list modes")
     m.add_argument("--modes-file")
     m.set_defaults(func=lambda a: print("\n".join([*modes.BUILTIN, *modes.load_registry(a.modes_file)])) or 0)
+    t = sub.add_parser("tags", help="compare AprilTag detectors (PhotonVision, NAPA) on datasets with field.json")
+    t.add_argument("dataset", nargs="+", help="dataset dirs or globs")
+    t.add_argument("--detectors", nargs="+", default=None, help="default: all (see pvbench/tagdet.py)")
+    t.add_argument("--stride", type=int, default=1)
+    t.add_argument("--max-frames", type=int, default=None)
+    t.add_argument("--out", help="write tags.json and tags.md here")
+    t.set_defaults(func=lambda a: _tags(argparse.Namespace(**{**vars(a), "detectors": a.detectors or _all_detectors()})))
     args = ap.parse_args(argv)
     return args.func(args)
 

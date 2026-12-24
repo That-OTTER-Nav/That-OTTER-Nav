@@ -157,3 +157,56 @@ def test_missing_frame_is_an_error(tmp_path):
             tmp_path / "out",
             log=lambda *_: None,
         )
+
+
+def _quat_matrix(q):
+    w, x, y, z = q
+    return np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+            [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+            [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+        ]
+    )
+
+
+def test_tag_layout_keeps_the_maps_corners_in_detector_order(tmp_path):
+    # Two rows in the site's format: a wall tag facing -x and one turned about a tilted axis
+    rows = [
+        [37, 163.5, 102472.49, 36164.52, 152.4, -1, 0, 0, 1.5707963268],
+        [
+            96,
+            163.5,
+            64224.30,
+            26203.95,
+            128.65,
+            -0.8403717387,
+            -0.3832592731,
+            0.3832592731,
+            1.7438371802,
+        ],
+    ]
+    f = tmp_path / "tags.txt"
+    f.write_text("\n".join("\t".join(str(v) for v in r) for r in rows))
+    layout, size = pc.tag_layout(f)
+    assert size == pytest.approx(0.1635)
+    nodes = np.array([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], float)
+    wpilib = np.array([[0, -1, -1], [0, 1, -1], [0, 1, 1], [0, -1, 1]], float)
+    for r, tag in zip(rows, layout["tags"]):
+        a = np.array(r[5:8]) / np.linalg.norm(r[5:8])
+        k = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+        R = np.eye(3) + np.sin(r[8]) * k + (1 - np.cos(r[8])) * (k @ k)
+        center = np.array(r[2:5]) * 1e-3
+        map_corners = (R @ nodes.T).T * size / 2 + center
+        t, q = tag["pose"]["translation"], tag["pose"]["rotation"]["quaternion"]
+        Rw = _quat_matrix([q["W"], q["X"], q["Y"], q["Z"]])
+        got = (Rw @ wpilib.T).T * size / 2 + [t["x"], t["y"], t["z"]]
+        assert tag["ID"] == r[0]
+        np.testing.assert_allclose(got, map_corners[::-1], atol=1e-9)
+
+
+def test_tag_layout_refuses_duplicate_ids(tmp_path):
+    f = tmp_path / "tags.txt"
+    f.write_text("5 163.5 0 0 0 1 0 0 0\n5 163.5 1 0 0 1 0 0 0\n")
+    with pytest.raises(ValueError):
+        pc.tag_layout(f)

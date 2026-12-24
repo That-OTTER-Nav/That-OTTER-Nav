@@ -41,9 +41,12 @@
 #include "vio/motion/PnpMotion.h"
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Cholesky>
+#include <Eigen/LU>
 #include <opencv2/calib3d.hpp>
 
 namespace vio {
@@ -58,17 +61,127 @@ PnpMotion::PnpMotion(const StereoCamera& camera, const VoConfig& config)
       camera_matrix_(camera.CameraMatrix()),
       min_inliers_(config.pnp_min_inliers),
       ransac_px_(config.ransac_px),
-      pixel_sigma_(config.pixel_sigma) {}
+      pixel_sigma_(config.pixel_sigma),
+      robust_(config.robust_pose),
+      robust_sigma_(config.robust_sigma_px) {}
+
+Mat3 PnpMotion::PointCovariance(const StereoCamera& camera, const Vec3& point,
+                                double disparity, double sigma) {
+  const double d = std::max(disparity, 0.5);
+  const double z = point.z();
+  const double dz_dd = -z / d;
+  Mat3 J;                                          // d[x y z] / d[u v d]
+  J << z / camera.fx, 0.0, point.x() / z * dz_dd,  //
+      0.0, z / camera.fy, point.y() / z * dz_dd,   //
+      0.0, 0.0, dz_dd;
+  const double s2 = sigma * sigma;
+  // disparity = uL - uR
+  return J * Vec3(s2, s2, 2.0 * s2).asDiagonal() * J.transpose();
+}
 
 std::optional<MotionEstimate> PnpMotion::Estimate(
     const std::vector<cv::Point3f>& prev_points_cam,
     const std::vector<float>& prev_disparity,
     const std::vector<cv::Point2f>& curr_pixels) const {
+  std::vector<Mat3> covariances(prev_points_cam.size());
+  for (size_t i = 0; i < covariances.size(); ++i) {
+    const cv::Point3f& q = prev_points_cam[i];
+    covariances[i] = PointCovariance(camera_, Vec3(q.x, q.y, q.z),
+                                     prev_disparity[i], pixel_sigma_);
+  }
+  return Estimate(prev_points_cam, covariances, curr_pixels, std::nullopt);
+}
+
+bool PnpMotion::Refine(const std::vector<cv::Point3f>& points,
+                       const std::vector<Mat3>& covariances,
+                       const std::vector<cv::Point2f>& pixels,
+                       Pose& T_curr_prev, std::vector<int>& inliers) const {
+  constexpr double kGate = 5.991;  // chi-square, 2 dof, 95 %
+  constexpr int kRounds = 4, kIterations = 5;
+  // The covariances are for pixel_sigma_; the cost uses robust_sigma_
+  const double ratio2 =
+      robust_sigma_ * robust_sigma_ / (pixel_sigma_ * pixel_sigma_);
+  std::vector<double> chi2(points.size());
+  std::vector<uchar> use(points.size(), 1);
+  for (int round = 0; round < kRounds; ++round) {
+    for (int iteration = 0; iteration <= kIterations; ++iteration) {
+      Mat6 H = Mat6::Zero();
+      Vec6 g = Vec6::Zero();
+      const Mat3 R = T_curr_prev.linear();
+      for (size_t i = 0; i < points.size(); ++i) {
+        const Vec3 p =
+            T_curr_prev * Vec3(points[i].x, points[i].y, points[i].z);
+        chi2[i] = 1e9;
+        if (p.z() < 0.05) continue;
+        const double iz = 1.0 / p.z();
+        const Eigen::Vector2d r(
+            pixels[i].x - (camera_.fx * p.x() * iz + camera_.cx),
+            pixels[i].y - (camera_.fy * p.y() * iz + camera_.cy));
+        Eigen::Matrix<double, 2, 3> Jpi;
+        Jpi << camera_.fx * iz, 0.0, -camera_.fx * p.x() * iz * iz,  //
+            0.0, camera_.fy * iz, -camera_.fy * p.y() * iz * iz;
+        const Eigen::Matrix<double, 2, 3> JR = Jpi * R;
+        const Eigen::Matrix2d W =
+            (Eigen::Matrix2d::Identity() * robust_sigma_ * robust_sigma_ +
+             ratio2 * JR * covariances[i] * JR.transpose())
+                .inverse();
+        chi2[i] = r.dot(W * r);
+        if (!use[i]) continue;
+        // Huber, except in the last round where only inliers are left
+        const double w = round + 1 < kRounds && chi2[i] > kGate
+                             ? std::sqrt(kGate / chi2[i])
+                             : 1.0;
+        Eigen::Matrix<double, 3, 6> Jp;
+        Jp << -Hat(p), Mat3::Identity();
+        const Eigen::Matrix<double, 2, 6> J = Jpi * Jp;
+        H += w * J.transpose() * W * J;
+        g += w * J.transpose() * W * r;
+      }
+      if (iteration == kIterations) break;  // chi2 at the final pose
+      H.diagonal().array() += 1e-6;
+      const Vec6 step = H.ldlt().solve(g);
+      if (!step.allFinite()) return false;
+      T_curr_prev = ExpSE3(step) * T_curr_prev;
+      if (step.norm() < 1e-7) iteration = kIterations - 1;
+    }
+    int count = 0;
+    for (size_t i = 0; i < use.size(); ++i) {
+      use[i] = chi2[i] <= kGate;
+      count += use[i];
+    }
+    if (count < min_inliers_) return false;
+  }
+  inliers.clear();
+  for (size_t i = 0; i < use.size(); ++i) {
+    if (use[i]) inliers.push_back(static_cast<int>(i));
+  }
+  T_curr_prev = Rigid(T_curr_prev);
+  return IsFinite(T_curr_prev);
+}
+
+std::optional<MotionEstimate> PnpMotion::Estimate(
+    const std::vector<cv::Point3f>& prev_points_cam,
+    const std::vector<Mat3>& point_covariances,
+    const std::vector<cv::Point2f>& curr_pixels,
+    const std::optional<Pose>& predicted) const {
   if (static_cast<int>(prev_points_cam.size()) < min_inliers_) {
     return std::nullopt;
   }
 
   MotionEstimate result;
+  if (robust_ && predicted) {
+    // Good enough to skip RANSAC when most tracks agree
+    Pose T = predicted->inverse();
+    if (Refine(prev_points_cam, point_covariances, curr_pixels, T,
+               result.inliers) &&
+        2 * result.inliers.size() >= prev_points_cam.size()) {
+      result.T_prev_curr = T.inverse();
+      result.covariance =
+          Covariance(prev_points_cam, point_covariances, result.inliers, T);
+      return result;
+    }
+    result.inliers.clear();
+  }
   cv::Mat rvec, tvec;
   const bool ok = cv::solvePnPRansac(
       prev_points_cam, curr_pixels, camera_matrix_, cv::noArray(), rvec, tvec,
@@ -100,14 +213,22 @@ std::optional<MotionEstimate> PnpMotion::Estimate(
   }
   T_curr_prev = Rigid(T_curr_prev);
   if (!IsFinite(T_curr_prev)) return std::nullopt;
+  if (robust_) {
+    Pose T = T_curr_prev;
+    std::vector<int> inliers;
+    if (Refine(prev_points_cam, point_covariances, curr_pixels, T, inliers)) {
+      T_curr_prev = T;
+      result.inliers = std::move(inliers);
+    }
+  }
   result.T_prev_curr = T_curr_prev.inverse();
-  result.covariance =
-      Covariance(prev_points_cam, prev_disparity, result.inliers, T_curr_prev);
+  result.covariance = Covariance(prev_points_cam, point_covariances,
+                                 result.inliers, T_curr_prev);
   return result;
 }
 
 Mat6 PnpMotion::Covariance(const std::vector<cv::Point3f>& prev_points,
-                           const std::vector<float>& prev_disparity,
+                           const std::vector<Mat3>& point_covariances,
                            const std::vector<int>& inliers,
                            const Pose& T_curr_prev) const {
   // Perturb T_curr_prev on the left: T = Exp(e) T_hat, so a point moves by
@@ -130,19 +251,7 @@ Mat6 PnpMotion::Covariance(const std::vector<cv::Point3f>& prev_points,
     Jpi << camera_.fx * iz, 0.0, -camera_.fx * p.x() * iz * iz,  //
         0.0, camera_.fy * iz, -camera_.fy * p.y() * iz * iz;
 
-    // Stereo point covariance from (u, v, d) noise
-    const double d = std::max(static_cast<double>(prev_disparity[i]), 0.5);
-    const double z = p_prev.z();
-    const double u_c = p_prev.x() * camera_.fx / z;  // u - cx
-    const double v_c = p_prev.y() * camera_.fy / z;  // v - cy
-    const double dz_dd = -z / d;
-    Mat3 Jp;                                              // d[x y z] / d[u v d]
-    Jp << z / camera_.fx, 0.0, u_c / camera_.fx * dz_dd,  //
-        0.0, z / camera_.fy, v_c / camera_.fy * dz_dd,    //
-        0.0, 0.0, dz_dd;
-    Mat3 S_uvd = Mat3::Identity() * s2;
-    S_uvd(2, 2) = 2.0 * s2;  // disparity = uL - uR
-    const Mat3 S_point = R * Jp * S_uvd * Jp.transpose() * R.transpose();
+    const Mat3 S_point = R * point_covariances[i] * R.transpose();
     const Eigen::Matrix2d S_r =
         Eigen::Matrix2d::Identity() * s2 + Jpi * S_point * Jpi.transpose();
 

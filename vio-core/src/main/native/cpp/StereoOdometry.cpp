@@ -46,8 +46,13 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <unordered_map>
 #include <utility>
 #include <vector>
+
+#include <Eigen/LU>
+#include <opencv2/imgproc.hpp>
+#include <opencv2/video/tracking.hpp>
 
 namespace vio {
 
@@ -61,6 +66,9 @@ double MillisecondsSince(Clock::time_point t) {
 // A constant-velocity guess is much less certain than a measured motion
 constexpr double kConstantVelocityInflation = 100.0;
 
+// Matching twice in a frame costs time, so not on every frame of a poor scene
+constexpr int kRefreshFrames = 10;
+
 // With bundle adjustment on, PnP uses its own inlier threshold: BA refines
 // the motion, so PnP keeps more tracks for it (Stereo_VO: 2 px).
 VoConfig PnpConfig(const VoConfig& vo) {
@@ -72,8 +80,8 @@ VoConfig PnpConfig(const VoConfig& vo) {
 
 StereoOdometry::StereoOdometry(const StereoConfig& config)
     : config_(config),
-      tracker_(config.vo.fast_threshold),
-      matcher_(config.camera, config.vo.max_depth),
+      tracker_(config.vo),
+      matcher_(config.camera, config.vo),
       pnp_(config.camera, PnpConfig(config.vo)) {
   config_.camera.Validate();
   config_.vo.Validate();
@@ -90,18 +98,111 @@ void StereoOdometry::Reset() {
   prev_left_.release();
   prev_features_ = Features{};
   prev_stereo_ = StereoMatches{};
+  prev_pyramid_.clear();
+  landmarks_.clear();
+  last_motion_measured_ = false;
+  last_refresh_ = 0;
   if (ba_) {
     ba_ = std::make_unique<SlidingWindowBA>(config_.camera, config_.vo);
   }
 }
 
-VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left,
-                                const cv::Mat& right) {
-  if (left.empty() || right.empty() || left.size() != right.size()) {
+std::vector<cv::Point2f> StereoOdometry::PredictPixels(
+    const Pose& motion) const {
+  const StereoCamera& cam = config_.camera;
+  const Pose T_curr_prev = motion.inverse();
+  std::vector<cv::Point2f> out = prev_features_.points;
+  for (size_t i = 0; i < out.size(); ++i) {
+    // Without a depth, only the rotation counts
+    const bool depth = prev_stereo_.HasDepth(i);
+    const cv::Point3f& q = prev_stereo_.points_cam[i];
+    const Vec3 p =
+        depth ? T_curr_prev * Vec3(q.x, q.y, q.z)
+              : T_curr_prev.linear() * Vec3((out[i].x - cam.cx) / cam.fx,
+                                            (out[i].y - cam.cy) / cam.fy, 1.0);
+    if (p.z() < 0.05) continue;
+    const cv::Point2f pixel(
+        static_cast<float>(cam.fx * p.x() / p.z() + cam.cx),
+        static_cast<float>(cam.fy * p.y() / p.z() + cam.cy));
+    if (pixel.x < 0 || pixel.y < 0 || pixel.x >= cam.width ||
+        pixel.y >= cam.height) {
+      continue;
+    }
+    out[i] = pixel;
+  }
+  return out;
+}
+
+void StereoOdometry::UpdateLandmarks(const Features& features,
+                                     const StereoMatches& stereo) {
+  constexpr double kGate = 16.3;  // chi-square, 3 dof, p = 0.001
+  std::unordered_map<int, Landmark> kept;
+  kept.reserve(features.size());
+  const Mat3 R = pose_.linear();
+  for (size_t i = 0; i < features.size(); ++i) {
+    const int id = features.ids[i];
+    const auto found = landmarks_.find(id);
+    Landmark m;
+    if (found != landmarks_.end()) m = found->second;
+    if (stereo.HasDepth(i)) {
+      const cv::Point3f& q = stereo.points_cam[i];
+      const Vec3 p(q.x, q.y, q.z);
+      const Mat3 C =
+          R *
+          PnpMotion::PointCovariance(config_.camera, p,
+                                     features.points[i].x - stereo.right_u[i],
+                                     config_.vo.pixel_sigma) *
+          R.transpose();
+      const Vec3 world = pose_ * p;
+      const Mat3 information = C.inverse();
+      if (found != landmarks_.end()) {
+        const Vec3 e = world - m.point;
+        const Mat3 S = C + m.information.inverse();
+        if (e.dot(S.inverse() * e) > kGate) m = Landmark{};  // start again
+      }
+      const Mat3 sum = m.information + information;
+      m.point = sum.inverse() * (m.information * m.point + information * world);
+      m.information = sum;
+    } else if (found == landmarks_.end()) {
+      continue;
+    }
+    kept.emplace(id, m);
+  }
+  landmarks_ = std::move(kept);
+}
+
+VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left_in,
+                                const cv::Mat& right_in,
+                                const std::optional<Pose>& predicted_motion) {
+  if (left_in.empty() || right_in.empty() ||
+      left_in.size() != right_in.size()) {
     throw std::invalid_argument(
         "StereoOdometry::Process: empty or mismatched images");
   }
   const auto t_start = Clock::now();
+  cv::Mat left = left_in, right = right_in;
+  if (config_.vo.clahe) {
+    const auto clahe = cv::createCLAHE(3.0, cv::Size(8, 8));
+    cv::Mat equalized;
+    clahe->apply(left_in, equalized);
+    left = equalized;
+    cv::Mat equalized_right;
+    clahe->apply(right_in, equalized_right);
+    right = equalized_right;
+  }
+  const bool share = config_.vo.share_pyramids;
+  std::vector<cv::Mat> left_pyramid, right_pyramid;
+  if (share) {
+    const cv::Size window(config_.vo.klt_window, config_.vo.klt_window);
+    // PatchFlow takes its own derivatives, only where it needs them
+    const bool derivatives = !config_.vo.patch_flow;
+    cv::buildOpticalFlowPyramid(left, left_pyramid, window, 3, derivatives);
+    cv::buildOpticalFlowPyramid(right, right_pyramid, window,
+                                config_.vo.stereo_levels, derivatives);
+  }
+  // From the IMU, else constant velocity if the last motion was measured
+  std::optional<Pose> prediction = predicted_motion;
+  if (!prediction && last_motion_measured_) prediction = motion_;
   VoFrame out;
   out.timestamp_ns = timestamp_ns;
   Features features;
@@ -112,7 +213,14 @@ VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left,
     out.first = false;
     // ---------- 1. track the features into the new image
     std::vector<size_t> source;
-    features = tracker_.Track(prev_left_, left, prev_features_, source);
+    std::vector<cv::Point2f> expected;
+    if (config_.vo.predict_flow && prediction) {
+      expected = PredictPixels(*prediction);
+    }
+    features = share ? tracker_.Track(prev_pyramid_, left_pyramid, left.size(),
+                                      prev_features_, expected, source)
+                     : tracker_.Track(prev_left_, left, left.size(),
+                                      prev_features_, expected, source);
     out.tracked = static_cast<int>(features.size());
     if (features.size() >= 20) {
       std::vector<float> flow(features.size());
@@ -128,15 +236,33 @@ VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left,
 
     // ---------- 2. motion from the tracks that had depth in the last frame
     std::vector<cv::Point3f> prev_points;  // previous optical frame, metres
-    std::vector<float> prev_disparity;
+    std::vector<Mat3> covariances;
+    const Pose T_prev_world = pose_.inverse();
     std::vector<cv::Point2f> pixels;  // where they are now
     std::vector<size_t> feature_of;   // index into features
     for (size_t i = 0; i < features.size(); ++i) {
       const size_t s = source[i];
-      if (!prev_stereo_.HasDepth(s)) continue;
-      prev_points.push_back(prev_stereo_.points_cam[s]);
-      prev_disparity.push_back(prev_features_.points[s].x -
-                               prev_stereo_.right_u[s]);
+      const auto landmark = config_.vo.local_map
+                                ? landmarks_.find(features.ids[i])
+                                : landmarks_.end();
+      if (landmark != landmarks_.end()) {
+        const Vec3 p = T_prev_world * landmark->second.point;
+        if (p.z() < 0.05) continue;
+        prev_points.emplace_back(static_cast<float>(p.x()),
+                                 static_cast<float>(p.y()),
+                                 static_cast<float>(p.z()));
+        covariances.push_back(T_prev_world.linear() *
+                              landmark->second.information.inverse() *
+                              T_prev_world.linear().transpose());
+      } else {
+        if (!prev_stereo_.HasDepth(s)) continue;
+        const cv::Point3f& q = prev_stereo_.points_cam[s];
+        prev_points.push_back(q);
+        covariances.push_back(PnpMotion::PointCovariance(
+            config_.camera, Vec3(q.x, q.y, q.z),
+            prev_features_.points[s].x - prev_stereo_.right_u[s],
+            config_.vo.pixel_sigma));
+      }
       pixels.push_back(features.points[i]);
       feature_of.push_back(i);
     }
@@ -145,7 +271,7 @@ VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left,
     Pose motion;
     Mat6 motion_cov;
     if (const auto estimate =
-            pnp_.Estimate(prev_points, prev_disparity, pixels)) {
+            pnp_.Estimate(prev_points, covariances, pixels, prediction)) {
       motion = estimate->T_prev_curr;
       motion_cov = estimate->covariance;
       out.pnp_inliers = static_cast<int>(estimate->inliers.size());
@@ -160,6 +286,7 @@ VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left,
     } else {
       // Constant velocity: repeat the last measured motion
       out.pnp_failed = true;
+      landmarks_.clear();  // they are not in the frame of a guessed pose
       motion = motion_;
       motion_cov = motion_covariance_ * kConstantVelocityInflation;
     }
@@ -185,7 +312,26 @@ VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left,
   if (static_cast<int>(features.size()) < config_.vo.features_min) {
     tracker_.TopUp(left, features, config_.vo.features_max);
   }
-  StereoMatches stereo = matcher_.Match(left, right, features.points);
+  const auto match = [&] {
+    return share ? matcher_.Match(left_pyramid, right_pyramid, features.points)
+                 : matcher_.Match(left, right, features.points);
+  };
+  StereoMatches stereo = match();
+  if (config_.vo.refresh_depthless &&
+      frame_count_ - last_refresh_ >= kRefreshFrames) {
+    std::vector<bool> has_depth(features.size());
+    for (size_t i = 0; i < features.size(); ++i) {
+      has_depth[i] = stereo.HasDepth(i);
+    }
+    if (std::count(has_depth.begin(), has_depth.end(), true) <
+        3 * config_.vo.pnp_min_inliers) {
+      features.Filter(has_depth);
+      tracker_.TopUp(left, features, config_.vo.features_max);
+      stereo = match();
+      last_refresh_ = frame_count_;
+    }
+  }
+  if (config_.vo.local_map) UpdateLandmarks(features, stereo);
 
   // ---------- 4. refine with bundle adjustment
   if (ba_) {
@@ -211,7 +357,12 @@ VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left,
     out.ba_ms = MillisecondsSince(t_ba);
   }
 
-  prev_left_ = left.clone();
+  last_motion_measured_ = !out.first && !out.pnp_failed;
+  if (share) {
+    prev_pyramid_ = std::move(left_pyramid);
+  } else {
+    prev_left_ = left.clone();
+  }
   out.features = static_cast<int>(features.size());
   prev_features_ = std::move(features);
   prev_stereo_ = std::move(stereo);

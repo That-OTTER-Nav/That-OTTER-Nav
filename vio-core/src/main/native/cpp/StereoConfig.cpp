@@ -45,6 +45,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include <wpi/json.h>
 
@@ -80,6 +81,79 @@ void VoConfig::Validate() const {
   require(landmark_gate_px > 0.0, "landmark_gate_px must be > 0");
   require(ba_ransac_px > 0.0, "ba_ransac_px must be > 0");
   require(covariance_scale > 0.0, "covariance_scale must be > 0");
+  require(max_row_diff > 0.0, "max_row_diff must be > 0");
+  require(fast_threshold_low > 0 && fast_threshold_low <= fast_threshold,
+          "need 0 < fast_threshold_low <= fast_threshold");
+  require(robust_sigma_px > 0.0, "robust_sigma_px must be > 0");
+  require(patch_round_trip_px > 0.0, "patch_round_trip_px must be > 0");
+  require(grid_cell >= 10, "grid_cell must be >= 10");
+  require(klt_window >= 5 && klt_window % 2 == 1,
+          "klt_window must be odd and >= 5");
+  require(stereo_levels >= 0 && stereo_levels <= 3,
+          "stereo_levels must be 0 to 3");
+}
+
+VoConfig VoConfig::StereoVo() {
+  VoConfig c;
+  c.features_min = 300;
+  c.features_max = 700;
+  c.stereo_autocal = false;
+  c.grid_detection = false;
+  c.local_map = false;
+  c.share_pyramids = false;
+  c.refresh_depthless = false;
+  c.patch_flow = false;
+  c.stereo_rescue = false;
+  return c;
+}
+
+bool VoConfig::Set(const std::string& name, double value) {
+  const std::pair<const char*, bool*> flags[] = {
+      {"bundle_adjustment", &bundle_adjustment},
+      {"stereo_autocal", &stereo_autocal},
+      {"grid_detection", &grid_detection},
+      {"clahe", &clahe},
+      {"predict_flow", &predict_flow},
+      {"robust_pose", &robust_pose},
+      {"local_map", &local_map},
+      {"share_pyramids", &share_pyramids},
+      {"refresh_depthless", &refresh_depthless},
+      {"patch_flow", &patch_flow},
+      {"stereo_rescue", &stereo_rescue},
+  };
+  const std::pair<const char*, int*> integers[] = {
+      {"features_min", &features_min},
+      {"features_max", &features_max},
+      {"fast_threshold", &fast_threshold},
+      {"fast_threshold_low", &fast_threshold_low},
+      {"pnp_min_inliers", &pnp_min_inliers},
+      {"smoother_lag_frames", &smoother_lag_frames},
+      {"max_stereo_factors", &max_stereo_factors},
+      {"klt_window", &klt_window},
+      {"grid_cell", &grid_cell},
+      {"stereo_levels", &stereo_levels},
+  };
+  const std::pair<const char*, double*> numbers[] = {
+      {"max_depth", &max_depth},
+      {"ransac_px", &ransac_px},
+      {"pixel_sigma", &pixel_sigma},
+      {"landmark_gate_px", &landmark_gate_px},
+      {"ba_ransac_px", &ba_ransac_px},
+      {"covariance_scale", &covariance_scale},
+      {"max_row_diff", &max_row_diff},
+      {"robust_sigma_px", &robust_sigma_px},
+      {"patch_round_trip_px", &patch_round_trip_px},
+  };
+  for (const auto& [key, field] : flags) {
+    if (name == key) return *field = value != 0.0, true;
+  }
+  for (const auto& [key, field] : integers) {
+    if (name == key) return *field = static_cast<int>(value), true;
+  }
+  for (const auto& [key, field] : numbers) {
+    if (name == key) return *field = value, true;
+  }
+  return false;
 }
 
 StereoConfig StereoConfig::Load(const std::string& path) {
@@ -98,29 +172,16 @@ StereoConfig StereoConfig::Load(const std::string& path) {
     c.camera.height = cam.at("height").get<int>();
     if (j.contains("vo")) {
       const wpi::json& vo = j.at("vo");
-      auto number = [&vo](const char* key, double fallback) {
-        return vo.contains(key) ? vo.at(key).get<double>() : fallback;
-      };
-      auto integer = [&vo](const char* key, int fallback) {
-        return vo.contains(key) ? vo.at(key).get<int>() : fallback;
-      };
-      c.vo.max_depth = number("max_depth", c.vo.max_depth);
-      c.vo.features_min = integer("features_min", c.vo.features_min);
-      c.vo.features_max = integer("features_max", c.vo.features_max);
-      c.vo.fast_threshold = integer("fast_threshold", c.vo.fast_threshold);
-      c.vo.pnp_min_inliers = integer("pnp_min_inliers", c.vo.pnp_min_inliers);
-      c.vo.ransac_px = number("ransac_px", c.vo.ransac_px);
-      c.vo.pixel_sigma = number("pixel_sigma", c.vo.pixel_sigma);
-      if (vo.contains("bundle_adjustment")) {
-        c.vo.bundle_adjustment = vo.at("bundle_adjustment").get<bool>();
+      // Unknown keys are ignored
+      for (const auto& [key, value] : vo.items()) {
+        if (value.is_boolean()) {
+          c.vo.Set(key, value.get<bool>() ? 1.0 : 0.0);
+        } else if (value.is_number()) {
+          c.vo.Set(key, value.get<double>());
+        } else if (VoConfig().Set(key, 0.0)) {
+          throw std::runtime_error("vo." + key + " must be a number or bool");
+        }
       }
-      c.vo.smoother_lag_frames =
-          integer("smoother_lag_frames", c.vo.smoother_lag_frames);
-      c.vo.max_stereo_factors =
-          integer("max_stereo_factors", c.vo.max_stereo_factors);
-      c.vo.landmark_gate_px = number("landmark_gate_px", c.vo.landmark_gate_px);
-      c.vo.ba_ransac_px = number("ba_ransac_px", c.vo.ba_ransac_px);
-      c.vo.covariance_scale = number("covariance_scale", c.vo.covariance_scale);
     }
     c.camera.Validate();
     c.vo.Validate();

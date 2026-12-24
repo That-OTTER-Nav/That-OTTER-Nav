@@ -1,5 +1,6 @@
 // vio-core: C++17 stereo visual(-inertial) odometry. No PhotonVision or ROS dependencies: WPILib
-// math (Eigen, frc::Pose3d), wpiutil (wpi::json) and OpenCV only. See README.md.
+// math (Eigen, frc::Pose3d), wpiutil (wpi::json), WPILib's AprilTag detector and OpenCV only.
+// See README.md.
 //
 //   ./gradlew vio-core:installViocoreTest<Platform>DebugGoogleTestExe   unit tests
 //   ./gradlew vio-core:installVioReplay<Platform>Executable              replay runner
@@ -76,6 +77,7 @@ model {
             }
             nativeUtils.useRequiredLibrary(it, "wpiutil_shared")
             nativeUtils.useRequiredLibrary(it, "wpimath_shared")
+            nativeUtils.useRequiredLibrary(it, "apriltag_shared")
             nativeUtils.useRequiredLibrary(it, "opencv_shared")
         }
         "vioReplay"(NativeExecutableSpec) {
@@ -93,6 +95,7 @@ model {
             }
             nativeUtils.useRequiredLibrary(it, "wpiutil_shared")
             nativeUtils.useRequiredLibrary(it, "wpimath_shared")
+            nativeUtils.useRequiredLibrary(it, "apriltag_shared")
             nativeUtils.useRequiredLibrary(it, "opencv_shared")
         }
     }
@@ -124,6 +127,7 @@ model {
             }
             nativeUtils.useRequiredLibrary(it, "wpiutil_shared")
             nativeUtils.useRequiredLibrary(it, "wpimath_shared")
+            nativeUtils.useRequiredLibrary(it, "apriltag_shared")
             nativeUtils.useRequiredLibrary(it, "opencv_shared")
             nativeUtils.useRequiredLibrary(it, "googletest_static")
         }

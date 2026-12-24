@@ -18,6 +18,9 @@ One command runs any mode over any dataset x IMU preset (the Phase 4 exit criter
 to `results/<name>/<dataset>/<mode>[__imu_<preset>]/` (`metrics.json`, `estimate.csv`, logs) and
 `results/<name>/index.html`; `results/` is git-ignored.
 
+Accuracy and cost of vio-core's options, with board picks: [ABLATION.md](ABLATION.md)
+(`ablation.py`, `ablation_cost.py`).
+
 ## Modes
 
 A mode turns a dataset into `estimate.csv` (body pose in the dataset's world frame, the WPILib

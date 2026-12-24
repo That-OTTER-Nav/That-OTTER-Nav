@@ -59,12 +59,13 @@ struct StereoCamera {
   void Validate() const;
 };
 
-// Tuning of the visual odometry front end and motion estimate. Defaults are
-// Stereo_VO's KITTI values; config/*.json files override them.
+// Tuning of the visual odometry front end and motion estimate. Defaults are the
+// ablation study's "balanced" stack (devTools/bench/ABLATION.md); StereoVo()
+// has the original's. config/*.json files override them.
 struct VoConfig {
   double max_depth = 80.0;  // metres; farther stereo points are not used
-  int features_min = 300;   // detect new corners below this many tracks
-  int features_max = 700;
+  int features_min = 150;   // detect new corners below this many tracks
+  int features_max = 300;
   int fast_threshold = 20;
   int pnp_min_inliers = 30;
   double ransac_px = 0.5;    // PnP inlier threshold. Stereo_VO: 0.5 px without
@@ -85,6 +86,53 @@ struct VoConfig {
                                   // refines, so PnP keeps more tracks
   double covariance_scale = 1.0;  // multiplies the BA pose covariance: BA
                                   // alone is overconfident
+
+  // Options measured by the ablation study (devTools/bench/ABLATION.md). Each
+  // is independent; the ones worth their cost are on. Several follow ideas in
+  // the ORB-SLAM3 paper (Campos et al., 2021); none of its code is used.
+  //
+  // Learn a small pitch and roll of the right camera from the matches
+  // themselves (EpipolarCalibrator): a bumped camera bracket otherwise puts
+  // the matches outside max_row_diff
+  bool stereo_autocal = true;
+  double max_row_diff = 1.5;  // px a stereo match may be off its row
+  // Spread new corners over a grid, and accept corners down to
+  // fast_threshold_low in cells that have none at fast_threshold
+  bool grid_detection = true;
+  int fast_threshold_low = 7;
+  bool clahe = false;  // local contrast equalization of both images
+  // Start the optical flow where the predicted motion (IMU, or constant
+  // velocity without one) puts each feature
+  bool predict_flow = false;
+  // Refine the motion on all tracks with a robust, depth-weighted cost
+  // instead of on RANSAC's inliers. From a good prediction, RANSAC is skipped
+  bool robust_pose = false;
+  double robust_sigma_px = 0.5;  // pixel noise assumed by robust_pose
+  // Keep a 3D point per track, averaged over all its stereo sightings, and
+  // measure the motion against those instead of the last frame's points
+  bool local_map = true;
+  // Build each image's pyramid once per frame (same result, less work)
+  bool share_pyramids = true;
+  // When fewer than 3 x pnp_min_inliers features have depth, replace those
+  // without. Otherwise a camera at rest can keep features_min useless tracks,
+  // never look for new corners, and lose its motion (EuRoC MH_01).
+  bool refresh_depthless = true;
+  // Track with PatchFlow (Basalt's method) instead of OpenCV's KLT
+  bool patch_flow = true;
+  double patch_round_trip_px = 0.5;  // there and back, at most this far off
+  // Search again along the row for features the stereo search missed: finds
+  // near objects, whose disparity is beyond the reach of optical flow
+  bool stereo_rescue = true;
+  int grid_cell = 60;     // px, for grid_detection
+  int klt_window = 21;    // px, optical flow patch (odd)
+  int stereo_levels = 3;  // pyramid levels for the left-right search, 0 to 3
+
+  // Stereo_VO's KITTI settings, with every option above off: the baseline of
+  // the ablation study, and what KITTI replays use
+  static VoConfig StereoVo();
+
+  // Set a field by its JSON name (bools: 0 or 1). False if there is none.
+  bool Set(const std::string& name, double value);
 
   // Throws std::invalid_argument when a value is out of range
   void Validate() const;
