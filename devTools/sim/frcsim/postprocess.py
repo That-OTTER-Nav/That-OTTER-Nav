@@ -148,23 +148,28 @@ def obstruction_mask(width, height, spec, rng):
 
 class SensorModel:
     def __init__(self, sim, manifest, cam_index):
+        from .optics import camera_for
+
         cfg = sim.cfg
-        cc = cfg["robot"]["cameras"]
+        cc = camera_for(cfg["robot"]["cameras"], cam_index)  # a mixed pair's cam1 has its own sensor
         cond = cfg["conditions"]
         self.seed = cfg["seed"]
         self.name = f"cam{cam_index}"
-        self.model = sim.rig.cam
-        mc = manifest["camera"]
+        self.model = sim.rig.model(cam_index)
+        mc = (manifest.get("cameras") or [manifest["camera"]] * 2)[cam_index]
         padded = CameraModel(mc["width"], mc["height"], mc["fx"], mc["fy"], mc["cx"], mc["cy"])
         self.color = cc.get("color", "gray") == "color"
+        w = np.asarray(cc.get("mono_rgb", [0.36, 0.42, 0.22]), np.float32)  # R, G, B (camera_presets.yaml)
+        self.mono_bgr = w[::-1] / w.sum()
         lens = cc.get("lens") or {}
         self.dist = DistortionMap(self.model, padded, float(lens.get("lateral_ca_px", 0.0)) if self.color else 0.0)
         p = float(lens.get("vignetting_power", 0.0))
         self.vignette = (np.cos(self.dist.theta) ** p).astype(np.float32) if p else None
         blur = lens.get("blur_px", [0.0, 0.0])
         self.blur = (float(blur), float(blur)) if np.isscalar(blur) else (float(blur[0]), float(blur[1]))
-        self.exposure = manifest["shutter"]["exposure_s"]
-        self.readout = manifest["shutter"]["readout_s"]
+        sh = (manifest.get("shutters") or [manifest["shutter"]] * 2)[cam_index]
+        self.exposure = sh["exposure_s"]
+        self.readout = sh["readout_s"]
         self.gain = self.exposure / REFERENCE_EXPOSURE_S
         nz = cc["noise"]
         self.full_well = float(nz["full_well_e"])
@@ -225,7 +230,7 @@ class SensorModel:
         if self.color and img.ndim == 2:
             img = np.repeat(img[..., None], 3, axis=2)
         if not self.color and img.ndim == 3:
-            img = img[..., 2] * 0.2126 + img[..., 1] * 0.7152 + img[..., 0] * 0.0722  # BGR
+            img = img @ self.mono_bgr  # the bare sensor's response, not photopic luminance
         img = self.dist.apply(img)
         if self.vignette is not None:
             img = img * (self.vignette if img.ndim == 2 else self.vignette[..., None])

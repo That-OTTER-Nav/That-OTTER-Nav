@@ -140,6 +140,33 @@ def test_blender_render_validates(tmp_path):
 
 
 @pytest.mark.isaac
+def test_isaac_shows_tags_behind_clear_panels(tmp_path, monkeypatch):
+    """A clear sheet in front of a tag (2024 stage, 2022 terminals) must not hide it: RTX's default
+    bounce limit drew everything behind one black."""
+    from frcsim import manifest
+    from frcsim.render.isaac_backend import find_isaac_python
+
+    if not find_isaac_python():
+        pytest.skip("Isaac Sim not installed")
+    build = manifest.build
+
+    def with_sheets(*args, **kw):
+        man = build(*args, **kw)
+        for t in man["tags"]:
+            if t["id"] in (7, 8):
+                T = np.array(t["T"]).reshape(4, 4)
+                T[:3, 3] += 0.02 * T[:3, 0]
+                man["objects"].append({"type": "box", "name": f"sheet{t['id']}", "T": T.reshape(-1).tolist(), "size": [0.006, 0.5, 0.5],
+                                       "color": [0.9, 0.92, 0.95], "material": "glass"})
+        return man
+
+    monkeypatch.setattr(manifest, "build", with_sheets)
+    out = tmp_path / "ds"
+    pipeline.generate(close_range_scenario(render={"backend": "isaac", "max_frames": 3}), out, log=lambda *_: None)
+    assert validate.validate(out, log=lambda *_: None)["detections"] >= 6
+
+
+@pytest.mark.isaac
 def test_isaac_render_validates(tmp_path):
     """RTX render of a few close-range frames through Isaac Sim (skipped without it)."""
     from frcsim.render.isaac_backend import find_isaac_python
@@ -158,8 +185,20 @@ def test_isaac_render_validates(tmp_path):
     assert validate.passes(rep), rep["corner_error_px"]
 
 
-def test_isaac_backend_rejects_rolling_shutter(tmp_path):
-    cfg = close_range_scenario(robot={"cameras": {"shutter": {"type": "rolling", "readout_ms": 10.0}}},
-                               render={"backend": "isaac"})
-    with pytest.raises(ValueError, match="rolling shutter"):
-        pipeline.generate(cfg, tmp_path / "ds", log=lambda *_: None)
+def test_rolling_shutter_bands_follow_the_rows_times():
+    """Isaac has no rolling shutter: a rolling camera renders in row bands, band b at its rows'
+    time, readout * ((b + 0.5) / bands - 0.5) after the frame's center."""
+    from frcsim import manifest as mf
+    from frcsim import scenario
+
+    cfg = close_range_scenario(robot={"cameras": {"shutter": {"type": "rolling", "readout_ms": 10.0}}})
+    sim = scenario.build(scenario.load(cfg))
+    man = mf.build(sim, {})
+    k = len(sim.frame_times) // 2
+    mid = min(man["frames"][k]["sub"], key=lambda s: abs(s["dt"]))
+    bands = mid["bands"][0]
+    assert len(bands) == mf.ROLLING_BANDS and man["shutters"][0]["bands"] == mf.ROLLING_BANDS
+    t = sim.frame_times[k] + 0.010 * ((np.arange(mf.ROLLING_BANDS) + 0.5) / mf.ROLLING_BANDS - 0.5)
+    want = sim.T_world_cam(0, t)
+    for b, T in enumerate(bands):
+        assert np.allclose(np.asarray(T).reshape(4, 4), want[b], atol=1e-6)

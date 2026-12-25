@@ -13,6 +13,9 @@ Built-in baselines (no camera):
                     own heading)
   odometry_heading  odometry0 velocities integrated with the IMU's fused heading
                     (imu0/heading.csv), what most FRC robots run; starts at the first odometry pose
+AprilTags with an IMU, no wheels (tagodom.py; needs field.json):
+  tag_imu           PhotonVision's detector and multi-tag PnP in an IMU filter
+  tag_imu_gyro      the same, with the gyro's yaw on frames that measure yaw worse than 1 deg
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import tagodom
 from .traj import Trajectory
 
 
@@ -33,6 +37,8 @@ def _quat_yaw(yaw):
 
 def _chassis_to_body(ds, t, x, y, yaw):
     """World poses of the body frame from planar chassis poses (chassis origin on the floor)."""
+    from scipy.spatial.transform import Rotation
+
     from .traj import quat_to_R
 
     T_BC = ds.T_body_chassis()
@@ -45,12 +51,7 @@ def _chassis_to_body(ds, t, x, y, yaw):
     T_WC[:, 0, 3], T_WC[:, 1, 3] = x, y
     T_WB = T_WC @ T_CB
     R = T_WB[:, :3, :3]
-    # rotation matrix -> quaternion (w, x, y, z)
-    w = np.sqrt(np.maximum(0, 1 + R[:, 0, 0] + R[:, 1, 1] + R[:, 2, 2])) / 2
-    w = np.maximum(w, 1e-9)
-    q = np.column_stack([w, (R[:, 2, 1] - R[:, 1, 2]) / (4 * w), (R[:, 0, 2] - R[:, 2, 0]) / (4 * w),
-                         (R[:, 1, 0] - R[:, 0, 1]) / (4 * w)])
-    q /= np.linalg.norm(q, axis=1, keepdims=True)
+    q = Rotation.from_matrix(R).as_quat()[:, [3, 0, 1, 2]]  # (w, x, y, z); holds at yaw = 180 deg too
     assert np.allclose(quat_to_R(q), R, atol=1e-6)
     return Trajectory(np.asarray(t, float), T_WB[:, :3, 3], q)
 
@@ -79,7 +80,8 @@ def odometry_heading(ds, out: Path):
     _chassis_to_body(ds, t, x, y, yaw).write_csv(out / "estimate.csv")
 
 
-BUILTIN = {"wheel_odometry": wheel_odometry, "odometry_heading": odometry_heading}
+BUILTIN = {"wheel_odometry": wheel_odometry, "odometry_heading": odometry_heading,
+           "tag_imu": tagodom.tag_imu, "tag_imu_gyro": tagodom.tag_imu_gyro}
 
 
 def load_registry(path=None) -> dict:

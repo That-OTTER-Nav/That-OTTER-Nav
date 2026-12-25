@@ -10,7 +10,8 @@ ATE is the RMS position error in metres after an SE(3) alignment (rotation and t
 scale); lower is better. Our numbers are one run each, on a desktop. Published numbers are as the
 cited papers report them. The data, with the source of every figure, is in
 [odometry.csv](benchmarks/odometry.csv) and [tags.csv](benchmarks/tags.csv). Accuracy and cost of
-each option: [ABLATION.md](ABLATION.md).
+each option: [ABLATION.md](ABLATION.md). Running the tag baselines on another computer:
+[README.md](README.md#re-running-the-tag-baselines-on-another-computer).
 
 "Ours, previous settings" is `--baseline` started at the ground-truth pose and velocity, so it isn't
 like-for-like with the other rows, which start without any ground truth.
@@ -120,6 +121,61 @@ accurately.
   not boards.
 - "No margin filter" drops PhotonVision's decision-margin cutoff of 35.
 
+## Gyro yaw and AprilTags
+
+Teams trust their gyro to hold yaw through a match. Should a tag pose take its yaw from the gyro?
+**Only when the tags measure yaw poorly.** Trusted on every frame, a gyro with real-match errors
+makes the position worse.
+
+**How wrong gyros get in real matches**, against AprilTags in 66 logged matches
+(`python -m vioconv gyroyaw`, [method](../datasets/README.md#gyro-yaw-error-in-matches)):
+
+| Yaw error | Matches | Median | 90th percentile |
+|---|---:|---:|---:|
+| Pigeon 2, drift while playing (deg/s) | 34 | 0.009 | 0.023 |
+| Pigeon 2, scale error (% of the angle turned) | 31 | 0.15 | 0.26 |
+| Pigeon 2 with its scale off, one event (%) | 19 | 1.02 | 1.13 |
+| ADIS16470, drift while playing (deg/s) | 13 | 0.080 | 0.115 |
+| Start heading against the tags (deg) | 8 | about 1 | about 2.5 |
+
+**What each rule does to wheels + gyro + tags** (`python -m pvbench.yawtrust`), interim, 86
+simulations: median horizontal RMS error in cm.
+
+| Gyro | PnP yaw always | Gyro yaw always | Gyro yaw, corrected by tags | Gyro yaw as fallback |
+|---|---:|---:|---:|---:|
+| As simulated (perfect start heading) | 6.3 | 5.0 | 5.2 | 4.9 |
+| Pigeon 2, typical | 6.5 | 10.5 | 7.8 | 6.5 |
+| Pigeon 2, 90th percentile | 7.1 | 21.3 | 9.0 | 6.6 |
+| Pigeon 2 with its scale off | 6.7 | 11.8 | 8.2 | 7.1 |
+| ADIS16470, typical | 6.6 | 12.5 | 8.1 | 7.2 |
+
+- **Corrected by tags:** the yaw offset moves only when a second of accurate tag views agrees that
+  it is off by more than 1 deg (`tagfusion.YawTrust`), so one bad frame can't turn the robot.
+- **Fallback:** frames whose tags pin yaw to better than 1 deg keep their own pose. The others, far
+  tags and lone tags with two possible poses, take the corrected gyro yaw and give only a position.
+  This rule was chosen after seeing results on these simulations.
+- Close tags measure yaw better than a gyro whose start heading is 1 deg off. The gyro pays off
+  beyond about 10 m and on ambiguous single tags.
+- The start heading matters most and is the least certain figure: few clean samples, and it
+  includes camera mounting error. The table uses 1 deg, and 2.5 deg for the 90th percentile.
+
+**Gyro + tags, with and without VIO**, interim, the 90 finished simulations with a 6-axis IMU and a
+tag map (120 when complete):
+
+| System | Median (m) | 90th percentile (m) |
+|---|---:|---:|
+| Gyro + tags + VIO | 0.035 | 0.122 |
+| Gyro + tags, accelerometer between fixes | 0.054 | 0.600 |
+| Gyro + tags, position held between fixes | 0.473 | 2.513 |
+| Gyro + tags + wheels | 0.064 | 0.142 |
+| Gyro + tags + wheels, gyro yaw as fallback | 0.046 | 0.139 |
+
+Horizontal RMS error in the field frame at camera frames, all from the true start pose. VIO beats
+gyro + tags with the accelerometer in 67 of 90. The simulated wheels are probably too good: their
+slip settings are assumptions, not measured from logs. All gyros here start with a perfect heading,
+and the simulated Pigeon 2 and ADIS16470 drift less while driving than the logs show (about half and
+a third).
+
 ## What is and isn't like-for-like
 
 - **Alignment: like-for-like.** SE(3) without scale, as ORB-SLAM3 uses for everything except pure
@@ -150,6 +206,7 @@ vioReplay DATASET --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse  
 vioReplay DATASET --mode vo --no-gt-start                                        # Ours (VO)
 vioReplay DATASET --mode vio --imu-noise-scale 10 --tags                         # VIO + AprilTag map
 python -m pvbench tags DATASET... --out DIR                                      # tag detection
+python -m pvbench run --mode tag_imu tag_imu_gyro --dataset DATASET...           # gyro + tags, no VIO
 ```
 
 ## Sources

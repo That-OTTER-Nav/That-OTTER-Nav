@@ -48,7 +48,7 @@ def test_sensor_yaml_round_trips_rational_distortion(tmp_path):
 def test_presets_sit_between_defaults_and_the_scenario(close_cfg):
     cfg = scenario.load(close_cfg(robot={"cameras": {"sensor": "ov2311", "lens": "wide_100"}}))
     cc = cfg["robot"]["cameras"]
-    assert cc["resolution"] == [1600, 1300] and cc["color"] == "gray" and cc["lens"]["hfov_deg"] == 100
+    assert cc["resolution"] == [984, 800] and cc["color"] == "gray" and cc["lens"]["hfov_deg"] == 100
     cfg = scenario.load(close_cfg(robot={"cameras": {"sensor": "ov2311", "resolution": [800, 650],
                                                       "lens": {"preset": "wide_100", "blur_px": [0, 0]}}}))
     cc = cfg["robot"]["cameras"]
@@ -57,6 +57,18 @@ def test_presets_sit_between_defaults_and_the_scenario(close_cfg):
         scenario.load(close_cfg(robot={"cameras": {"lens": "wide_100", "hfov_deg": 90}}))
     with pytest.raises(ValueError, match="unknown camera sensor"):
         scenario.load(close_cfg(robot={"cameras": {"sensor": "nope"}}))
+
+
+@pytest.mark.parametrize("sensor,size", [("ar0234", [1280, 800]), ("ov2311", [984, 800]), ("ov9281", [1280, 800]),
+                                         ("lifecam_hd3000", [1280, 720])])
+def test_output_is_at_most_1280x800_with_the_full_view(close_cfg, sensor, size):
+    """Whatever the sensor offers, on either camera; scaling keeps the lens's field of view."""
+    cams = {"sensor": sensor, "lens": "wide_100", "cam1": {"sensor": "ar0234", "lens": "standard_70"}}
+    rig = scenario.build(scenario.load(close_cfg(robot={"cameras": cams}))).rig
+    assert [rig.model(0).width, rig.model(0).height] == size
+    assert (rig.model(1).width, rig.model(1).height) == (1280, 800)
+    lens = optics.Lens.from_config(optics.load_presets()["lenses"]["wide_100"])
+    assert size[0] / 2 / rig.model(0).fx == pytest.approx(lens.radius(np.radians(50)))
 
 
 def _sensor(close_cfg, cams):

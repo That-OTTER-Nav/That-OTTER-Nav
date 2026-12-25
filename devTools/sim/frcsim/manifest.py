@@ -12,15 +12,24 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import appearance, fields
-from .camera import CameraModel
+from . import appearance, fields, robots
 
-MANIFEST_VERSION = 1
+MANIFEST_VERSION = 2
+# A rolling-shutter camera in Isaac (no rolling shutter of its own) is rendered as this many row
+# bands, each at its rows' time, and composited; Blender sweeps the rows itself.
+ROLLING_BANDS = 8
 
 # Light presets. Each light: kind (area|spot|point|sun), position, aim point, power [W] (area,
 # spot, point) or strength (sun), color, size [m]. Powers are tuned so the reference exposure
 # (1 ms) gives a mid-gray carpet in Blender Cycles with the Standard view transform.
 LIGHTING_PRESETS = ("arena", "stage", "glare", "dim", "dark")
+
+
+# Raw renders are 16-bit sRGB PNGs, which clip at 1.0. The renderers write linear / RAW_HEADROOM
+# and the pipeline multiplies it back, so highlights reach the simulated sensor unclipped and the
+# sensor clips them at its own full well (per channel). Without it, a bright blue clipped to cyan
+# white in the render and then came out gray: the sensor maps 1.0 to ~60% output (its QE).
+RAW_HEADROOM = 4.0
 
 
 def _T_list(T):
@@ -88,8 +97,8 @@ def build(sim, texture_paths: dict[int, str] | None = None) -> dict:
 
         a = fieldcad.load(field.year, field.variant)
         cad = {"usd": a["usd"], "default_prim": a["default_prim"], "T": _T_list(np.array(a["T_field_cad"])),
-               "hide": a["hide"], "materials": a.get("materials", {}), "align_rms_m": a["rms_m"], "align_max_m": a["max_m"],
-               "appearance": appearance.manifest_entry()}
+               "hide": a["hide"], "materials": appearance.cad_materials(field.year, a), "align_rms_m": a["rms_m"], "align_max_m": a["max_m"],
+               "appearance": appearance.manifest_entry(field.year)}
     if cad:
         # FIRST's CAD supplies the perimeter and field elements. Its tag parts are hidden; each tag
         # gets a backing panel exactly at its official pose (FE-00083: 10.5 in polycarbonate).
@@ -168,63 +177,77 @@ def build(sim, texture_paths: dict[int, str] | None = None) -> dict:
         objects.append(o)
         placed += 1
 
-    # Stands, crowd and background banners outside the field.
-    crowd = []
-    if cond.get("background", "stands") == "stands":
-        for side, y0, dy in (("south", -3.0, -1.0), ("north", W + 3.0, 1.0)):
-            for tier in range(5):
-                y = y0 + dy * tier * 0.9
-                z = 0.4 + tier * 0.45
-                objects.append(_box(f"stand_{side}_{tier}", [L / 2, y, z / 2], [L + 6, 0.9, z], [0.3, 0.3, 0.33]))
-                n = int(cond.get("crowd_density", 0.5) * (L + 6) / 0.6)
-                for _ in range(n):
-                    if rng.uniform() > 0.85:
-                        continue
-                    hgt = rng.uniform(1.4, 1.9)
-                    crowd.append({
-                        "position": [float(rng.uniform(-3, L + 3)), float(y + rng.uniform(-0.2, 0.2)), float(z + hgt / 2)],
-                        "radius": float(rng.uniform(0.18, 0.26)),
-                        "height": float(hgt),
-                        "color": [float(c) for c in rng.uniform(0.05, 0.95, 3)],
-                    })
-        for k in range(12):
-            x = rng.uniform(-4, L + 4)
-            side = W + 9.0 if k % 2 else -9.0
-            objects.append(_box(f"banner{k}", [x, side, 4.0], [rng.uniform(2, 5), 0.1, rng.uniform(1, 3)],
-                                rng.uniform(0.1, 1.0, 3), texture_seed=int(rng.integers(0, 1 << 30))))
-        objects.append(_box("backdrop_s", [L / 2, -12.0, 5.0], [L + 30, 0.2, 10.0], [0.12, 0.12, 0.14]))
-        objects.append(_box("backdrop_n", [L / 2, W + 12.0, 5.0], [L + 30, 0.2, 10.0], [0.12, 0.12, 0.14]))
-        objects.append(_box("backdrop_w", [-10.0, W / 2, 5.0], [0.2, W + 30, 10.0], [0.12, 0.12, 0.14]))
-        objects.append(_box("backdrop_e", [L + 10.0, W / 2, 5.0], [0.2, W + 30, 10.0], [0.12, 0.12, 0.14]))
-
     lights = _lights(cond.get("lighting", "arena"), L, W, float(cond.get("brightness", 1.0)), rng)
 
+    # The venue past the perimeter: building, seating, people, drapes, visible fixtures (venue.py).
+    crowd = []
+    venue_info = None
+    kind = cond.get("venue", "gym")
+    if cond.get("background", "stands") != "none" and kind:
+        from . import venue
+
+        v = venue.build(kind, L, W, float(cond.get("crowd_density", 0.5)), lights, rng, cad is not None)
+        objects += v["objects"]
+        venue_info = {k: v[k] for k in ("kind", "carpet", "floor_color", "params", "people")}
+
     # Cameras: renderers draw the padded, undistorted model; post-processing applies distortion.
-    model: CameraModel = sim.rig.cam
-    padded, margin = model.padded_for_distortion()
+    # Each camera has its own model and shutter (a heterogeneous pair); they share the trigger.
+    from .optics import camera_for
+
     cc = cfg["robot"]["cameras"]
-    exposure = float(cc["exposure_ms"]) * 1e-3
-    readout = float(cc["shutter"].get("readout_ms", 0.0)) * 1e-3 if cc["shutter"]["type"] == "rolling" else 0.0
-    window = exposure + readout
-    blur = bool(cond.get("motion_blur", True)) and window > 0
-    offsets = [-window / 2, -window / 4, 0.0, window / 4, window / 2] if blur else [0.0]
+    cam_entries, shutters, cam_offsets, band_offsets = [], [], [], []
+    for i in (0, 1):
+        ci = camera_for(cc, i)
+        mi = sim.rig.model(i)
+        pad_i, margin_i = mi.padded_for_distortion()
+        cam_entries.append({"width": pad_i.width, "height": pad_i.height, "fx": pad_i.fx, "fy": pad_i.fy,
+                            "cx": pad_i.cx, "cy": pad_i.cy, "margin": margin_i, "out_width": mi.width, "out_height": mi.height})
+        exp_i = float(ci["exposure_ms"]) * 1e-3
+        ro_i = float(ci["shutter"].get("readout_ms", 0.0)) * 1e-3 if ci["shutter"]["type"] == "rolling" else 0.0
+        shutters.append({"exposure_s": exp_i, "readout_s": ro_i, "rolling": ro_i > 0, "fps": float(cc["fps"]),
+                         "bands": ROLLING_BANDS if ro_i > 0 else 0})
+        cam_offsets.append((exp_i, ro_i))
+    blur = bool(cond.get("motion_blur", True)) and any(e + r > 0 for e, r in cam_offsets)
+    for s_ in shutters:
+        s_["motion_blur"] = blur
+    fr5 = np.array([-0.5, -0.25, 0.0, 0.25, 0.5]) if blur else np.array([0.0])
+    # Sub-samples span each camera's whole window (exposure + readout; Blender's rolling shutter
+    # sweeps it). For Isaac, a rolling camera's rows come in bands: band b's poses span the
+    # exposure around its row time, readout * ((b + 0.5) / bands - 0.5).
+    offsets_i = [fr5 * (e + r) for e, r in cam_offsets]
+    for e, r in cam_offsets:
+        band_offsets.append([fr5 * e + r * ((b + 0.5) / ROLLING_BANDS - 0.5) for b in range(ROLLING_BANDS)] if r > 0 else None)
+    offsets = offsets_i[0]
 
     frames = []
-    T0 = [sim.T_world_cam(i, np.concatenate([sim.frame_times + o for o in offsets])) for i in (0, 1)]
+    T0 = [sim.T_world_cam(i, np.concatenate([sim.frame_times + o for o in offsets_i[i]])) for i in (0, 1)]
+    TB = [[sim.T_world_cam(i, np.concatenate([sim.frame_times + o for o in bo])) for bo in band_offsets[i]]
+          if band_offsets[i] is not None else None for i in (0, 1)]
     n = len(sim.frame_times)
     occ_poses = []
+    occ_models, occ_joints = [], []
+    look_rng = sim.rng("robot_looks")
+    ts = np.concatenate([sim.frame_times + o for o in offsets])
     for oc in sim.occluders:
-        ts = np.concatenate([sim.frame_times + o for o in offsets])
         ps = oc.path.eval(ts)
         occ_poses.append((ps.xy, ps.yaw))
+        # The robot's model and look (robots.py); its mechanisms' positions at every sub-sample.
+        inst = robots.instance(oc.model, oc.alliance, look_rng) if oc.model else {"model": None}
+        occ_models.append(inst)
+        occ_joints.append(robots.joint_track(len(inst.get("joints", [])), inst.get("motion_seed", 0), ts))
     for k, t in enumerate(sim.frame_times):
         sub = []
         for j, o in enumerate(offsets):
             idx = j * n + k
-            entry = {"dt": float(o), "cams": [_T_list(T0[0][idx]), _T_list(T0[1][idx])], "occluders": []}
-            for (xy, yaw), oc in zip(occ_poses, sim.occluders):
+            entry = {"dt": float(o), "dts": [float(offsets_i[0][j]), float(offsets_i[1][j])],
+                     "cams": [_T_list(T0[0][idx]), _T_list(T0[1][idx])], "occluders": [],
+                     "occluder_joints": [[round(float(v), 5) for v in jt[idx]] for jt in occ_joints],
+                     "bands": [[_T_list(TB[i][b_][idx]) for b_ in range(ROLLING_BANDS)] if TB[i] else None for i in (0, 1)]}
+            for (xy, yaw), oc, inst in zip(occ_poses, sim.occluders, occ_models):
                 c, s = np.cos(yaw[idx]), np.sin(yaw[idx])
-                T = np.array([[c, -s, 0, xy[idx, 0]], [s, c, 0, xy[idx, 1]], [0, 0, 1, oc.size[2] / 2], [0, 0, 0, 1.0]])
+                # A box's origin is its center; a model's is the floor under its center.
+                z = 0.0 if inst.get("usd") else oc.size[2] / 2
+                T = np.array([[c, -s, 0, xy[idx, 0]], [s, c, 0, xy[idx, 1]], [0, 0, 1, z], [0, 0, 0, 1.0]])
                 entry["occluders"].append(_T_list(T))
             sub.append(entry)
         frames.append({"index": k, "t": float(t), "timestamp_ns": int(round(t * 1e9)), "sub": sub})
@@ -236,20 +259,23 @@ def build(sim, texture_paths: dict[int, str] | None = None) -> dict:
         "seed": cfg["seed"],
         "field": {"length": L, "width": W, "year": field.year, "variant": field.variant,
                   "mesh": cfg["field"].get("mesh"), "cad": cad, "carpet_seed": int(rng.integers(0, 1 << 30)),
-                  "tape": {k: list(v) for k, v in appearance.TAPE.items()}},
+                  "tape": {k: list(v) for k, v in appearance.TAPE.items()},
+                  "carpet_extent": venue_info["carpet"] if venue_info else None},
+        "venue": venue_info,
         "tags": tag_list,
         "objects": objects,
         "crowd": crowd,
-        "occluders": [{"size": list(o.size), "color": list(o.color)} for o in sim.occluders],
+        "occluders": [{"size": list(o.size), "color": list(o.color), **({"robot": inst} if inst.get("usd") else {})}
+                      for o, inst in zip(sim.occluders, occ_models)],
+        "robot_look": appearance.manifest_entry(None),
         "lights": lights,
         "world": {"color": [0.02, 0.02, 0.025], "strength": 1.0},
-        "camera": {"width": padded.width, "height": padded.height, "fx": padded.fx, "fy": padded.fy,
-                   "cx": padded.cx, "cy": padded.cy, "margin": margin,
-                   "out_width": model.width, "out_height": model.height},
-        "shutter": {"exposure_s": exposure, "readout_s": readout, "motion_blur": blur,
-                    "rolling": readout > 0, "fps": float(cc["fps"])},
+        "camera": cam_entries[0],
+        "cameras": cam_entries,
+        "shutter": shutters[0],
+        "shutters": shutters,
         "render": {"engine": rc.get("engine", "cycles"), "samples": int(rc.get("samples", 32)),
-                   "denoise": bool(rc.get("denoise", True))},
+                   "denoise": bool(rc.get("denoise", True)), "raw_headroom": RAW_HEADROOM},
         "frames": frames,
     }
 

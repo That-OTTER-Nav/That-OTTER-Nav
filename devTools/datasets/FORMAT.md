@@ -11,8 +11,10 @@ plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
     cam0/                      left camera (the reference camera)
       data.csv                 "#timestamp [ns],filename"
       data/<timestamp>.png     8-bit grayscale (or BGR) images, or instead:
-      data.mkv                 the same frames as one lossless FFV1 video, in data.csv order (the
-                               pre-rendered simulator library); `frcsim unpack DATASET` restores data/
+      data.mp4                 the same frames as one lossless intra-only H.264 video, in data.csv
+                               order (the pre-rendered simulator library): 4:0:0 gray for mono,
+                               RGB for color; `frcsim unpack DATASET` restores data/ (older or 16-bit
+                               packs are FFV1 data.mkv)
       sensor.yaml              intrinsics, distortion, T_BS (body->sensor), rate, resolution
     cam1/                      right camera, same files
     imu0/                      optional (mode a needs no IMU)
@@ -44,9 +46,11 @@ plus a few photonvision-vio files. Code that reads it: `EurocStereoReplay`
   `distortion_coefficients`, `resolution: [w, h]`, `rate_hz`, and `T_BS` as a 4x4 row-major
   `data:` list. Radial-tangential may add `distortion_k3` and `distortion_rational: [k4, k5, k6]`,
   which together give OpenCV's 8-coefficient rational model (k1, k2, p1, p2, k3, k4, k5, k6).
-- **Images:** PNG (or packed into a lossless FFV1 `data.mkv`, bit-exact; Python readers use
+- **Images:** PNG (or packed into a lossless H.264 `data.mp4`, bit-exact; Python readers use
   `frcsim.videostore.imread`, other tools need `frcsim unpack` first), lossless: one channel for mono cameras, BGR for color ones
-  (`photonvision.json` `cameras.color`). Stereo frames from a triggered pair share a timestamp; free-running
+  (`photonvision.json` `cameras.color`). In a heterogeneous pair (`stereo.matched: false`) the
+  cameras can differ in resolution, intrinsics, color and shutter: each `camN/sensor.yaml` is its
+  own, and `cameras.cam1` describes cam1. Stereo frames from a triggered pair share a timestamp; free-running
   cameras keep their own timestamps and are paired by `StereoSynchronizer`.
 
 - **Angles:** yaw columns (`imu0/heading.csv`, `odometry0/data.csv`) are wrapped to [-pi, pi);

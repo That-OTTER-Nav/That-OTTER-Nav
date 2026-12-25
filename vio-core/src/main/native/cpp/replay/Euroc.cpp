@@ -192,6 +192,24 @@ EurocSensor EurocSensor::Load(const std::string& path) {
     if (auto v = get("distortion_coefficients")) {
       s.distortion_coefficients = ParseList(*v);
     }
+    // FORMAT.md's extra radial terms, appended in OpenCV's order: k1, k2, p1,
+    // p2, k3 (5 coefficients), then k4, k5, k6 (8, the rational model)
+    if (s.distortion_model == "radial-tangential" &&
+        s.distortion_coefficients.size() == 4) {
+      const auto* k3 = get("distortion_k3");
+      const auto* rational = get("distortion_rational");
+      if (k3 || rational) {
+        s.distortion_coefficients.push_back(k3 ? std::stod(*k3) : 0.0);
+      }
+      if (rational) {
+        const auto k = ParseList(*rational);
+        if (k.size() != 3) {
+          throw std::runtime_error("distortion_rational needs [k4, k5, k6]");
+        }
+        s.distortion_coefficients.insert(s.distortion_coefficients.end(),
+                                         k.begin(), k.end());
+      }
+    }
     if (auto v = get("resolution")) {
       const auto r = ParseList(*v);
       if (r.size() != 2) throw std::runtime_error("resolution needs [w, h]");

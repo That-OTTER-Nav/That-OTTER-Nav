@@ -86,14 +86,14 @@ def draw_tags(base, cam, T_world_cam, tags, textures: TagTextureCache, albedo=0.
 
 def render(manifest, start=0, stop=None):
     """Yield (frame_index, [linear_cam0, linear_cam1]) at the padded camera resolution."""
-    cam = manifest["camera"]
+    cam_list = manifest.get("cameras") or [manifest["camera"]] * 2  # each camera its own model
     textures = TagTextureCache()
-    bg = np.full((cam["height"], cam["width"]), 0.12, np.float32)
+    bgs = [np.full((c["height"], c["width"]), 0.12, np.float32) for c in cam_list]
     frames = manifest["frames"][start:stop]
     for fr in frames:
         mid = min(fr["sub"], key=lambda s: abs(s["dt"]))
         out = []
         for c in (0, 1):
             T = np.asarray(mid["cams"][c]).reshape(4, 4)
-            out.append(draw_tags(bg.copy(), cam, T, manifest["tags"], textures))
+            out.append(draw_tags(bgs[c].copy(), cam_list[c], T, manifest["tags"], textures))
         yield fr["index"], out

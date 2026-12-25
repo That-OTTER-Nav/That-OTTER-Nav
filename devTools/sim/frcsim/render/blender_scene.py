@@ -104,6 +104,68 @@ def material_carpet(path, tile_m):
     return m
 
 
+def clear_glass(materials):
+    """The baked CAD's translucent classes (polycarbonate: preview-surface opacity < 1) become clear
+    glass: full transmission, IOR 1.58. Blender's USD importer turns opacity into alpha (older
+    versions) or into transmission 1 - opacity (5.x); either leaves a partly opaque white sheet that
+    grays everything behind it."""
+    n = 0
+    for m in materials:
+        if not m.use_nodes:
+            continue
+        b = next((x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED"), None)
+        if b is None:
+            continue
+        tr = next((b.inputs[k] for k in ("Transmission Weight", "Transmission") if k in b.inputs), None)
+        alpha_cut = not b.inputs["Alpha"].is_linked and b.inputs["Alpha"].default_value < 0.99
+        partial = tr is not None and not tr.is_linked and 0.01 < tr.default_value < 0.999
+        if not (alpha_cut or partial):
+            continue
+        if hasattr(m, "surface_render_method"):
+            m.surface_render_method = "DITHERED"
+        b.inputs["Alpha"].default_value = 1.0
+        _set_input(b, ["Transmission Weight", "Transmission"], 1.0)
+        _set_input(b, ["IOR"], 1.58)
+        _set_input(b, ["Roughness"], 0.02)
+        c = b.inputs["Base Color"].default_value
+        mx = max(c[0], c[1], c[2], 1e-6)
+        b.inputs["Base Color"].default_value = (c[0] / mx, c[1] / mx, c[2] / mx, 1.0)
+        n += 1
+    print(f"[blender_scene] {n} CAD materials as clear glass")
+
+
+def material_block(path, tile_m, gain):
+    """venue.py's block-wall multiplier (linear, stored / gain) times the object color, box-projected
+    in object coordinates so every wall face gets horizontal courses."""
+    m = bpy.data.materials.new("block")
+    m.use_nodes = True
+    nt = m.node_tree
+    b = _bsdf(m)
+    _set_input(b, ["Roughness"], 0.85)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mapping = nt.nodes.new("ShaderNodeMapping")
+    mapping.inputs["Scale"].default_value = (1.0 / tile_m,) * 3
+    nt.links.new(tc.outputs["Object"], mapping.inputs["Vector"])
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(path, check_existing=True)
+    tex.image.colorspace_settings.name = "Non-Color"
+    tex.extension = "REPEAT"
+    tex.projection = "BOX"
+    tex.projection_blend = 0.05
+    nt.links.new(mapping.outputs["Vector"], tex.inputs["Vector"])
+    info = nt.nodes.new("ShaderNodeObjectInfo")
+    mul = nt.nodes.new("ShaderNodeVectorMath")
+    mul.operation = "MULTIPLY"
+    nt.links.new(info.outputs["Color"], mul.inputs[0])
+    nt.links.new(tex.outputs["Color"], mul.inputs[1])
+    sc = nt.nodes.new("ShaderNodeVectorMath")
+    sc.operation = "SCALE"
+    sc.inputs["Scale"].default_value = gain
+    nt.links.new(mul.outputs["Vector"], sc.inputs[0])
+    nt.links.new(sc.outputs["Vector"], b.inputs["Base Color"])
+    return m
+
+
 def material_image(name, path):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -206,7 +268,8 @@ def setup_render(scene, man, out_w, out_h):
     scene.render.image_settings.color_depth = "16"
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
-    scene.view_settings.exposure = 0.0
+    # Linear / raw_headroom, so highlights survive the PNG's clip at 1.0 (manifest.RAW_HEADROOM).
+    scene.view_settings.exposure = -math.log2(float(man["render"].get("raw_headroom", 1.0)))
     scene.view_settings.gamma = 1.0
     scene.render.use_persistent_data = True
     sh = man["shutter"]
@@ -285,7 +348,12 @@ def build_scene(man, base_dir):
 
     ct = f["carpet_texture"]
     carpet = material_carpet(ct["file"] if os.path.isabs(ct["file"]) else os.path.join(base_dir, ct["file"]), ct["tile_m"])
-    floor = add_object("carpet", mesh_box("carpet", L + 40, W + 40, 0.02), Matrix.Translation((L / 2, W / 2, -0.01)), material=carpet)
+    ext = f.get("carpet_extent")  # the venue's field carpet [x0, y0, x1, y1]; else 20 m around
+    if ext:
+        floor = add_object("carpet", mesh_box("carpet", ext[2] - ext[0], ext[3] - ext[1], 0.02),
+                           Matrix.Translation(((ext[0] + ext[2]) / 2, (ext[1] + ext[3]) / 2, -0.01)), material=carpet)
+    else:
+        floor = add_object("carpet", mesh_box("carpet", L + 40, W + 40, 0.02), Matrix.Translation((L / 2, W / 2, -0.01)), material=carpet)
     floor.data.polygons.foreach_set("use_smooth", [False] * len(floor.data.polygons))
     tape = material_objcolor("tape", roughness=0.6, texture=False)
     lines = [((L / 2, 0.03), (L, 0.05)), ((L / 2, W - 0.03), (L, 0.05)), ((L / 2, W / 2), (0.05, W)),
@@ -297,8 +365,14 @@ def build_scene(man, base_dir):
     mats = {
         "diffuse": material_objcolor("diffuse"),
         "metal": material_objcolor("metal", roughness=0.35, metallic=0.85, noise_scale=20.0),
-        "glass": material_objcolor("glass", roughness=0.05, texture=False, transmission=0.95),
+        "glass": material_objcolor("glass", roughness=0.02, texture=False, transmission=1.0),
+        "crowd": material_objcolor("crowd_parts", roughness=0.9, noise_scale=30.0),
     }
+    bt = (man.get("venue") or {}).get("block_texture")
+    if bt:
+        mats["block"] = material_block(bt["file"] if os.path.isabs(bt["file"]) else os.path.join(base_dir, bt["file"]),
+                                       bt["tile_m"], bt["gain"])
+    glow = {}
     for o in man["objects"]:
         T = mat(o["T"])
         sx, sy, sz = o["size"]
@@ -306,6 +380,12 @@ def build_scene(man, base_dir):
             me = mesh_cylinder(o["name"], max(sx, sy) / 2, sz)
         else:
             me = mesh_box(o["name"], sx, sy, sz)
+        if o.get("material") == "emissive":
+            key = (tuple(round(c, 3) for c in o["color"]), round(o.get("emission", 1.0), 2))
+            if key not in glow:
+                glow[key] = material_emission(f"emit{len(glow)}", o["color"], o.get("emission", 1.0))
+            add_object(o["name"], me, T, material=glow[key])
+            continue
         add_object(o["name"], me, T, color=o["color"], material=mats.get(o.get("material", "diffuse"), mats["diffuse"]))
 
     people = material_objcolor("crowd", roughness=0.9, noise_scale=30.0)
@@ -325,6 +405,12 @@ def build_scene(man, base_dir):
 
     if f.get("mesh"):
         import_field_mesh(f["mesh"], base_dir)
+    if f.get("cad"):
+        # FIRST's field CAD, pre-baked by frcsim.cadbake: field meters, Z-up, materials applied.
+        before = set(bpy.data.materials)
+        bpy.ops.wm.usd_import(filepath=f["cad"]["blender_usd"], scale=1.0)
+        clear_glass([m for m in bpy.data.materials if m not in before])
+        log(f"imported field CAD {f['cad']['blender_usd']}")
 
     for k, li in enumerate(man["lights"]):
         kind = li["kind"].upper()
@@ -357,9 +443,10 @@ def build_scene(man, base_dir):
         ob.rotation_mode = "QUATERNION"
         occ.append(ob)
 
-    c = man["camera"]
+    cam_list = man.get("cameras") or [man["camera"]] * 2  # a heterogeneous pair: each its own model
     cams = []
     for i in (0, 1):
+        c = cam_list[i]
         cd = bpy.data.cameras.new(f"cam{i}")
         cd.type = "PERSP"
         cd.sensor_fit = "HORIZONTAL"
@@ -373,6 +460,22 @@ def build_scene(man, base_dir):
         ob.rotation_mode = "QUATERNION"
         cams.append(ob)
     return cams, occ
+
+
+def camera_shutter(scene, man, i):
+    """Camera i's resolution, motion-blur window and rolling shutter (a heterogeneous pair
+    switches these between the two cameras' renders)."""
+    c = man["cameras"][i]
+    sh = man["shutters"][i]
+    scene.render.resolution_x = c["width"]
+    scene.render.resolution_y = c["height"]
+    window = sh["exposure_s"] + sh["readout_s"]
+    if sh["motion_blur"] and window > 0:
+        scene.render.motion_blur_shutter = window * sh["fps"]
+    if scene.render.engine == "CYCLES" and sh["motion_blur"]:
+        scene.cycles.rolling_shutter_type = "TOP" if sh["rolling"] else "NONE"
+        if sh["rolling"]:
+            scene.cycles.rolling_shutter_duration = sh["exposure_s"] / window
 
 
 def import_field_mesh(path, base_dir):
@@ -414,7 +517,8 @@ def animate(man, cams, occ, start, stop):
         for sub in fr["sub"]:
             frame = fr["index"] + sub["dt"] * fps
             for i in (0, 1):
-                key(cams[i], mat(sub["cams"][i]) @ CV_TO_BLENDER_CAM, frame)
+                dt_i = (sub.get("dts") or [sub["dt"]] * 2)[i]  # each camera's own exposure window
+                key(cams[i], mat(sub["cams"][i]) @ CV_TO_BLENDER_CAM, fr["index"] + dt_i * fps)
             for ob, T in zip(occ, sub["occluders"]):
                 key(ob, mat(T), frame)
 
@@ -436,6 +540,7 @@ def main():
     scene = bpy.context.scene
     device = setup_render(scene, man, man["camera"]["width"], man["camera"]["height"])
     frames = man["frames"][a.start:a.stop]
+    hetero = bool(man.get("cameras")) and (man["cameras"][0] != man["cameras"][1] or man["shutters"][0] != man["shutters"][1])
     animate(man, cams, occ, a.start, a.stop)
     log(f"scene built in {time.time() - t0:.1f} s: {len(bpy.data.objects)} objects, engine "
         f"{scene.render.engine}, device {device}, {len(frames)} frames, Blender {bpy.app.version_string}")
@@ -448,6 +553,8 @@ def main():
         scene.frame_set(fr["index"])
         for i in (0, 1):
             scene.camera = cams[i]
+            if hetero:
+                camera_shutter(scene, man, i)
             scene.render.filepath = os.path.join(a.out, f"cam{i}", f"{fr['index']:06d}.png")
             bpy.ops.render.render(write_still=True)
         if n % 20 == 0 or n == len(frames) - 1:

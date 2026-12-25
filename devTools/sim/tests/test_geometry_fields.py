@@ -76,7 +76,7 @@ def test_tag_texture_is_upright_for_the_detector(family):
 @pytest.mark.parametrize("year,variant", fields.available_fields())
 def test_every_field_loads(year, variant):
     f = fields.load_field(year, variant)
-    assert bool(f.tags) == (year != 2022) and 15 < f.length < 18 and 7.5 < f.width < 9
+    assert f.tags and 15 < f.length < 18 and 7.5 < f.width < 9
     for t in f.tags:
         assert np.allclose(t.pose[:3, :3] @ t.pose[:3, :3].T, np.eye(3), atol=1e-9)
 
@@ -96,9 +96,23 @@ def test_pre_tag_field():
     assert f.tags == [] and f.year is None
 
 
-def test_2022_has_no_official_tags():
-    f = fields.load_field(2022)  # FIRST's 2022 field drawings place no AprilTags
-    assert f.tags == [] and f.year == 2022 and f.length == pytest.approx(16.4592, abs=0.01)
+def test_2022_tags_are_the_layout_file_and_point_symmetric():
+    """FIRST's 2022 field had no AprilTags; ours come from layouts/2022-rapidreact.json, which
+    matches WPILib's unofficial k2022RapidReact and is point-symmetric about the field center."""
+    import robotpy_apriltag as ra
+
+    f = fields.load_field(2022)
+    assert f.year == 2022 and f.family == "tag36h11" and f.length == pytest.approx(16.4592, abs=0.01)
+    wpilib = {int(t.ID): t.pose for t in ra.AprilTagFieldLayout.loadField(ra.AprilTagField.k2022RapidReact).getTags()}
+    assert sorted(t.id for t in f.tags) == sorted(wpilib)
+    for t in f.tags:
+        w = wpilib[t.id]
+        assert np.allclose(t.pose[:3, 3], [w.X(), w.Y(), w.Z()], atol=1e-5)
+    pts = np.array([t.pose[:3, 3] for t in f.tags])
+    mirrored = pts * [-1, -1, 1] + [f.length, f.width, 0]
+    gaps = np.linalg.norm(mirrored[:, None] - pts[None], axis=2).min(1)
+    assert gaps.max() < 0.01
+    assert fields.load_field(2022, tags=False).tags == []
 
 
 @pytest.mark.parametrize("year,variant", fields.available_fields())

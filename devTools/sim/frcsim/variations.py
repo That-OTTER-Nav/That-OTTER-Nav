@@ -19,13 +19,20 @@ Sources of each axis:
                                 period (its 95th percentiles); assumed: waypoint jitter 0.25 m
   other robots                  measured: 5 (every FRC match has six robots, three per
                                 alliance), each replaying a distinct real match window from the
-                                pool, mirrored onto its alliance's half
+                                pool, mirrored onto its alliance's half; assumed: which published
+                                robot design each is (uniform over robots.yaml), its stickers,
+                                added polycarbonate and mechanism motion (robots.py)
   collisions                    measured: 0.07 Hz of > 2 g in-band events, velocity change
                                 0.5-2.0 m/s (accelerometer logs, two teams); assumed: the spike
                                 shape (3-12 g, logs at 50 Hz cannot see it)
   vibration level               measured: log-normal robot-to-robot spread, sigma 0.2
   camera mount                  assumed: height +-0.10 m, tilt +-8 deg around the scenario's
   lighting, crowd               assumed: brightness log-normal sigma 0.2; crowd density 0.3-1.0
+  venue                         observed kinds (gym, hall, arena; venue.py, from FIRST's photo
+                                albums and robot POV video); assumed: their shares (venue.KIND_SHARE)
+  second camera                 assumed: half the rigs matched; the rest pair the scenario's
+                                camera with one from CAMERA_POOL (own sensor and lens). The library
+                                is global shutter only: rolling models keep their optics
   IMU device                    measured: drawn in proportion to how many FRC Java robot
                                 projects on GitHub import each device's class (code search,
                                 Dec 2026; IMU_SHARE below)
@@ -55,6 +62,14 @@ CROWD = (0.3, 1.0)
 MAX_TRIES = 50
 # GitHub code search hits for the device's Java import (language:Java), Dec 2026. navX: the Kauai
 # Labs package is the navX-MXP era, the Studica package is navX2; ADIS16448 counts with ADIS16470.
+# The stereo pair's second camera (assumed: no data on how teams pair cameras). Half the rigs are
+# matched modules; the rest pair the scenario's camera with one drawn from cameras FRC robots
+# carry (assumed list: Arducam OV9281/OV9782/OV2311/AR0234 boards with M12 lenses, the LifeCam
+# HD-3000, the Raspberry Pi v1 camera), each with its own resolution, lens and color filter. The
+# last two have rolling shutters; the library renders them with a global one.
+MATCHED_PAIR_SHARE = 0.5
+CAMERA_POOL = [("ov9281", "standard_70"), ("ov9281", "wide_100"), ("ov9782", "standard_70"), ("ov9782", "wide_100"),
+               ("ov2311", "standard_70"), ("ar0234", "wide_100"), ("lifecam_hd3000", "lifecam"), ("ov5647_rolling", "narrow_50")]
 IMU_SHARE = {"navx_mxp": 5176, "navx2_mxp": 960, "pigeon2": 2812, "pigeon1": 968, "adxrs450": 1248,
              "adis16470": 494 + 137, "canandgyro": 141}
 
@@ -69,7 +84,7 @@ class TracePool:
 
     def traces_for(self, phase, min_length, driving=True):
         """Windows for the ego robot: at least min_length long and, with driving, ones where the
-        robot covers at least half a metre per second on average (the scenario is about a
+        robot covers at least half a meter per second on average (the scenario is about a
         driving robot)."""
         pool = [t for t in self.traces if t["phase"] == phase
                 and (not driving or t.get("distance_m", 1e9) >= 0.5 * t["length_s"])]
@@ -113,8 +128,11 @@ def _place_others(sim, pool, phase, duration_s, rng, ego_log=None, tries=300):
     two start on the ego robot's half of the field, three on the other. Each is mirrored (x or
     180 deg to change sides, none or y to stay) and placed only where it is physically possible
     (scenario.path_problem). Returns the trace_robots list, or None."""
+    from . import robots
     from .motion import TeleopTrace
 
+    catalog = robots.catalog()
+    models = robots.enabled()
     f = sim.field
     L, W = f.length, f.width
     t = np.linspace(sim.t0, sim.t1, 2000)
@@ -140,9 +158,11 @@ def _place_others(sim, pool, phase, duration_s, rng, ego_log=None, tries=300):
                 continue
             used.add((tr["collection"], tr["log"]))
             done.append((name, xy))
-            placed.append({"trace_csv": path, "mirror": mirror,
-                           "size_m": [float(rng.uniform(0.75, 1.0)), float(rng.uniform(0.75, 1.0)),
-                                      float(rng.uniform(0.5, 1.2))]})
+            model = models[rng.integers(len(models))] if models else None
+            placed.append({"trace_csv": path, "mirror": mirror, "model": model,
+                           "alliance": "blue" if want_side == 0 else "red",
+                           "size_m": list(catalog[model]["size_m"]) if model else
+                           [float(rng.uniform(0.75, 1.0)), float(rng.uniform(0.75, 1.0)), float(rng.uniform(0.5, 1.2))]})
             break
         else:
             return None
@@ -170,9 +190,14 @@ def _draw(cfg, k, pool: TracePool, rng, duration_s):
         vmax = float(np.clip(p["speed_p95"], 0.8, 5.0))
         amax = float(np.clip(p["accel_p95"], 1.5, 12.0))
         segs = copy.deepcopy(mc["segments"])
+        end = moved_end = None
         for s in segs:
             w = np.asarray(s["waypoints"], float)
-            s["waypoints"] = (w + rng.normal(0, WAYPOINT_JITTER_M, w.shape)).round(3).tolist()
+            moved = (w + rng.normal(0, WAYPOINT_JITTER_M, w.shape)).round(3)
+            if end is not None and np.allclose(w[0], end):
+                moved[0] = moved_end  # a shared waypoint moves once, or the robot would teleport
+            end, moved_end = w[-1], moved[-1].copy()
+            s["waypoints"] = moved.tolist()
         over["robot"]["motion"].update(max_speed=vmax, max_accel=amax, max_lateral_accel=min(amax, 8.0), segments=segs)
         info["motion_limits"] = {"value": {"max_speed": vmax, "max_accel": amax, "from_log": p["log"].split("frc-log-collection")[-1],
                                            "period": [p["t0"], p["t1"]]}, "source": "measured"}
@@ -206,6 +231,29 @@ def _draw(cfg, k, pool: TracePool, rng, duration_s):
     crowd = float(rng.uniform(*CROWD))
     over["conditions"].update(brightness=b, crowd_density=crowd)
     info["lighting"] = {"value": {"brightness": b, "crowd_density": crowd}, "source": "assumed range"}
+
+    if cfg["conditions"].get("background", "stands") != "none":
+        from . import venue
+
+        kinds = list(venue.KIND_SHARE)
+        kind = str(rng.choice(kinds, p=[venue.KIND_SHARE[k] for k in kinds]))
+        over["conditions"]["venue"] = kind
+        info["venue"] = {"value": kind, "source": "observed venue kinds; assumed shares"}
+
+    # The second camera: often the same module (a matched pair), else another camera FRC robots
+    # carry, with its own sensor and lens. The rolling-shutter negative control keeps
+    # its matched pair: it isolates the shutter.
+    s0 = rc["cameras"].get("sensor") or "custom"
+    l0 = (rc["cameras"].get("lens") or {}).get("preset") if isinstance(rc["cameras"].get("lens"), dict) else rc["cameras"].get("lens")
+    control = rc["cameras"]["shutter"]["type"] == "rolling"
+    if not control and rng.uniform() >= MATCHED_PAIR_SHARE:
+        options = [c for c in CAMERA_POOL if (c[0], c[1]) != (s0, l0)]
+        sensor, lens = options[rng.integers(len(options))]
+        over["robot"]["cameras"]["cam1"] = {"sensor": sensor, "lens": lens, "shutter": {"type": "global", "readout_ms": 0.0}}
+        info["stereo_cameras"] = {"value": {"cam0": [s0, l0], "cam1": [sensor, lens]},
+                                  "source": "assumed: pool of cameras FRC robots carry, uniform; matched-pair share assumed"}
+    else:
+        info["stereo_cameras"] = {"value": "matched", "source": "negative control" if control else "assumed matched-pair share"}
     return over, info
 
 
@@ -239,6 +287,10 @@ def variation(scenario_path, k: int, pool: TracePool):
         if not problems:
             info["other_robots"] = {"value": [{"file": Path(o["trace_csv"]).name, "mirror": o["mirror"]} for o in others],
                                     "source": "measured (count and 3 per alliance: FRC rules; motion: distinct real match windows)"}
+            info["other_robot_models"] = {"value": [{"model": o["model"], "alliance": o["alliance"]} for o in others],
+                                          "source": "assumed: uniform over robots.yaml's published designs (KitBot, WCP "
+                                                    "Competitive Concept, Everybot); their looks (stickers, added "
+                                                    "polycarbonate, mechanism motion) also assumed"}
             info["k"] = k
             info["attempts"] = attempt + 1
             return seed, over, info

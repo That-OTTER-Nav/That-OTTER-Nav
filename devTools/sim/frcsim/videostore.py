@@ -1,14 +1,19 @@
 """Lossless video storage for rendered camera streams.
 
-A dataset's frames (mav0/camN/data/<t_ns>.png) are packed into one FFV1 video per camera
-(mav0/camN/data.mkv, intra-only, so every frame decodes on its own). The pack is verified frame
-by frame against the PNGs (framemd5) before the PNGs are deleted, so the video holds exactly the
-rendered pixels. mav0/camN/data.csv is unchanged and stays authoritative for timestamps; the
-k-th row is the k-th video frame. `unpack` restores the EuRoC PNG layout.
+A dataset's frames (mav0/camN/data/<t_ns>.png) are packed into one intra-only, lossless H.264
+video per camera, mav0/camN/data.mp4, so every frame decodes on its own:
+  - mono cameras: 8-bit 4:0:0 gray (libx264, qp 0); ffmpeg's decoder reports it as yuvj420p;
+  - color cameras: RGB (libx264rgb, qp 0), decoded as gbrp.
+The pack is verified frame by frame against the PNGs (framemd5) before the PNGs are deleted, so
+the video holds exactly the rendered pixels. mav0/camN/data.csv is unchanged and stays
+authoritative for timestamps; the k-th row is the k-th video frame. `unpack` restores the EuRoC
+PNG layout.
 
-On the 2024 spike render, 8-bit gray 1280x800: PNG 332 MB per camera, FFV1 294 MB, H.264
-lossless 268 MB (both bit-exact); FFV1 is chosen for its 2x faster encode, archival status and
-per-frame CRCs.
+Why H.264 in MP4 and not FFV1 in Matroska: FFV1 color decodes as bgr0, which VLC 3's default
+Direct3D 11 output draws with its channels shifted (a strong yellow cast), and OpenCV seeks H.264
+exactly only in MP4. Sizes are within 3% of FFV1 (2023 color 1143 vs 1154 MB per camera, 2025
+color 498 vs 487 MB, 2022 mono +3%). 16-bit frames, which x264 can't hold, fall back to FFV1
+in data.mkv; older datasets packed as FFV1 data.mkv are still read.
 """
 
 from __future__ import annotations
@@ -20,7 +25,19 @@ from pathlib import Path
 
 import numpy as np
 
-VIDEO = "data.mkv"
+VIDEO = "data.mp4"          # H.264 lossless: 4:0:0 gray for mono, RGB for color
+VIDEO_FFV1 = "data.mkv"     # FFV1: 16-bit frames, and datasets packed before the switch
+VIDEOS = (VIDEO, VIDEO_FFV1)
+_GRAY8 = ("gray",)
+_RGB8 = ("rgb24", "bgr24")
+
+
+def video_path(cam_dir: Path) -> Path | None:
+    """The camera's packed video, or None when it has none."""
+    for name in VIDEOS:
+        if (Path(cam_dir) / name).exists():
+            return Path(cam_dir) / name
+    return None
 
 
 def _ffmpeg():
@@ -60,12 +77,20 @@ def pack_camera(cam_dir: Path, fps: float, delete_png=True) -> dict:
     if not names:
         return {"frames": 0}
     fmt = _pix_fmt(cam_dir / "data" / names[0])
-    video = cam_dir / VIDEO
+    x264 = ["-qp", "0", "-preset", "veryfast", "-g", "1", "-bf", "0"]
+    if fmt in _GRAY8:
+        video, codec = cam_dir / VIDEO, ["-c:v", "libx264", "-pix_fmt", "gray", *x264]
+    elif fmt in _RGB8:
+        video, codec = cam_dir / VIDEO, ["-c:v", "libx264rgb", *x264]
+    else:  # 16-bit and anything else x264 can't hold losslessly
+        video = cam_dir / VIDEO_FFV1
+        codec = ["-c:v", "ffv1", "-level", "3", "-g", "1", "-slices", "4", "-slicecrc", "1"]
+    for old in VIDEOS:
+        (cam_dir / old).unlink(missing_ok=True)
     with tempfile.TemporaryDirectory() as td:
         lst = _concat_list(cam_dir, names, Path(td))
         src = ["-f", "concat", "-safe", "0", "-r", f"{fps:g}", "-i", str(lst)]
-        subprocess.run([_ffmpeg(), "-v", "error", "-y", *src, "-c:v", "ffv1", "-level", "3", "-g", "1",
-                        "-slices", "4", "-slicecrc", "1", str(video)], check=True)
+        subprocess.run([_ffmpeg(), "-v", "error", "-y", *src, *codec, str(video)], check=True)
         a = _md5s([*src, "-pix_fmt", fmt])
     b = _md5s(["-i", str(video), "-pix_fmt", fmt])
     if len(a) != len(names) or a != b:
@@ -74,7 +99,8 @@ def pack_camera(cam_dir: Path, fps: float, delete_png=True) -> dict:
     png_bytes = sum((cam_dir / "data" / n).stat().st_size for n in names)
     if delete_png:
         shutil.rmtree(cam_dir / "data")
-    return {"frames": len(names), "pix_fmt": fmt, "png_bytes": png_bytes, "video_bytes": video.stat().st_size}
+    return {"frames": len(names), "pix_fmt": fmt, "file": video.name, "png_bytes": png_bytes,
+            "video_bytes": video.stat().st_size}
 
 
 def pack(dataset: Path, fps: float, delete_png=True) -> dict:
@@ -86,14 +112,16 @@ def unpack(dataset: Path) -> int:
     """Restore mav0/camN/data/<t_ns>.png from the videos (leaves the videos)."""
     n = 0
     for cam in sorted((Path(dataset) / "mav0").glob("cam*")):
-        video = cam / VIDEO
-        if not video.exists():
+        video = video_path(cam)
+        if video is None:
             continue
         names = _frames(cam)
         out = cam / "data"
         out.mkdir(exist_ok=True)
+        # H.264 4:0:0 decodes as yuvj420p; write it back as 8-bit gray PNGs, as rendered
+        fmt = ["-pix_fmt", "gray"] if video.suffix == ".mp4" and _pix_fmt(video) != "gbrp" else []
         with tempfile.TemporaryDirectory(dir=cam) as td:
-            subprocess.run([_ffmpeg(), "-v", "error", "-i", str(video), "-start_number", "0",
+            subprocess.run([_ffmpeg(), "-v", "error", "-i", str(video), *fmt, "-start_number", "0",
                             str(Path(td) / "%07d.png")], check=True)
             got = sorted(Path(td).glob("*.png"))
             if len(got) != len(names):
@@ -114,16 +142,17 @@ _READERS: dict = {}
 
 class FrameReader:
     """Reads a camera's frames by file name from data/<name> or, when the PNGs were packed, from
-    data.mkv (FFV1 is intra-only, so seeking is exact)."""
+    its packed video (intra-only, so seeking is exact)."""
 
     def __init__(self, cam_dir):
         import cv2
 
         self.cam_dir = Path(cam_dir)
         self.index = {n: i for i, n in enumerate(_frames(self.cam_dir))}
-        self.cap = cv2.VideoCapture(str(self.cam_dir / VIDEO), cv2.CAP_FFMPEG)
-        if not self.cap.isOpened():
-            raise RuntimeError(f"cannot open {self.cam_dir / VIDEO}")
+        self.video = video_path(self.cam_dir)
+        self.cap = cv2.VideoCapture(str(self.video), cv2.CAP_FFMPEG) if self.video else None
+        if self.cap is None or not self.cap.isOpened():
+            raise RuntimeError(f"cannot open the packed video in {self.cam_dir}")
         self.next = 0
         self.gray = None
 
@@ -135,7 +164,7 @@ class FrameReader:
             self.cap.set(cv2.CAP_PROP_POS_FRAMES, k)
         ok, img = self.cap.read()
         if not ok:
-            raise RuntimeError(f"{self.cam_dir / VIDEO}: cannot decode frame {k} ({name})")
+            raise RuntimeError(f"{self.video}: cannot decode frame {k} ({name})")
         self.next = k + 1
         if self.gray is None:
             self.gray = img.ndim == 2 or bool(np.array_equal(img[..., 0], img[..., 1])
@@ -154,7 +183,7 @@ def imread(img_path, flags=None):
     if p.exists():
         return cv2.imread(str(p), flags)
     cam_dir, name = frame_path(p)
-    if not (cam_dir / VIDEO).exists():
+    if video_path(cam_dir) is None:
         return None
     key = str(cam_dir.resolve())
     if key not in _READERS:

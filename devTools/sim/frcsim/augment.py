@@ -58,8 +58,9 @@ def _copy_dataset(src: Path, dst: Path, frames=False):
         from . import videostore
 
         videostore.unpack(dst)
-        for v in (dst / "mav0").glob(f"cam*/{videostore.VIDEO}"):
-            v.unlink()
+        for name in videostore.VIDEOS:
+            for v in (dst / "mav0").glob(f"cam*/{name}"):
+                v.unlink()
     return src, dst
 
 

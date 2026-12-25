@@ -70,7 +70,8 @@ DEFAULTS = {
         "motion_blur": True,
         "crowd_density": 0.5,
         "clutter": 12,
-        "background": "stands",
+        "background": "stands",  # "none": no venue at all
+        "venue": "gym",  # gym | hall | arena (venue.py)
     },
     "disturbances": {
         "vibration": {"preset": "auto", "scale": 1.0},
@@ -115,6 +116,9 @@ def load(path_or_dict, seed=None, overrides=None) -> dict:
         cfg = deep_merge(cfg, _expand_presets(overrides))
     if seed is not None:
         cfg["seed"] = int(seed)
+    from . import optics
+
+    cfg["robot"]["cameras"] = optics.cap_resolution(optics.expand_cam1(cfg["robot"]["cameras"]))
     cfg["_base_dir"] = str(base_dir.resolve())
     return cfg
 
@@ -139,11 +143,14 @@ def rng_for(seed: int, name: str) -> np.random.Generator:
 
 @dataclass
 class Occluder:
-    """Another robot moving through the scene (a box)."""
+    """Another robot moving through the scene: a published robot model (robots.yaml), or a box
+    when model is None. size is its footprint and height (path checks; the box)."""
 
     size: tuple
     color: tuple
     path: ScriptedPath
+    model: str | None = None
+    alliance: str = "red"
 
 
 @dataclass
@@ -245,19 +252,24 @@ def build(cfg: dict) -> Sim:
 
     cc = rc["cameras"]
     w, h = cc["resolution"]
-    if cc.get("lens"):
-        from . import optics
+    from . import optics
 
-        lens = optics.Lens.from_config(cc["lens"])
-        f, coeffs, _ = optics.fit_lens(lens, w, h)
-        model = cam.CameraModel(int(w), int(h), f, f, (w - 1) / 2.0, (h - 1) / 2.0, coeffs)
-    else:
-        model = cam.CameraModel.from_hfov(w, h, cc["hfov_deg"], cc["distortion"])
+    def model_of(c):
+        w, h = c["resolution"]
+        if c.get("lens"):
+            lens = optics.Lens.from_config(c["lens"])
+            f, coeffs, _ = optics.fit_lens(lens, w, h)
+            return cam.CameraModel(int(w), int(h), f, f, (w - 1) / 2.0, (h - 1) / 2.0, coeffs)
+        return cam.CameraModel.from_hfov(w, h, c["hfov_deg"], c["distortion"])
+
+    model = model_of(cc)
+    model1 = model_of(optics.camera_for(cc, 1)) if cc.get("cam1") else None
     mount = cc["mount"]
     rig = cam.StereoRig(
         model,
         float(cc["baseline_m"]),
         cam.rig_mount(mount["xyz_m"], mount.get("tilt_up_deg", 0.0), mount.get("yaw_deg", 0.0), mount.get("roll_deg", 0.0)),
+        model1,
     )
     fps = float(cc["fps"])
     n_frames = int(np.floor((t1 - t0) * fps)) + 1
@@ -271,25 +283,44 @@ def build(cfg: dict) -> Sim:
 
 
 def _occluders(cfg, field, rng, t_start, t_end):
+    from . import robots
+
     oc = cfg["disturbances"].get("occluders") or {}
     out = []
     colors = [(0.7, 0.1, 0.1), (0.1, 0.2, 0.7)]
+    catalog = robots.catalog()
+    models = robots.enabled()
+    mrng = rng_for(cfg["seed"], "robot_models")
+
+    def model_of(r):
+        """A robot's model: its `model` key ("box" for none), else drawn from the catalog."""
+        m = r.get("model", "auto")
+        if m == "auto":
+            return models[mrng.integers(len(models))] if models else None
+        return None if m in (None, "box") else m
+
+    def occluder(r, size, color, path):
+        m = model_of(r)
+        alliance = r.get("alliance") or ("red" if len(out) % 2 == 0 else "blue")
+        size = tuple(catalog[m]["size_m"]) if m and "size_m" not in r else size
+        return Occluder(size, tuple(r.get("color", colors[0] if alliance == "red" else colors[1])), path, m, alliance)
+
     for r in oc.get("robots") or []:
         p = ScriptedPath(r["segments"], "swerve", "tangent", r.get("max_speed", 2.5), r.get("max_accel", 3.0), 3.0,
                          r.get("pause_s", 0.3), start_time_s=t_start + r.get("delay_s", 0.0))
-        out.append(Occluder(tuple(r.get("size_m", [0.9, 0.9, 1.0])), tuple(r.get("color", colors[len(out) % 2])), p))
+        out.append(occluder(r, tuple(r.get("size_m", [0.9, 0.9, 1.0])), None, p))
     # Robots that replay real match traces: {trace_csv, window_s: [t0, t1], mirror, smooth_s, size_m}.
     for r in oc.get("trace_robots") or []:
         p = TeleopTrace.from_csv(Path(cfg["_base_dir"]) / r["trace_csv"], window_s=r.get("window_s"),
                                  mirror=r.get("mirror"), field_size=(field.length, field.width),
                                  smooth_s=r.get("smooth_s", 0.5), start_time_s=t_start)
-        out.append(Occluder(tuple(r.get("size_m", [0.9, 0.9, 1.0])), tuple(r.get("color", colors[len(out) % 2])), p))
+        out.append(occluder(r, tuple(r.get("size_m", [0.9, 0.9, 1.0])), None, p))
     for k in range(int(oc.get("random_robots", 0))):
         pts = np.column_stack([rng.uniform(1.5, field.length - 1.5, 4), rng.uniform(1.0, field.width - 1.0, 4)])
         p = ScriptedPath([{"waypoints": pts.tolist()}], "swerve", "tangent", rng.uniform(1.5, 3.0), 3.0, 3.0, 0.0,
                          start_time_s=t_start + rng.uniform(0, 1.0))
         size = (rng.uniform(0.75, 1.0), rng.uniform(0.75, 1.0), rng.uniform(0.5, 1.2))
-        out.append(Occluder(size, colors[k % 2], p))
+        out.append(occluder({}, size, None, p))
     return out
 
 

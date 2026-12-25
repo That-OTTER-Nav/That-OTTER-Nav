@@ -34,6 +34,55 @@ substituted; vio-core's replay runner goes there once it builds. Built-in baseli
 |---|---|
 | `wheel_odometry` | `odometry0` as recorded: wheel encoders with the drive's heading |
 | `odometry_heading` | `odometry0` velocities integrated with the IMU's fused heading, as most FRC robots run |
+| `tag_imu` | Gyro + tags, accelerometer between fixes: PhotonVision's detector and multi-tag PnP in an IMU filter. No wheels; needs `field.json` |
+| `tag_imu_gyro` | The same, with the gyro fallback: frames whose tags measure yaw worse than 1° take it from the gyro |
+
+## Gyro + tags, with and without VIO
+
+The comparison that matters for a robot is gyro + tags against gyro + tags + VIO. Wheels are an
+optional extra: they slide in turns and lose traction, so few teams trust them for long.
+Why the gyro is only a fallback for yaw: [BENCHMARKS.md](BENCHMARKS.md#gyro-yaw-and-apriltags).
+
+| | No VIO | With VIO |
+|---|---|---|
+| No wheels | `tag_imu_gyro` (any dataset); `gyro_tags`, `imu_tags` (simulation library) | `vioReplay --tags`; `vio_tags` |
+| Wheels | `wheels_tags`, `wheels_tags_yaw` (simulation library) | not built: vio-core's replay takes no wheel data |
+
+### Re-running the tag baselines on another computer
+
+1. Check out this branch and install the environment (above). Build `vioReplay`:
+   `gradlew vio-core:installVioReplayWindowsx86-64Executable -PnoGtsam` (or your platform's task).
+2. Run both modes on every converted dataset with a `field.json`: the four PennCOSYVIO sequences
+   (real tags) and the EuRoC sequences with tags drawn in.
+
+   ```
+   python -m pvbench run --mode tag_imu tag_imu_gyro --dataset "DATA/penncosyvio_*" "DATA/euroc_*_tags" --name tag_gyro
+   ```
+
+   Detection takes most of the time and is cached in `results/tag_gyro/<dataset>/_tags/`.
+   `tags.json` next to each estimate counts the frames that took their yaw from the gyro.
+3. Run VIO on the same datasets: `vioReplay DATASET --mode vio --imu-noise-scale 10 --tags`.
+   Like the two modes above it starts at the ground-truth pose and uses IMU noise x 10.
+4. Compare the SE(3)-aligned ATE (`metrics.json`: `ate`, `se3_aligned`), as BENCHMARKS.md does, and
+   the field error, which is what a robot acts on. Add the rows to `benchmarks/odometry.csv`.
+
+VIO-only, VO-only, published and tag-detection rows don't use this code and needn't be re-run.
+Check: `euroc_V1_01_easy_tags` gives a field error of 0.122 m (`tag_imu`) and 0.136 m
+(`tag_imu_gyro`). The fallback doesn't help there; the error comes from gaps without tags.
+
+### On the simulation library
+
+```
+python -m pvbench.simlib run D:/frc-sim-library/v3 --out results/simlib --replay PATH/TO/vioReplay --jobs 8
+python -m pvbench.simlib score D:/frc-sim-library/v3 --out results/simlib
+python -m pvbench.yawtrust D:/frc-sim-library/v3 --out results/simlib
+```
+
+The library isn't in the repository: copy it, or render it again with `devTools/sim`. `--steps`
+picks parts: `tags` (detections, simulated IMUs, tag baselines), `yaw` (`gyro_tags` and
+`wheels_tags_yaw`, after `tags`), `ours` (VIO and VO). `VIO_PRESETS` must point at
+`vio-core/imu-presets.json`. Every simulation gets nine device models driven by its own motion,
+vibration and hits (`frcsim/imudevices.py`). Runs whose path jumps are scored up to the jump.
 
 ## IMU presets
 

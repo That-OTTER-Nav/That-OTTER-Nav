@@ -32,6 +32,21 @@ def blender_version(exe=None) -> str:
     return r.stdout.splitlines()[0].strip() if r.stdout else "unknown"
 
 
+def _bake_cad(manifest_path: Path, log=print):
+    """Blender can't apply the Isaac scene's render-time CAD edits, so they're baked into a
+    self-contained USD first (frcsim.cadbake) and its path put in the manifest."""
+    import json
+
+    man = json.loads(manifest_path.read_text(encoding="utf-8"))
+    cad = man.get("field", {}).get("cad")
+    if not cad or cad.get("blender_usd"):
+        return
+    from .. import cadbake
+
+    cad["blender_usd"] = str(cadbake.bake(cad, log=log))
+    manifest_path.write_text(json.dumps(man), encoding="utf-8")
+
+
 def render(manifest_path: Path, raw_dir: Path, start=0, stop=None, save_blend=None, log=print):
     exe = find_blender()
     if not exe:
@@ -39,6 +54,7 @@ def render(manifest_path: Path, raw_dir: Path, start=0, stop=None, save_blend=No
     raw_dir = Path(raw_dir).resolve()
     manifest_path = Path(manifest_path).resolve()
     raw_dir.mkdir(parents=True, exist_ok=True)
+    _bake_cad(manifest_path, log)
     args = [exe, "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(SCENE_SCRIPT), "--",
             "--manifest", str(manifest_path), "--out", str(raw_dir), "--start", str(start)]
     if stop is not None:

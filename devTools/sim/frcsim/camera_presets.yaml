@@ -4,7 +4,7 @@
 # brief. The Bayer order (cfa), noise (full well, read noise) and the color channels' sensitivity
 # relative to the mono variant of the same pixel are nominal values, not datasheet figures; the
 # Bayer order changes only which demosaicing artifacts appear where. Explicit keys in a scenario's
-# `cameras` override the preset.
+# `cameras` override the preset. Output larger than 1280x800 is scaled down (optics.MAX_RESOLUTION).
 #
 # Lenses: a projection (how ray angle maps to image radius) and the horizontal field of view across
 # the sensor width. `blend` mixes rectilinear (0) with the named projection (1); real M12 lenses sit
@@ -12,6 +12,10 @@
 # rational model past ~80 degrees, as PhotonVision's OPENCV8 calibration uses).
 # vignetting_power: relative illumination cos(theta)^p. blur_px: Gaussian PSF sigma at the center and
 # at the corner. lateral_ca_px: red-to-green shift at the corner, blue the opposite way (color only).
+# mono_rgb (mono sensors): how the bare silicon weighs the renderer's R, G, B, summing to 1 so neutral
+# gray is unchanged. Not photopic luminance (0.21, 0.72, 0.07): a mono CMOS pixel with no color
+# filter responds nearly flat from ~450 to ~650 nm, so red paint and bumpers read much brighter than
+# the eye sees them. Approximate values from the shape of the published QE curves, not a fit.
 
 sensors:
   ov9281:
@@ -21,6 +25,7 @@ sensors:
     bit_depth: 10
     shutter: {type: global, readout_ms: 0.0}
     noise: {full_well_e: 8000.0, read_noise_e: 3.0, gamma: 2.2}
+    mono_rgb: [0.36, 0.42, 0.22]
   ov9782:
     comment: OmniVision OV9782, 1 MP color global shutter (the OV9281's color sibling)
     resolution: [1280, 800]
@@ -37,6 +42,7 @@ sensors:
     bit_depth: 10
     shutter: {type: global, readout_ms: 0.0}
     noise: {full_well_e: 8000.0, read_noise_e: 3.0, gamma: 2.2}
+    mono_rgb: [0.36, 0.42, 0.22]
   ar0234:
     comment: onsemi AR0234, 2.3 MP color global shutter
     resolution: [1920, 1200]
@@ -54,6 +60,15 @@ sensors:
     bit_depth: 10
     shutter: {type: rolling, readout_ms: 20.0}
     noise: {full_well_e: 4500.0, read_noise_e: 3.0, gamma: 2.2}
+    qe: [0.45, 0.6, 0.4]
+  lifecam_hd3000:
+    comment: Microsoft LifeCam HD-3000 (USB webcam long common on FRC robots), color rolling shutter, 1280x720; readout assumed
+    resolution: [1280, 720]
+    color: color
+    cfa: GRBG
+    bit_depth: 8
+    shutter: {type: rolling, readout_ms: 30.0}
+    noise: {full_well_e: 4000.0, read_noise_e: 5.0, gamma: 2.2}
     qe: [0.45, 0.6, 0.4]
 
 lenses:
@@ -90,3 +105,10 @@ lenses:
     vignetting_power: 2.5
     blur_px: [0.5, 1.1]
     lateral_ca_px: 0.8
+  lifecam:
+    # The LifeCam HD-3000's fixed lens: 68.5 deg diagonal (Microsoft) is ~61 deg across 16:9.
+    projection: rectilinear
+    hfov_deg: 61.0
+    vignetting_power: 4.0
+    blur_px: [0.6, 1.0]
+    lateral_ca_px: 0.5

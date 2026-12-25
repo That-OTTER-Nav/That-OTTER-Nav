@@ -5,6 +5,7 @@
     python -m vioconv euroc SEQ_DIR_OR_NAME [--out DIR] # convert one sequence (or 'all')
     python -m vioconv frclogs                           # FRC log collections and what is on disk
     python -m vioconv imu NAME|all [--max-logs N]       # characterize the IMU from a collection's logs
+    python -m vioconv gyroyaw [--jobs N]                # gyro yaw error in matches, against AprilTags
     python -m vioconv tracepool --out DIR [--lengths S ...]  # real trace pool for sim variations
 
 FRC log collections live under $FRC_LOG_ROOT (default D:/frc-log-collection); results go to
@@ -93,6 +94,21 @@ def _imu(args):
     return 0
 
 
+def _gyroyaw(args):
+    import json
+
+    from . import gyroyaw
+    from .frclogs import root
+
+    ms = gyroyaw.run(args.jobs)
+    s = gyroyaw.summarize(ms)
+    out = root() / "results"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "gyro_yaw.json").write_text(json.dumps({"summary": s, "matches": ms}, indent=1))
+    print(json.dumps(s, indent=1))
+    return 0
+
+
 def _tracepool(args):
     from .tracepool import build
 
@@ -117,6 +133,9 @@ def main(argv=None):
     m.add_argument("name")
     m.add_argument("--max-logs", type=int)
     m.set_defaults(func=_imu)
+    y = sub.add_parser("gyroyaw")
+    y.add_argument("--jobs", type=int, default=5)
+    y.set_defaults(func=_gyroyaw)
     tp = sub.add_parser("tracepool")
     tp.add_argument("--out", required=True)
     tp.add_argument("--lengths", type=float, nargs="+", default=[16.0, 31.0])

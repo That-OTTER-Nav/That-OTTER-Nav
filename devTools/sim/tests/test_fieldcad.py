@@ -85,9 +85,10 @@ def test_cad_manifest_replaces_procedural_field(monkeypatch, close_cfg):
     assert cad["tags"] == plain["tags"]
 
 
-def test_cad_field_needs_the_isaac_backend(tmp_path, close_cfg):
-    with pytest.raises(ValueError, match="only with --backend isaac"):
-        pipeline.generate(close_cfg(field={"cad": True}, render={"backend": "blender"}), tmp_path / "ds", log=lambda *_: None)
+def test_cad_field_needs_a_path_tracer(tmp_path, close_cfg):
+    # Isaac references the CAD; Blender imports the cadbake'd copy. The OpenCV backend can't draw it.
+    with pytest.raises(ValueError, match="only with --backend isaac or blender"):
+        pipeline.generate(close_cfg(field={"cad": True}, render={"backend": "opencv"}), tmp_path / "ds", log=lambda *_: None)
 
 
 @pytest.mark.isaac
@@ -111,3 +112,18 @@ def test_isaac_cad_field_validates(tmp_path, close_cfg, year):
     for cam in rep["cams"].values():
         assert cam["spurious_detections"] == 0
     assert validate.passes(rep), rep["corner_error_px"]
+
+
+@pytest.mark.skipif(not (fieldcad.year_dir(2022) / "field.usd").exists(), reason="2022 field CAD not converted")
+def test_tagless_2022_cad_aligns_by_landmarks_with_blue_at_x0():
+    """2022 had no AprilTags: the CAD is placed by WPILib's unofficial tags on its elements, and the
+    point-symmetric fit is resolved by the alliance-named hangar parts (blue's end at x = 0)."""
+    import numpy as np
+
+    a = fieldcad.align(2022, log=lambda *x: None)
+    assert a["ok"] and a["max_m"] <= fieldcad.MAX_LANDMARK_M
+    T = np.array(a["T_field_cad"])
+    spec = fields.load_field(2022)
+    # The blue hangar (GE22150_blue parts, CAD x about -6 m) lands at the low-x end.
+    blue = T @ np.array([-6.0 / 0.0254, 0.0, -2.6 / 0.0254, 1.0])
+    assert blue[0] < spec.length / 2

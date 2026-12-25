@@ -18,6 +18,7 @@ import numpy as np
 import yaml
 
 FIT_TOLERANCE_PX = 0.02
+MAX_RESOLUTION = (1280, 800)  # largest camera output, whatever the sensor offers
 
 PROJECTIONS = {
     "rectilinear": np.tan,
@@ -120,3 +121,83 @@ def expand_camera(cams: dict) -> dict:
             lens = deep_merge(presets["lenses"][name], lens)
         cams["lens"] = lens
     return cams
+
+
+def expand_cam1(cams: dict) -> dict:
+    """The final `robot.cameras` with cam1's own camera expanded. `cam1_sensor: ov9782` (or
+    `cam1: {sensor: ..., lens: ..., exposure_ms: ...}`) gives cam1 its own sensor preset
+    (resolution, color, shutter, noise) and, with `lens`, its own optics; what cam1 doesn't set is
+    the pair's. Mount, baseline and trigger (frame rate) stay shared: the two cameras are on one
+    bar and triggered together."""
+    import copy
+
+    from .scenario import deep_merge
+
+    cams = copy.deepcopy(cams)
+    s1 = cams.pop("cam1_sensor", None)
+    c1 = copy.deepcopy(cams.get("cam1") or {})
+    if s1:
+        c1.setdefault("sensor", s1)
+    if not c1:
+        cams.pop("cam1", None)
+        return cams
+    presets = load_presets()
+    out = {}
+    if isinstance(c1.get("sensor"), str):
+        name = c1["sensor"]
+        if name not in presets["sensors"]:
+            raise ValueError(f"unknown camera sensor {name!r}; have {sorted(presets['sensors'])}")
+        out = {k: copy.deepcopy(v) for k, v in presets["sensors"][name].items() if k != "comment"}
+        out["sensor"] = name
+    lens = c1.get("lens")
+    if lens is not None:
+        if isinstance(lens, str):
+            lens = {"preset": lens}
+        if lens.get("preset"):
+            if lens["preset"] not in presets["lenses"]:
+                raise ValueError(f"unknown lens {lens['preset']!r}; have {sorted(presets['lenses'])}")
+            lens = deep_merge(presets["lenses"][lens["preset"]], lens)
+        out["lens"] = lens
+    out = deep_merge(out, {k: v for k, v in c1.items() if k not in ("sensor", "lens")})
+    if out.get("sensor") == cams.get("sensor") and set(out) <= {"sensor"} | set(SENSOR_KEYS) | {"resolution", "shutter"}:
+        cams.pop("cam1", None)  # the same camera twice: a matched pair
+        return cams
+    cams["cam1"] = out
+    return cams
+
+
+def cap_resolution(cams: dict) -> dict:
+    """Both cameras' output limited to MAX_RESOLUTION. A larger sensor is scaled down whole, as its
+    binned modes are: same field of view, square pixels, even sizes for the video encoder."""
+    out = dict(cams)
+    if out.get("resolution"):
+        w, h = out["resolution"]
+        s = min(MAX_RESOLUTION[0] / w, MAX_RESOLUTION[1] / h)
+        if s < 1:
+            out["resolution"] = [int(w * s + 1e-6) // 2 * 2, int(h * s + 1e-6) // 2 * 2]
+    if out.get("cam1"):
+        out["cam1"] = cap_resolution(out["cam1"])
+    return out
+
+
+SENSOR_KEYS = ("color", "cfa", "qe", "mono_rgb", "noise", "bit_depth")
+
+
+def camera_for(cams: dict, index: int) -> dict:
+    """One camera's settings: the pair's, with cam1's own sensor, optics or exposure where it has
+    them (a heterogeneous pair)."""
+    from .scenario import deep_merge
+
+    base = {k: v for k, v in cams.items() if k != "cam1"}
+    c1 = cams.get("cam1")
+    if index == 0 or not c1:
+        return base
+    if "sensor" in c1:  # another sensor: none of cam0's sensor-specific values carry over
+        for k in SENSOR_KEYS:
+            base.pop(k, None)
+    if "lens" in c1:
+        base.pop("hfov_deg", None)
+        base.pop("distortion", None)
+    elif "hfov_deg" in c1:
+        base.pop("lens", None)
+    return deep_merge(base, c1)

@@ -33,12 +33,16 @@ def _span(sim, rng_range):
 def dust_events(sim) -> list[dict]:
     """Every speck: cam, t_s, radius_px, opacity, xy_px."""
     dc = sim.cfg["disturbances"]
-    w, h = sim.rig.cam.width, sim.rig.cam.height
+    def size(cam):  # a heterogeneous pair's cameras differ in resolution
+        m = sim.rig.model(1 if cam == "cam1" else 0)
+        return m.width, m.height
+
     out = []
     rng = sim.rng("dust")
     for d in dc.get("dust") or []:
         e = {"cam": d.get("cam", "cam0"), "t_s": float(d["t_s"]), "radius_px": float(d.get("radius_px", 25)),
              "opacity": float(d.get("opacity", 0.6))}
+        w, h = size(e["cam"])
         e["xy_px"] = [float(x) for x in d["xy_px"]] if d.get("xy_px") else [float(rng.uniform(0.1, 0.9) * w), float(rng.uniform(0.1, 0.9) * h)]
         out.append(e)
     rd = dc.get("random_dust")
@@ -48,9 +52,12 @@ def dust_events(sim) -> list[dict]:
         for _ in range(int(rd.get("count", 1))):
             r0, r1 = rd.get("radius_px", [12, 45])
             o0, o1 = rd.get("opacity", [0.35, 0.8])
-            out.append({"cam": str(rng.choice(cams)), "t_s": float(rng.uniform(lo, hi)), "radius_px": float(rng.uniform(r0, r1)),
-                        "opacity": float(rng.uniform(o0, o1)),
-                        "xy_px": [float(rng.uniform(0.1, 0.9) * w), float(rng.uniform(0.1, 0.9) * h)]})
+            cam = str(rng.choice(cams))
+            e = {"cam": cam, "t_s": float(rng.uniform(lo, hi)), "radius_px": float(rng.uniform(r0, r1)),
+                 "opacity": float(rng.uniform(o0, o1))}
+            w, h = size(cam)
+            e["xy_px"] = [float(rng.uniform(0.1, 0.9) * w), float(rng.uniform(0.1, 0.9) * h)]
+            out.append(e)
     return sorted(out, key=lambda e: e["t_s"])
 
 

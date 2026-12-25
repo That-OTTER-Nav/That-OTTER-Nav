@@ -11,12 +11,12 @@ tag-bearing structures, and that every WPILib field year is covered.
 | `rolling_shutter_2024_negative_control` | 2024 | swerve, navX2 | spike path with a 12 ms rolling-shutter readout (Blender) |
 | `teleop_trace_2024` | 2024 CAD | swerve, replayed real teleop (2204 q59), ADIS16470 | OV9782 color, 100° lens; 2 other robots |
 | `auto_trace_2024` | 2024 CAD | swerve, replayed real autonomous (1741 Columbus q57), navX-MXP | OV9281 mono, 70° lens; 1 other robot |
-| `auto_2022_rapidreact_tank` | 2022 (no AprilTags) | tank, ADXRS450 (heading only) | dim |
+| `auto_2022_rapidreact_tank` | 2022 CAD, unofficial WPILib tags | tank, ADXRS450 (heading only) | dim |
 | `auto_2023_chargedup_tank` | 2023 CAD (16h5) | tank, navX-MXP | AR0234 color, 70° lens; arena, 1.2x vibration |
 | `teleop_2025_welded_reef` | 2025 welded CAD | swerve, Pigeon 2 | OV9281 mono, 70° lens; stage lighting, 3 other robots, random impacts, dust lands mid-run |
-| `auto_2025_andymark_coral` | 2025 AndyMark | swerve, Canandgyro | OV9782 color, 70° lens; glare, 120 Hz flicker |
+| `auto_2025_welded_coral` | 2025 welded CAD | swerve, Canandgyro | OV9782 color, 70° lens; glare, 120 Hz flicker |
 | `auto_2026_welded_tower` | 2026 welded CAD | swerve, ADIS16470 | OV2311 mono, 50° lens; dim, flicker, 3 ms exposure, camera dropouts (monocular gaps) |
-| `auto_2026_andymark_tank` | 2026 AndyMark | tank, Pigeon 2 | OV9281 mono, 120° f-theta lens, smudged left lens, 1.5x vibration |
+| `auto_2026_welded_tank` | 2026 welded CAD | tank, Pigeon 2 | OV9281 mono, 120° f-theta lens, smudged left lens, 1.5x vibration |
 | `vo_pretag_loop` | none (pre-tag) | swerve, navX2 | no tags, 2x vibration, random impacts, crowd |
 
 ## Schema
