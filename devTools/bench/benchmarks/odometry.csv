@@ -1,7 +1,7 @@
 benchmark,sequence,series,system,sensors,loop_closure,ate_m,source,note
-EuRoC,MH_01_easy,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0614,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-EuRoC,MH_01_easy,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0572,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-EuRoC,MH_01_easy,Ours (VO),Ours (VO),stereo,place recognition,0.0488,"vioReplay --mode vo --no-gt-start, one run",
+EuRoC,MH_01_easy,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.064,"vioReplay --mode vio --imu-noise-scale 10, one run",
+EuRoC,MH_01_easy,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0602,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+EuRoC,MH_01_easy,Ours (VO),Ours (VO),stereo,place recognition,0.0488,"vioReplay --mode vo, one run",
 EuRoC,MH_01_easy,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.088,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 EuRoC,MH_01_easy,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.036,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",median of 10 runs
 EuRoC,MH_01_easy,VINS-Fusion (stereo-inertial),VINS-Fusion,stereo-inertial,unknown,0.166,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II","run by the ORB-SLAM3 authors, default config"
@@ -13,9 +13,9 @@ EuRoC,MH_01_easy,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.084,"OR
 EuRoC,MH_01_easy,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.16,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,MH_01_easy,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.21,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,MH_01_easy,MSCKF (mono-inertial),MSCKF,mono-inertial,no,0.42,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
-EuRoC,MH_02_easy,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.1029,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-EuRoC,MH_02_easy,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0663,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-EuRoC,MH_02_easy,Ours (VO),Ours (VO),stereo,place recognition,0.0763,"vioReplay --mode vo --no-gt-start, one run",
+EuRoC,MH_02_easy,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0953,"vioReplay --mode vio --imu-noise-scale 10, one run",
+EuRoC,MH_02_easy,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0358,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+EuRoC,MH_02_easy,Ours (VO),Ours (VO),stereo,place recognition,0.0763,"vioReplay --mode vo, one run",
 EuRoC,MH_02_easy,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.044,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 EuRoC,MH_02_easy,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.033,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",median of 10 runs
 EuRoC,MH_02_easy,VINS-Fusion (stereo-inertial),VINS-Fusion,stereo-inertial,unknown,0.152,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II","run by the ORB-SLAM3 authors, default config"
@@ -27,9 +27,9 @@ EuRoC,MH_02_easy,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.105,"OR
 EuRoC,MH_02_easy,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.22,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,MH_02_easy,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.25,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,MH_02_easy,MSCKF (mono-inertial),MSCKF,mono-inertial,no,0.45,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
-EuRoC,MH_03_medium,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0489,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-EuRoC,MH_03_medium,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0421,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-EuRoC,MH_03_medium,Ours (VO),Ours (VO),stereo,place recognition,0.0475,"vioReplay --mode vo --no-gt-start, one run",
+EuRoC,MH_03_medium,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0431,"vioReplay --mode vio --imu-noise-scale 10, one run",
+EuRoC,MH_03_medium,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0657,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+EuRoC,MH_03_medium,Ours (VO),Ours (VO),stereo,place recognition,0.0475,"vioReplay --mode vo, one run",
 EuRoC,MH_03_medium,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.0766,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 EuRoC,MH_03_medium,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.035,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",median of 10 runs
 EuRoC,MH_03_medium,VINS-Fusion (stereo-inertial),VINS-Fusion,stereo-inertial,unknown,0.125,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II","run by the ORB-SLAM3 authors, default config"
@@ -41,9 +41,9 @@ EuRoC,MH_03_medium,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.074,"
 EuRoC,MH_03_medium,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.24,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,MH_03_medium,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.25,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,MH_03_medium,MSCKF (mono-inertial),MSCKF,mono-inertial,no,0.23,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
-EuRoC,MH_04_difficult,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0582,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-EuRoC,MH_04_difficult,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0739,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-EuRoC,MH_04_difficult,Ours (VO),Ours (VO),stereo,place recognition,0.1984,"vioReplay --mode vo --no-gt-start, one run",
+EuRoC,MH_04_difficult,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0462,"vioReplay --mode vio --imu-noise-scale 10, one run",
+EuRoC,MH_04_difficult,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0719,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+EuRoC,MH_04_difficult,Ours (VO),Ours (VO),stereo,place recognition,0.1984,"vioReplay --mode vo, one run",
 EuRoC,MH_04_difficult,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.1037,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 EuRoC,MH_04_difficult,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.051,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",median of 10 runs
 EuRoC,MH_04_difficult,VINS-Fusion (stereo-inertial),VINS-Fusion,stereo-inertial,unknown,0.28,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II","run by the ORB-SLAM3 authors, default config"
@@ -55,9 +55,9 @@ EuRoC,MH_04_difficult,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.12
 EuRoC,MH_04_difficult,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.34,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,MH_04_difficult,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.49,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,MH_04_difficult,MSCKF (mono-inertial),MSCKF,mono-inertial,no,0.37,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
-EuRoC,MH_05_difficult,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0613,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-EuRoC,MH_05_difficult,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.1034,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-EuRoC,MH_05_difficult,Ours (VO),Ours (VO),stereo,place recognition,0.131,"vioReplay --mode vo --no-gt-start, one run",
+EuRoC,MH_05_difficult,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0786,"vioReplay --mode vio --imu-noise-scale 10, one run",
+EuRoC,MH_05_difficult,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.1148,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+EuRoC,MH_05_difficult,Ours (VO),Ours (VO),stereo,place recognition,0.131,"vioReplay --mode vo, one run",
 EuRoC,MH_05_difficult,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.1356,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 EuRoC,MH_05_difficult,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.082,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",median of 10 runs
 EuRoC,MH_05_difficult,VINS-Fusion (stereo-inertial),VINS-Fusion,stereo-inertial,unknown,0.284,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II","run by the ORB-SLAM3 authors, default config"
@@ -69,9 +69,9 @@ EuRoC,MH_05_difficult,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.14
 EuRoC,MH_05_difficult,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.47,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,MH_05_difficult,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.52,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,MH_05_difficult,MSCKF (mono-inertial),MSCKF,mono-inertial,no,0.48,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
-EuRoC,V1_01_easy,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0385,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-EuRoC,V1_01_easy,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0458,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-EuRoC,V1_01_easy,Ours (VO),Ours (VO),stereo,place recognition,0.0528,"vioReplay --mode vo --no-gt-start, one run",
+EuRoC,V1_01_easy,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.042,"vioReplay --mode vio --imu-noise-scale 10, one run",
+EuRoC,V1_01_easy,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0474,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+EuRoC,V1_01_easy,Ours (VO),Ours (VO),stereo,place recognition,0.0528,"vioReplay --mode vo, one run",
 EuRoC,V1_01_easy,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.0484,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 EuRoC,V1_01_easy,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.038,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",median of 10 runs
 EuRoC,V1_01_easy,VINS-Fusion (stereo-inertial),VINS-Fusion,stereo-inertial,unknown,0.076,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II","run by the ORB-SLAM3 authors, default config"
@@ -83,9 +83,9 @@ EuRoC,V1_01_easy,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.047,"OR
 EuRoC,V1_01_easy,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.09,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,V1_01_easy,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.1,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,V1_01_easy,MSCKF (mono-inertial),MSCKF,mono-inertial,no,0.34,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
-EuRoC,V1_02_medium,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0278,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-EuRoC,V1_02_medium,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0526,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-EuRoC,V1_02_medium,Ours (VO),Ours (VO),stereo,place recognition,0.1162,"vioReplay --mode vo --no-gt-start, one run",
+EuRoC,V1_02_medium,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.029,"vioReplay --mode vio --imu-noise-scale 10, one run",
+EuRoC,V1_02_medium,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0458,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+EuRoC,V1_02_medium,Ours (VO),Ours (VO),stereo,place recognition,0.1162,"vioReplay --mode vo, one run",
 EuRoC,V1_02_medium,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.0419,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 EuRoC,V1_02_medium,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.014,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",median of 10 runs
 EuRoC,V1_02_medium,VINS-Fusion (stereo-inertial),VINS-Fusion,stereo-inertial,unknown,0.069,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II","run by the ORB-SLAM3 authors, default config"
@@ -97,9 +97,9 @@ EuRoC,V1_02_medium,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.066,"
 EuRoC,V1_02_medium,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.2,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,V1_02_medium,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.1,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,V1_02_medium,MSCKF (mono-inertial),MSCKF,mono-inertial,no,0.2,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
-EuRoC,V1_03_difficult,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0371,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-EuRoC,V1_03_difficult,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0699,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-EuRoC,V1_03_difficult,Ours (VO),Ours (VO),stereo,place recognition,0.2552,"vioReplay --mode vo --no-gt-start, one run",
+EuRoC,V1_03_difficult,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0455,"vioReplay --mode vio --imu-noise-scale 10, one run",
+EuRoC,V1_03_difficult,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0466,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+EuRoC,V1_03_difficult,Ours (VO),Ours (VO),stereo,place recognition,0.2552,"vioReplay --mode vo, one run",
 EuRoC,V1_03_difficult,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.1112,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 EuRoC,V1_03_difficult,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.024,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",median of 10 runs
 EuRoC,V1_03_difficult,VINS-Fusion (stereo-inertial),VINS-Fusion,stereo-inertial,unknown,0.114,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II","run by the ORB-SLAM3 authors, default config"
@@ -111,9 +111,9 @@ EuRoC,V1_03_difficult,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.18
 EuRoC,V1_03_difficult,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.24,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,V1_03_difficult,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.14,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,V1_03_difficult,MSCKF (mono-inertial),MSCKF,mono-inertial,no,0.67,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
-EuRoC,V2_01_easy,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0657,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-EuRoC,V2_01_easy,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0479,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-EuRoC,V2_01_easy,Ours (VO),Ours (VO),stereo,place recognition,0.1388,"vioReplay --mode vo --no-gt-start, one run",
+EuRoC,V2_01_easy,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.1268,"vioReplay --mode vio --imu-noise-scale 10, one run",
+EuRoC,V2_01_easy,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0479,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+EuRoC,V2_01_easy,Ours (VO),Ours (VO),stereo,place recognition,0.1388,"vioReplay --mode vo, one run",
 EuRoC,V2_01_easy,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,2.0255,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 EuRoC,V2_01_easy,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.032,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",median of 10 runs
 EuRoC,V2_01_easy,VINS-Fusion (stereo-inertial),VINS-Fusion,stereo-inertial,unknown,0.066,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II","run by the ORB-SLAM3 authors, default config"
@@ -125,9 +125,9 @@ EuRoC,V2_01_easy,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.056,"OR
 EuRoC,V2_01_easy,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.13,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,V2_01_easy,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.12,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,V2_01_easy,MSCKF (mono-inertial),MSCKF,mono-inertial,no,0.1,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
-EuRoC,V2_02_medium,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0727,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-EuRoC,V2_02_medium,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0905,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-EuRoC,V2_02_medium,Ours (VO),Ours (VO),stereo,place recognition,0.1475,"vioReplay --mode vo --no-gt-start, one run",
+EuRoC,V2_02_medium,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0738,"vioReplay --mode vio --imu-noise-scale 10, one run",
+EuRoC,V2_02_medium,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0817,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+EuRoC,V2_02_medium,Ours (VO),Ours (VO),stereo,place recognition,0.1475,"vioReplay --mode vo, one run",
 EuRoC,V2_02_medium,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.5257,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 EuRoC,V2_02_medium,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.014,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",median of 10 runs
 EuRoC,V2_02_medium,VINS-Fusion (stereo-inertial),VINS-Fusion,stereo-inertial,unknown,0.091,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II","run by the ORB-SLAM3 authors, default config"
@@ -139,9 +139,9 @@ EuRoC,V2_02_medium,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.09,"O
 EuRoC,V2_02_medium,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.16,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,V2_02_medium,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.14,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,V2_02_medium,MSCKF (mono-inertial),MSCKF,mono-inertial,no,0.16,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
-EuRoC,V2_03_difficult,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.4351,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-EuRoC,V2_03_difficult,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.5976,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-EuRoC,V2_03_difficult,Ours (VO),Ours (VO),stereo,place recognition,6.7577,"vioReplay --mode vo --no-gt-start, one run",
+EuRoC,V2_03_difficult,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.4913,"vioReplay --mode vio --imu-noise-scale 10, one run",
+EuRoC,V2_03_difficult,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.5876,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+EuRoC,V2_03_difficult,Ours (VO),Ours (VO),stereo,place recognition,6.7577,"vioReplay --mode vo, one run",
 EuRoC,V2_03_difficult,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,4.3317,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 EuRoC,V2_03_difficult,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.024,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",median of 10 runs
 EuRoC,V2_03_difficult,VINS-Fusion (stereo-inertial),VINS-Fusion,stereo-inertial,unknown,0.096,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II","run by the ORB-SLAM3 authors, default config"
@@ -153,9 +153,9 @@ EuRoC,V2_03_difficult,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.24
 EuRoC,V2_03_difficult,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.29,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,V2_03_difficult,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.14,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
 EuRoC,V2_03_difficult,MSCKF (mono-inertial),MSCKF,mono-inertial,no,1.13,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table II",from Delmerico & Scaramuzza 2018
-TUM-VI,room1,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0239,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-TUM-VI,room1,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.2176,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-TUM-VI,room1,Ours (VO),Ours (VO),stereo,place recognition,1.2408,"vioReplay --mode vo --no-gt-start, one run",
+TUM-VI,room1,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0154,"vioReplay --mode vio --imu-noise-scale 10, one run",
+TUM-VI,room1,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0663,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+TUM-VI,room1,Ours (VO),Ours (VO),stereo,place recognition,1.2408,"vioReplay --mode vo, one run",
 TUM-VI,room1,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.2446,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 TUM-VI,room1,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.01,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room1,BASALT (stereo-inertial),BASALT,stereo-inertial,no,0.09,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
@@ -163,9 +163,9 @@ TUM-VI,room1,ORB-SLAM3 (mono-inertial),ORB-SLAM3,mono-inertial,yes,0.01,"ORB-SLA
 TUM-VI,room1,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.07,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room1,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.06,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room1,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.16,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
-TUM-VI,room2,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.026,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-TUM-VI,room2,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0935,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-TUM-VI,room2,Ours (VO),Ours (VO),stereo,place recognition,0.1501,"vioReplay --mode vo --no-gt-start, one run",
+TUM-VI,room2,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.014,"vioReplay --mode vio --imu-noise-scale 10, one run",
+TUM-VI,room2,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0735,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+TUM-VI,room2,Ours (VO),Ours (VO),stereo,place recognition,0.1501,"vioReplay --mode vo, one run",
 TUM-VI,room2,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.1449,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 TUM-VI,room2,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.01,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room2,BASALT (stereo-inertial),BASALT,stereo-inertial,no,0.07,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
@@ -173,9 +173,9 @@ TUM-VI,room2,ORB-SLAM3 (mono-inertial),ORB-SLAM3,mono-inertial,yes,0.02,"ORB-SLA
 TUM-VI,room2,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.07,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room2,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.11,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room2,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.33,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
-TUM-VI,room3,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0164,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-TUM-VI,room3,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0934,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-TUM-VI,room3,Ours (VO),Ours (VO),stereo,place recognition,0.3488,"vioReplay --mode vo --no-gt-start, one run",
+TUM-VI,room3,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0116,"vioReplay --mode vio --imu-noise-scale 10, one run",
+TUM-VI,room3,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0527,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+TUM-VI,room3,Ours (VO),Ours (VO),stereo,place recognition,0.3488,"vioReplay --mode vo, one run",
 TUM-VI,room3,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.1159,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 TUM-VI,room3,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.01,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room3,BASALT (stereo-inertial),BASALT,stereo-inertial,no,0.13,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
@@ -183,9 +183,9 @@ TUM-VI,room3,ORB-SLAM3 (mono-inertial),ORB-SLAM3,mono-inertial,yes,0.04,"ORB-SLA
 TUM-VI,room3,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.11,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room3,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.07,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room3,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.15,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
-TUM-VI,room4,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0311,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-TUM-VI,room4,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.1277,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-TUM-VI,room4,Ours (VO),Ours (VO),stereo,place recognition,0.27,"vioReplay --mode vo --no-gt-start, one run",
+TUM-VI,room4,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0426,"vioReplay --mode vio --imu-noise-scale 10, one run",
+TUM-VI,room4,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0265,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+TUM-VI,room4,Ours (VO),Ours (VO),stereo,place recognition,0.27,"vioReplay --mode vo, one run",
 TUM-VI,room4,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.1429,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 TUM-VI,room4,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.01,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room4,BASALT (stereo-inertial),BASALT,stereo-inertial,no,0.05,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
@@ -193,9 +193,9 @@ TUM-VI,room4,ORB-SLAM3 (mono-inertial),ORB-SLAM3,mono-inertial,yes,0.01,"ORB-SLA
 TUM-VI,room4,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.04,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room4,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.03,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room4,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.09,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
-TUM-VI,room5,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0458,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-TUM-VI,room5,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.2232,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-TUM-VI,room5,Ours (VO),Ours (VO),stereo,place recognition,2.1787,"vioReplay --mode vo --no-gt-start, one run",
+TUM-VI,room5,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0251,"vioReplay --mode vio --imu-noise-scale 10, one run",
+TUM-VI,room5,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.0624,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+TUM-VI,room5,Ours (VO),Ours (VO),stereo,place recognition,2.1787,"vioReplay --mode vo, one run",
 TUM-VI,room5,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.2735,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 TUM-VI,room5,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.01,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room5,BASALT (stereo-inertial),BASALT,stereo-inertial,no,0.13,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
@@ -203,9 +203,9 @@ TUM-VI,room5,ORB-SLAM3 (mono-inertial),ORB-SLAM3,mono-inertial,yes,0.02,"ORB-SLA
 TUM-VI,room5,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.2,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room5,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.07,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room5,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.12,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
-TUM-VI,room6,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.016,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-TUM-VI,room6,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.1001,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-TUM-VI,room6,Ours (VO),Ours (VO),stereo,place recognition,0.0287,"vioReplay --mode vo --no-gt-start, one run",
+TUM-VI,room6,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.0119,"vioReplay --mode vio --imu-noise-scale 10, one run",
+TUM-VI,room6,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.068,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+TUM-VI,room6,Ours (VO),Ours (VO),stereo,place recognition,0.0287,"vioReplay --mode vo, one run",
 TUM-VI,room6,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.1309,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
 TUM-VI,room6,ORB-SLAM3 (stereo-inertial),ORB-SLAM3,stereo-inertial,yes,0.01,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room6,BASALT (stereo-inertial),BASALT,stereo-inertial,no,0.02,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
@@ -213,28 +213,28 @@ TUM-VI,room6,ORB-SLAM3 (mono-inertial),ORB-SLAM3,mono-inertial,yes,0.01,"ORB-SLA
 TUM-VI,room6,VINS-Mono (mono-inertial),VINS-Mono,mono-inertial,yes,0.08,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room6,OKVIS (mono-inertial),OKVIS,mono-inertial,no,0.04,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
 TUM-VI,room6,ROVIO (mono-inertial),ROVIO,mono-inertial,no,0.05,"ORB-SLAM3, Campos et al., IEEE T-RO 2021, Table III",ORB-SLAM3: median of 3 runs; others as reported by the TUM-VI authors
-PennCOSYVIO,as,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.8041,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-PennCOSYVIO,as,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.8782,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-PennCOSYVIO,as,Ours (VO),Ours (VO),stereo,place recognition,1.9606,"vioReplay --mode vo --no-gt-start, one run",
+PennCOSYVIO,as,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.666,"vioReplay --mode vio --imu-noise-scale 10, one run",
+PennCOSYVIO,as,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.6337,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+PennCOSYVIO,as,Ours (VO),Ours (VO),stereo,place recognition,1.9606,"vioReplay --mode vo, one run",
 PennCOSYVIO,as,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.695,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
-PennCOSYVIO,as,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.18,"vioReplay --mode vo --tags, one run, started at the ground-truth pose",uses the site's surveyed tag map: not odometry
-PennCOSYVIO,as,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.2263,"vioReplay --mode vio --tags, one run, started at the ground-truth pose",uses the site's surveyed tag map: not odometry
-PennCOSYVIO,af,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.5883,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-PennCOSYVIO,af,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.641,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-PennCOSYVIO,af,Ours (VO),Ours (VO),stereo,place recognition,4.1692,"vioReplay --mode vo --no-gt-start, one run",
+PennCOSYVIO,as,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.1505,"vioReplay --mode vo --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,as,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.1126,"vioReplay --mode vio --imu-noise-scale 10 --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,af,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.548,"vioReplay --mode vio --imu-noise-scale 10, one run",
+PennCOSYVIO,af,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.5745,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+PennCOSYVIO,af,Ours (VO),Ours (VO),stereo,place recognition,4.1692,"vioReplay --mode vo, one run",
 PennCOSYVIO,af,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.5631,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
-PennCOSYVIO,af,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.4417,"vioReplay --mode vo --tags, one run, started at the ground-truth pose",uses the site's surveyed tag map: not odometry
-PennCOSYVIO,af,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.2448,"vioReplay --mode vio --tags, one run, started at the ground-truth pose",uses the site's surveyed tag map: not odometry
-PennCOSYVIO,bs,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.7557,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-PennCOSYVIO,bs,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.9278,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-PennCOSYVIO,bs,Ours (VO),Ours (VO),stereo,place recognition,3.3122,"vioReplay --mode vo --no-gt-start, one run",
+PennCOSYVIO,af,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.2042,"vioReplay --mode vo --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,af,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.138,"vioReplay --mode vio --imu-noise-scale 10 --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,bs,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,1.9216,"vioReplay --mode vio --imu-noise-scale 10, one run",
+PennCOSYVIO,bs,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,2.0277,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+PennCOSYVIO,bs,Ours (VO),Ours (VO),stereo,place recognition,3.3122,"vioReplay --mode vo, one run",
 PennCOSYVIO,bs,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.7676,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
-PennCOSYVIO,bs,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.1734,"vioReplay --mode vo --tags, one run, started at the ground-truth pose",uses the site's surveyed tag map: not odometry
-PennCOSYVIO,bs,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.1855,"vioReplay --mode vio --tags, one run, started at the ground-truth pose",uses the site's surveyed tag map: not odometry
-PennCOSYVIO,bf,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.4967,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start, one run",
-PennCOSYVIO,bf,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.4966,"vioReplay --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse, one run",
-PennCOSYVIO,bf,Ours (VO),Ours (VO),stereo,place recognition,5.6328,"vioReplay --mode vo --no-gt-start, one run",
+PennCOSYVIO,bs,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.1776,"vioReplay --mode vo --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,bs,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.1033,"vioReplay --mode vio --imu-noise-scale 10 --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,bf,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.6651,"vioReplay --mode vio --imu-noise-scale 10, one run",
+PennCOSYVIO,bf,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.6276,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
+PennCOSYVIO,bf,Ours (VO),Ours (VO),stereo,place recognition,5.6328,"vioReplay --mode vo, one run",
 PennCOSYVIO,bf,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.5382,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
-PennCOSYVIO,bf,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.6499,"vioReplay --mode vo --tags, one run, started at the ground-truth pose",uses the site's surveyed tag map: not odometry
-PennCOSYVIO,bf,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.4889,"vioReplay --mode vio --tags, one run, started at the ground-truth pose",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,bf,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.5745,"vioReplay --mode vo --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,bf,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.2379,"vioReplay --mode vio --imu-noise-scale 10 --tags, one run",uses the site's surveyed tag map: not odometry
 PennCOSYVIO,af,Google Tango (proprietary VIO),Google Tango (proprietary VIO),"mono-inertial, rolling shutter",unknown,2.497,"PennCOSYVIO benchmarking page, example output of its test_trajectory tool","time-weighted ATE, scale not applied; a different sensor"

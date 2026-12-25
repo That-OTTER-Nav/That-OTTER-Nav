@@ -72,7 +72,7 @@ def main(argv=None) -> int:
     for _ in range(a.repeats):
         for s in SEQUENCES:
             for k, args in arms.items():
-                cmd = [a.replay, str(Path(a.root) / s), "--mode", "vio"]
+                cmd = [a.replay, str(Path(a.root) / s), "--mode", "vio", "--gt-start"]
                 cmd += ["--imu-noise-scale", "10", "--threads", str(a.cores)]
                 cmd += ["--max-frames", str(a.frames), "--baseline", *args]
                 runs[k][s].append(parse(pinned(cmd, cpus, env)))

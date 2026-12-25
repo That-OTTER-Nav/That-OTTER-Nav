@@ -176,19 +176,6 @@ def test_calibration_error_is_small_and_repeatable(tmp_path):
     assert again[1][0].cx == m1.cx and np.array_equal(again[1][1], T1)
 
 
-def test_turned_start_keeps_the_start_point_and_turns_the_rest(tmp_path):
-    src, n = tmp_path / "a", 20
-    for c in ("cam0", "cam1", "imu0", "state_groundtruth_estimate0"):
-        (src / "mav0" / c).mkdir(parents=True)
-    g = np.zeros((n, 17))
-    g[:, 0], g[:, 1], g[:, 2], g[:, 4], g[:, 8] = 1e7 * np.arange(n), 3 + 0.1 * np.arange(n), 2, 1, 10
-    np.savetxt(src / "mav0" / "state_groundtruth_estimate0" / "data.csv", g, delimiter=",", header="t", comments="#")
-    a = simlib._csv(simlib.turned_start(src, tmp_path / "b", np.pi / 2) / "mav0" / "state_groundtruth_estimate0" / "data.csv")
-    np.testing.assert_allclose(a[0, 1:4], [3, 2, 0], atol=1e-8)
-    np.testing.assert_allclose(a[-1, 1:4], [3, 3.9, 0], atol=1e-8)
-    np.testing.assert_allclose(a[0, 4:8], [np.sqrt(0.5), 0, 0, np.sqrt(0.5)], atol=1e-8)
-    np.testing.assert_allclose(a[0, 8:11], [0, 10, 0], atol=1e-8)
-
 
 def test_scoring(tmp_path):
     t = np.arange(0, 10, 0.01)

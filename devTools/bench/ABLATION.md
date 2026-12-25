@@ -18,7 +18,8 @@ the 16 never used for choosing options), at 75-78 % of its time. The Orange Pi 5
   looking at MH_01, a held-out sequence.
 - **Accuracy:** mode b (VIO), IMU noise x10, ATE RMSE after SE(3) alignment. *Ratio* is the
   geometric mean of ATE relative to the baseline, so one diverging sequence can't dominate. Runs
-  start at the ground-truth pose and velocity, except `balanced-nogt`.
+  start at the ground-truth pose and velocity, except `balanced-nogt`. Measured before the filter fixes
+  of 2026-12-25 ([vio-methods.pdf](../../vio-core/docs/vio-methods.pdf)), so absolute errors have changed.
 - **Noise:** changes of about 0.02 m on one sequence are not meaningful. Neither are ratio
   differences of a few hundredths: the four full stacks tie.
 - **Cost:** i9-11900K, pinned cores, nothing else running, SIMD limited to 128 bits like NEON, first

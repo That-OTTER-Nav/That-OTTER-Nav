@@ -1,9 +1,9 @@
-# Benchmarks: vio-core against published VIO results (2026-12-24)
+# Benchmarks: vio-core against published VIO results (2026-12-25)
 
 With its default settings, our stereo VIO averages **0.055 m** ATE on EuRoC's eight Machine Hall
 and Vicon Room 1 sequences; ORB-SLAM3 stereo-inertial averages 0.039 m and BASALT
 0.058 m. On TUM-VI's rooms most of our gain comes from recognising places seen
-before: 0.027 m with it and 0.143 m without, against 0.063 m for OKVIS and 0.010 m for
+before: 0.020 m with it and 0.058 m without, against 0.063 m for OKVIS and 0.010 m for
 ORB-SLAM3.
 
 ATE is the RMS position error in metres after an SE(3) alignment (rotation and translation, no
@@ -13,19 +13,22 @@ cited papers report them. The data, with the source of every figure, is in
 each option: [ABLATION.md](ABLATION.md). Running the tag baselines on another computer:
 [README.md](README.md#re-running-the-tag-baselines-on-another-computer).
 
-"Ours, previous settings" is `--baseline` started at the ground-truth pose and velocity, so it isn't
-like-for-like with the other rows, which start without any ground truth.
+Our rows start without any ground truth and use only readings that have already arrived, as on a
+robot. "Ours, previous settings" is the exception: `--baseline`, started at the ground-truth pose and
+velocity, measured before the filter fixes of 2026-12-25. What changed in the filter and why:
+[vio-methods.pdf](../../vio-core/docs/vio-methods.pdf).
 
 ## EuRoC MAV
 
 A drone in a machine hall (MH) and two Vicon rooms (V1, V2). Over all 11 sequences we average
-0.092 m against 0.035 m for ORB-SLAM3; most of that gap is V2_03, a dark and violent flight. A
+0.103 m against 0.035 m for ORB-SLAM3; most of that gap is V2_03, a dark and violent flight whose
+result is erratic (0.83 m and 0.49 m from two nearly identical builds). A
 dash is a sequence the system failed or didn't report.
 
 | System | Loop closure | Mean, MH + V1 | Mean, all 11 | MH_01 | MH_02 | MH_03 | MH_04 | MH_05 | V1_01 | V1_02 | V1_03 | V2_01 | V2_02 | V2_03 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Ours (VIO) | place recognition | 0.055 | 0.092 | 0.061 | 0.103 | 0.049 | 0.058 | 0.061 | 0.038 | 0.028 | 0.037 | 0.066 | 0.073 | 0.435 |
-| Ours (VIO), no place recognition | no | 0.064 | 0.113 | 0.057 | 0.066 | 0.042 | 0.074 | 0.103 | 0.046 | 0.053 | 0.070 | 0.048 | 0.090 | 0.598 |
+| Ours (VIO) | place recognition | 0.055 | 0.103 | 0.064 | 0.095 | 0.043 | 0.046 | 0.079 | 0.042 | 0.029 | 0.045 | 0.127 | 0.074 | 0.491 |
+| Ours (VIO), no place recognition | no | 0.061 | 0.110 | 0.060 | 0.036 | 0.066 | 0.072 | 0.115 | 0.047 | 0.046 | 0.047 | 0.048 | 0.082 | 0.588 |
 | Ours, previous settings (VIO) | no | 0.081 | 0.685 | 0.088 | 0.044 | 0.077 | 0.104 | 0.136 | 0.048 | 0.042 | 0.111 | 2.026 | 0.526 | 4.332 |
 | Ours (VO) | place recognition | 0.116 | 0.725 | 0.049 | 0.076 | 0.048 | 0.198 | 0.131 | 0.053 | 0.116 | 0.255 | 0.139 | 0.147 | 6.758 |
 | ORB-SLAM3 (stereo-inertial) | yes | 0.039 | 0.035 | 0.036 | 0.033 | 0.035 | 0.051 | 0.082 | 0.038 | 0.014 | 0.024 | 0.032 | 0.014 | 0.024 |
@@ -46,8 +49,8 @@ place recognition helps most.
 
 | System | Loop closure | Mean | room1 | room2 | room3 | room4 | room5 | room6 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Ours (VIO) | place recognition | 0.027 | 0.024 | 0.026 | 0.016 | 0.031 | 0.046 | 0.016 |
-| Ours (VIO), no place recognition | no | 0.143 | 0.218 | 0.093 | 0.093 | 0.128 | 0.223 | 0.100 |
+| Ours (VIO) | place recognition | 0.020 | 0.015 | 0.014 | 0.012 | 0.043 | 0.025 | 0.012 |
+| Ours (VIO), no place recognition | no | 0.058 | 0.066 | 0.073 | 0.053 | 0.026 | 0.062 | 0.068 |
 | Ours, previous settings (VIO) | no | 0.175 | 0.245 | 0.145 | 0.116 | 0.143 | 0.274 | 0.131 |
 | Ours (VO) | place recognition | 0.703 | 1.241 | 0.150 | 0.349 | 0.270 | 2.179 | 0.029 |
 | ORB-SLAM3 (stereo-inertial) | yes | 0.010 | 0.010 | 0.010 | 0.010 | 0.010 | 0.010 | 0.010 |
@@ -61,23 +64,31 @@ place recognition helps most.
 
 A hand-held rig walking about 150 m from outdoors into a glass-walled building. We found no published
 per-sequence results for its stereo sensor. The only outside number is Google Tango's VIO on `af`, a
-different device with a rolling-shutter camera. Ground truth is accurate to about 10 cm. The new
-settings make little difference here: the walks rarely return to a place, and VO alone still drifts
-by metres.
+different device with a rolling-shutter camera. Ground truth is accurate to about 10 cm. The walks
+rarely return to a place, so place recognition makes little difference, and VO alone drifts by metres.
+
+Without tags, VIO on `bs` got worse with the filter fixes (0.76 to 1.92 m). The earlier run levelled
+itself with accelerometer readings from after its start, which a robot can't have.
 
 | System | Mean | as | af | bs | bf |
 |---|---:|---:|---:|---:|---:|
-| Ours (VIO) + AprilTag map | 0.286 | 0.226 | 0.245 | 0.185 | 0.489 |
-| Ours (VO) + AprilTag map | 0.361 | 0.180 | 0.442 | 0.173 | 0.650 |
+| Ours (VIO) + AprilTag map | 0.148 | 0.113 | 0.138 | 0.103 | 0.238 |
+| Ours (VO) + AprilTag map | 0.277 | 0.150 | 0.204 | 0.178 | 0.575 |
 | Ours, previous settings (VIO) | 0.641 | 0.695 | 0.563 | 0.768 | 0.538 |
-| Ours (VIO) | 0.661 | 0.804 | 0.588 | 0.756 | 0.497 |
-| Ours (VIO), no place recognition | 0.736 | 0.878 | 0.641 | 0.928 | 0.497 |
+| Ours (VIO) | 0.950 | 0.666 | 0.548 | 1.922 | 0.665 |
+| Ours (VIO), no place recognition | 0.966 | 0.634 | 0.575 | 2.028 | 0.628 |
 | Ours (VO) | 3.769 | 1.961 | 4.169 | 3.312 | 5.633 |
 | Google Tango (proprietary VIO) | – | – | 2.497 | – | – |
 
 The AprilTag rows use the site's surveyed tag map, so they are localization rather than odometry.
-They start at the ground-truth pose: without it the filter has no field position until its first
-tag, and a whole-run average would mostly measure the wait.
+They start without a field position and are scored from the first tag, 0.6 to 5 s in. An earlier
+version of this table (0.250 m with VIO, 0.361 m with VO) started at the ground-truth pose.
+
+With VIO, a lone tag whose pose is ambiguous corrects only the position, with the rotation from the
+gyro. Dropping those tags instead (`--tag-gyro-yaw 0`) averages 0.255 m. Each tag is also allowed to
+be 1 cm and 1° out of place; assuming a perfect map (`--tag-sigma 0,0`) averages 0.276 m. Both
+defaults were chosen on data that includes these sequences, so the gains still need confirming on
+other footage.
 
 ## AprilTag detection: PhotonVision and NAPA
 
@@ -219,7 +230,9 @@ less than half of it is tracked, and counts as worst in the median and percentil
   "processed GT" ORB-SLAM3 refers to.
 - **Tuning: it favours us a little.** The defaults were chosen on MH_02, V1_03, V2_01, room1 and as,
   and one setting came from looking at MH_01. The same settings run on every sequence, with IMU noise
-  at 10 times the datasheet values as margin for robot vibration.
+  at 10 times the datasheet values as margin for robot vibration. The handling of ambiguous tags was
+  chosen on the four PennCOSYVIO sequences it is reported on, and the tag placement error on two of
+  them.
 - **Speed: not compared.** Nothing has been timed on the Orange Pi 5 yet.
 - **PennCOSYVIO metric.** The dataset's tool weights each pose's error by the time step before it,
   which at a constant frame rate equals our per-pose RMS. The Tango figure is that tool's example
@@ -228,12 +241,12 @@ less than half of it is tracked, and counts as worst in the median and percentil
 ## Reproducing
 
 ```
-vioReplay DATASET --mode vio --imu-noise-scale 10 --no-gt-start                  # Ours (VIO)
-vioReplay DATASET --mode vio --imu-noise-scale 10 --no-gt-start --no-map-reuse   # no place recognition
-vioReplay DATASET --mode vo --no-gt-start                                        # Ours (VO)
-vioReplay DATASET --mode vio --imu-noise-scale 10 --tags                         # VIO + AprilTag map
-python -m pvbench tags DATASET... --out DIR                                      # tag detection
-python -m pvbench run --mode tag_imu tag_imu_gyro --dataset DATASET...           # gyro + tags, no VIO
+vioReplay DATASET --mode vio --imu-noise-scale 10                  # Ours (VIO)
+vioReplay DATASET --mode vio --imu-noise-scale 10 --no-map-reuse   # no place recognition
+vioReplay DATASET --mode vo                                        # Ours (VO)
+vioReplay DATASET --mode vio --imu-noise-scale 10 --tags           # VIO + AprilTag map
+python -m pvbench tags DATASET... --out DIR                        # tag detection
+python -m pvbench run --mode tag_imu tag_imu_gyro --dataset DATASET...  # gyro + tags, no VIO
 ```
 
 ## Sources

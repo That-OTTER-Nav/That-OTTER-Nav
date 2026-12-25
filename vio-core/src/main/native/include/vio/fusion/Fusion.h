@@ -49,11 +49,24 @@ struct PoseMeasurement {
   Mat6 covariance = Mat6::Identity();
 };
 
+// A field position measured with the body's rotation given (tags that pin the
+// yaw poorly: the filter supplies the rotation, so the gyro does). The
+// position depends on that rotation, which the update has to know.
+struct PositionMeasurement {
+  int64_t timestamp_ns = 0;
+  Vec3 p_world_body = Vec3::Zero();
+  // From the corner noise alone, in the world frame
+  Mat3 covariance = Mat3::Identity();
+  // d position / d rotation, for a right perturbation R Exp(dtheta)
+  Mat3 d_rotation = Mat3::Zero();
+};
+
 // Outcome of a measurement update
 enum class UpdateResult { kApplied, kRejected, kRelocalized };
 
-// Chi-square gates for 1 and 6 degrees of freedom at about p = 1e-4
+// Chi-square gates for 1, 3 and 6 degrees of freedom at about p = 1e-4
 constexpr double kChi2Gate1 = 15.1;
+constexpr double kChi2Gate3 = 21.1;
 constexpr double kChi2Gate6 = 27.9;
 
 class PoseFilter {
@@ -104,7 +117,7 @@ class PoseFilter {
 
 class Eskf {
  public:
-  static constexpr int kN = 21;  // 15 + cloned pose (6)
+  static constexpr int kN = 22;  // 15 + cloned pose (6) + time offset
   using Cov = Eigen::Matrix<double, kN, kN>;
 
   struct Options {
@@ -132,16 +145,45 @@ class Eskf {
     // zero with these 1-sigma values
     double stationary_velocity_sigma = 0.01;  // m/s
     double stationary_rate_sigma = 2e-3;      // rad/s
+    // Tag poses: errors the corner noise does not cover (tag map, camera
+    // mounting, lens calibration), 1 sigma, added to every field pose
+    double field_sigma_m = 0.0;
+    double field_sigma_rad = 0.0;
+    // Those errors repeat from frame to frame, so a stream of frames says less
+    // than as many independent ones: a field pose that comes less than this
+    // after the last one counts for that fraction of a measurement
+    double field_correlation_s = 0.0;
+    // Field poses past the gate are normally dropped. With this, they still
+    // count, with their covariance raised until they just pass, up to this
+    // many times the gate; beyond it they are dropped. 1: off.
+    double field_soft_gate = 1.0;
+    // Re-anchor only when the rejected field poses agree with each other (they
+    // move the way the filter moves), and correct the tilt too when they
+    // disagree with it. Off: any rejections in a row, roll and pitch kept.
+    bool consistent_relocalize = true;
+    // Camera time offset, estimated online: image time stamps read this much
+    // too early against the IMU clock. 1-sigma of the initial guess (s);
+    // 0: not estimated, the stamps are taken as they are.
+    double time_offset_sigma = 0.02;
+    double time_offset_initial = 0.0;
+    // How fast the offset may wander (s/sqrt(s)). It is a property of the
+    // camera and its driver, so nearly constant: one that follows late frames
+    // would fit their lag instead of the clock's.
+    double time_offset_walk = 1e-5;
 
     static Options FromPreset(const ImuPreset& preset);
   };
 
   explicit Eskf(const Options& options);
 
-  // Start at rest, levelled from the mean accelerometer reading: roll and
-  // pitch from gravity, yaw 0, at the origin. The world frame is then the
+  // Start levelled from the mean accelerometer reading: roll and pitch from
+  // gravity, yaw 0, at the origin, speed unknown. The world frame is then the
   // gravity-aligned start-up frame.
-  void InitializeFromGravity(int64_t timestamp_ns, const Vec3& mean_accel);
+  // `accel_std` is the spread of the readings behind the mean (m/s^2): on an
+  // accelerating or shaking body the mean is not gravity alone, so the tilt is
+  // trusted less. 0: steady.
+  void InitializeFromGravity(int64_t timestamp_ns, const Vec3& mean_accel,
+                             double accel_std = 0.0);
   // Start at a known pose and velocity
   void Initialize(int64_t timestamp_ns, const Pose& T_world_body,
                   const Vec3& velocity, const Mat6& pose_covariance);
@@ -152,12 +194,20 @@ class Eskf {
                  const Vec3& velocity, const Mat6& pose_covariance);
   bool initialized() const { return initialized_; }
 
-  // Propagate with one IMU reading (gyro and accel), held over
-  // [previous time, sample time]
+  // Propagate to one IMU reading (gyro and accel), with the mean of it and the
+  // one before
   void Propagate(const ImuSample& sample);
   // Propagate to a time between IMU samples (a camera frame), holding the
   // last reading
   void PropagateTo(int64_t timestamp_ns);
+  // The IMU time at which an image with this stamp was taken, by the current
+  // estimate of the time offset
+  int64_t ImageTime(int64_t stamp_ns) const;
+  // Propagate to when the image was taken; the updates that follow are about
+  // that image
+  void PropagateToImage(int64_t stamp_ns);
+  double timeOffset() const { return td_; }
+  double timeOffsetSigma() const;
 
   // Relative-pose update: body motion from the cloned pose (previous frame)
   // to now, with covariance (right perturbation). Then re-clones.
@@ -180,6 +230,10 @@ class Eskf {
   void ClonePose();
 
   UpdateResult UpdateFieldPose(const PoseMeasurement& m);
+  // A field position solved with this filter's rotation at this moment.
+  // Rejected until a field pose has placed the filter on the field, and never
+  // re-anchors: it says nothing independent about the rotation.
+  UpdateResult UpdateFieldPosition(const PositionMeasurement& m);
 
   Pose pose() const;
   const Vec3& velocity() const { return v_; }
@@ -187,6 +241,7 @@ class Eskf {
   const Vec3& accelBias() const { return ba_; }
   // Pose covariance, [rot; trans] as a right perturbation
   Mat6 poseCovariance() const;
+  const Cov& covariance() const { return P_; }
   bool localized() const { return localized_; }
   // The current pose is already in the frame field poses are given in, so the
   // next one corrects it instead of replacing it
@@ -198,10 +253,18 @@ class Eskf {
  private:
   void Inject(const Eigen::Matrix<double, kN, 1>& dx);
   void Relocalize(const PoseMeasurement& m);
+  // Moving enough for an image to say anything about the time offset
+  bool OffsetShows() const;
+  // How much one more field measurement now is worth (field_correlation_s)
+  double FieldWeight() const;
+  bool AgreesWithRejected(const PoseMeasurement& m) const;
+  // Pose at the image's time, which moves with the time offset estimate
+  void ImagePose(Vec3* p, Mat3* R) const;
   template <int M>
   UpdateResult Update(const Eigen::Matrix<double, M, 1>& r,
                       const Eigen::Matrix<double, M, kN>& H,
-                      const Eigen::Matrix<double, M, M>& R, double gate);
+                      const Eigen::Matrix<double, M, M>& R, double gate,
+                      double soft_gate = 1.0);
 
   Options options_;
   bool initialized_ = false;
@@ -212,16 +275,25 @@ class Eskf {
   int64_t clone_timestamp_ns_ = 0;
   int64_t timestamp_ns_ = 0;
   ImuSample last_sample_;
+  Vec3 rate_ = Vec3::Zero();  // gyro, averaged over kRateFilter
   bool has_sample_ = false;
   // Nominal state: world position, velocity, attitude (R_world_body),
   // biases, and the cloned pose
   Vec3 p_ = Vec3::Zero(), v_ = Vec3::Zero();
   Mat3 R_ = Mat3::Identity();
   Vec3 bg_ = Vec3::Zero(), ba_ = Vec3::Zero();
+  double td_ = 0.0;  // camera time offset (s): image time = stamp + td
+  int64_t image_stamp_ns_ = 0;
+  bool has_image_ = false;
+  int64_t last_field_ns_ = 0;
+  bool has_field_ = false;
+  PoseMeasurement last_rejected_;
+  Pose pose_at_rejected_ = Pose::Identity();
   Vec3 p_clone_ = Vec3::Zero();
   Mat3 R_clone_ = Mat3::Identity();
-  // Error state: [dp dv dtheta dbg dba | dp_clone dtheta_clone]; attitude
-  // errors are local (R = R_hat Exp(dtheta)), position errors in the world
+  // Error state: [dp dv dtheta dbg dba | dp_clone dtheta_clone | dtd];
+  // attitude errors are local (R = R_hat Exp(dtheta)), position errors in the
+  // world
   Cov P_ = Cov::Identity();
 };
 
@@ -242,6 +314,9 @@ class StationaryDetector {
   void Add(const ImuSample& sample);
   bool IsStationary() const;
   Vec3 meanGyro() const;
+  // Vibration (m/s^2): the accelerometer's change from one reading to the
+  // next, which the robot's own motion hardly shows in
+  double Vibration() const;
 
  private:
   Options options_;

@@ -25,10 +25,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 EUROC_RUNS = {
-    "vo": ["--mode", "vo"],
-    "vio": ["--mode", "vio", "--imu-noise-scale", "10"],
-    "vo_ba": ["--mode", "vo", "--ba"],
-    "vio_ba": ["--mode", "vio", "--imu-noise-scale", "10", "--ba"],
+    "vo": ["--mode", "vo", "--gt-start"],
+    "vio": ["--mode", "vio", "--gt-start", "--imu-noise-scale", "10"],
+    "vo_ba": ["--mode", "vo", "--gt-start", "--ba"],
+    "vio_ba": ["--mode", "vio", "--gt-start", "--imu-noise-scale", "10", "--ba"],
 }
 # EuRoC-layout datasets: folder under --root, result-key prefix, table heading
 ASL_SOURCES = (

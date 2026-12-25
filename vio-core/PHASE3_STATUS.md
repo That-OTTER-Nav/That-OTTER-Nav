@@ -9,10 +9,22 @@ Status of [PLAN.md](../PLAN.md) Phase 3. Most results come from synthetic data (
 | 3. KITTI / EuRoC baseline | ✅ swept: all EuRoC, KITTI 00-10 | The port matches Stereo_VO on KITTI 00, with and without BA. Data in `F:\vio-data` (`$VIO_DATA`), fetched by [devTools/datasets/fetch_datasets.py](../devTools/datasets/fetch_datasets.py) |
 | 4. IMU model library | ✅ (most noise numbers still unverified) | [imu-presets.json](imu-presets.json), `vio/imu/Imu.h`, [devTools/datasets/imu_models.py](../devTools/datasets/imu_models.py) |
 | 5. Mode b ESKF, heading-only path | ✅ | `vio/fusion/Fusion.h`: `Eskf`, `PoseFilter` |
-| 6. AprilTag absolute updates | ✅ | `UpdateFieldPose` in both filters |
+| 6. AprilTag absolute updates | ✅ | `UpdateFieldPose` in both filters; in mode b a lone tag with an ambiguous pose corrects only the position, with the gyro's yaw (`UpdateFieldPosition`; `vioReplay --tag-gyro-yaw 0` drops such tags, `1` also does this for any yaw worse than 1°) |
 | 7. IMU transport | ✅ in C++; the robot-side NT publisher is Phase 6 | `vio/transport/ImuTransport.h` |
 | 8. Mode c | ✅ | `vio/fusion/VisionMeasurement.h` |
 | 9. RK3588S optimization | ⏸ deferred until there's a baseline to optimize against | |
+
+## Live-data audit and filter fixes (2026-12-25)
+
+The method, evidence and rejected ideas are in [docs/vio-methods.pdf](docs/vio-methods.pdf). In short:
+
+- Replay starts without ground truth (`--gt-start` restores the old start) and levels itself only on past readings. A test replays a recording with the future and the ground truth removed and requires identical poses.
+- Moving into the field frame now rotates the velocity's cross-covariances too. Before, the covariance became invalid and tagged runs could diverge (PennCOSYVIO bs: 16.5 m).
+- Tags may be 1 cm and 1° out of place, propagated through PnP.
+- After 5 rejected tags in a row that agree with each other, the filter re-anchors on them, and relearns tilt, velocity and accelerometer bias if they disagree with its vertical.
+- The camera's time offset is a filter state, learned only while moving and relearned when the filter is lost. It is near-constant by design: random per-frame lag can't be repaired by it, so images need capture timestamps.
+
+Tables below this section were measured before these changes. Current numbers: [BENCHMARKS.md](../devTools/bench/BENCHMARKS.md).
 
 ## IMU presets
 

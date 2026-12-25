@@ -263,32 +263,6 @@ def with_imu(prepared, imu_dir, dst, window):
     return dst
 
 
-def turned_start(dataset, dst, yaw):
-    """DATASET with its ground truth turned by YAW about the start, for `vioReplay --tags`, which
-    starts there: the same wrong start heading as the baselines. Scoring reads the real one."""
-    dataset, dst = Path(dataset), Path(dst)
-    (dst / "mav0").mkdir(parents=True, exist_ok=True)
-    for c in ("cam0", "cam1", "imu0"):
-        _junction((dataset / "mav0" / c).resolve(), dst / "mav0" / c)
-    for f in ("field.json", "photonvision.json"):
-        if (dataset / f).exists():
-            shutil.copy(dataset / f, dst / f)
-    g = "state_groundtruth_estimate0"
-    shutil.copytree(dataset / "mav0" / g, dst / "mav0" / g)
-    path = dst / "mav0" / g / "data.csv"
-    a = _csv(path)
-    from scipy.spatial.transform import Rotation
-
-    R = _turn(yaw)
-    a[:, 1:4] = (a[:, 1:4] - a[0, 1:4]) @ R.T + a[0, 1:4]
-    q = (Rotation.from_matrix(R) * Rotation.from_quat(a[:, [5, 6, 7, 4]])).as_quat()
-    a[:, 4:8] = q[:, [3, 0, 1, 2]]
-    a[:, 8:11] = a[:, 8:11] @ R.T
-    head = path.read_text().splitlines()[0]
-    path.write_text(head + "\n" + "\n".join(f"{int(r[0])}," + ",".join(f"{x:.9f}" for x in r[1:]) for r in a) + "\n")
-    return dst
-
-
 def replay(exe, dataset, out, args, threads=2):
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -531,8 +505,10 @@ def run_one(src, out, tmp, exe, steps):
                 if d == log["drawn_imu"]:
                     replay(exe, ds, est / "vio_no_map" / f"{d}.txt", [*vio, "--no-gt-start", "--no-map-reuse"])
                     if (ds / "field.json").exists():
-                        ds = turned_start(ds, work / "turned", start_heading_error(src))
-                        replay(exe, ds, est / "vio_tags" / f"{d}.txt", [*vio, "--tags"])
+                        tags = [*vio, "--no-gt-start", "--tags"]
+                        trace = est / "vio_tags" / f"{d}.trace.csv"  # for pvbench.tagtrust
+                        replay(exe, ds, est / "vio_tags" / f"{d}.txt", [*tags, "--tag-trace", str(trace)])
+                        replay(exe, ds, est / "vio_tags_drop" / f"{d}.txt", [*tags, "--tag-gyro-yaw", "0"])
             replay(exe, work / raw[0], est / "vo" / "none.txt", ["--mode", "vo", "--no-gt-start"])
         log["steps"] = sorted({*log.get("steps", []), *todo})
         est.mkdir(parents=True, exist_ok=True)
@@ -586,7 +562,7 @@ def score_file(path, gt, frames, field_frame, window):
             "rpe_1s_m": (r.get("trans_m") or {}).get("rmse"), "rpe_1s_deg": (r.get("rot_deg") or {}).get("rmse")}
 
 
-FIELD_FRAME = ("gyro_tags", "wheels_tags", "wheels_tags_yaw", "wheels", "imu_tags", "vio_tags")
+FIELD_FRAME = ("gyro_tags", "wheels_tags", "wheels_tags_yaw", "wheels", "imu_tags", "vio_tags", "vio_tags_drop")
 
 
 def score_one(src, out):
@@ -613,6 +589,7 @@ SYSTEMS = {
     "vio": "Ours (VIO)",
     "vio_no_map": "Ours (VIO), no place recognition",
     "vio_tags": "Gyro + tags + VIO: ours (VIO) + AprilTag map",
+    "vio_tags_drop": "Gyro + tags + VIO, ambiguous lone tags dropped",
     "vo": "Ours (VO)",
     "gyro_tags": "Gyro + tags: PhotonVision, position held between fixes",
     "imu_tags": "Gyro + tags, accelerometer between fixes",
