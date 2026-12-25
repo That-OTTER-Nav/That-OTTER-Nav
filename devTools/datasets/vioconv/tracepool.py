@@ -131,3 +131,92 @@ def build(out: Path, lengths=(16.0, 31.0), workers=6, per_period=3, progress=pri
     for ph, L in sorted(n):
         progress(f"  {ph} {L:.0f} s: {sum(1 for t in index['traces'] if t['phase'] == ph and t['length_s'] == L)} traces")
     return index
+
+
+# Match play on the 2026 field, whose bumps the 2024 traces know nothing of. These logs carry no
+# license, so their traces stay on this computer and out of the repository.
+POSE_2026 = "/RealOutputs/Odometry/EstimatedPose"
+FIELD_2026 = (16.541, 8.069)
+RIDGE_X = (4.625, 11.916)
+BUMPS_Y = ((1.56, 3.42), (4.66, 6.50))
+
+
+def retraced(t, xy, near_m=0.5, apart_s=3.0):
+    """Share of the driving time spent where the robot had already driven the same way."""
+    v = np.gradient(xy, t, axis=0)
+    sp = np.linalg.norm(v, axis=1)
+    u = v / np.maximum(sp, 1e-6)[:, None]
+    again = np.zeros(len(t), bool)
+    for i in np.flatnonzero(sp > 0.3):
+        j = np.flatnonzero((t < t[i] - apart_s) & (sp > 0.3))
+        again[i] = bool(np.any((np.linalg.norm(xy[j] - xy[i], axis=1) < near_m) & (u[j] @ u[i] > 0.94)))
+    return float(again.sum() / max(1, (sp > 0.3).sum()))
+
+
+def crossings(xy):
+    """(times it goes over a bump, times it goes through the alliance wall line elsewhere)."""
+    bump = other = 0
+    for x in RIDGE_X:
+        for i in np.flatnonzero(np.diff(np.sign(xy[:, 0] - x)) != 0):
+            on = any(a + 0.3 < xy[i, 1] < b - 0.3 for a, b in BUMPS_Y)
+            bump, other = bump + on, other + (not on)
+    return bump, other
+
+
+def match_windows(t, pose, length, step=2.0):
+    """Windows of match play: over a bump at least once but not all the time, through no trench (a
+    camera mast doesn't fit), turning, and not lapping. Rows (start, crossings, distance, retraced)."""
+    out = []
+    for a in np.arange(t[0], t[-1] - length, step):
+        g = np.arange(a, a + length, 0.1)
+        x, y = (np.interp(g, t, pose[:, k]) for k in (0, 1))
+        k = np.ones(5) / 5
+        xy = np.stack([np.convolve(np.pad(c, 2, mode="edge"), k, mode="valid") for c in (x, y)], 1)
+        if not ((xy > MARGIN).all() and (xy < np.array(FIELD_2026) - MARGIN).all()):
+            continue
+        n, other = crossings(xy)
+        d = float(np.linalg.norm(np.diff(xy, axis=0), axis=1).sum())
+        if other or not 1 <= n <= 4 or d < 1.1 * length:
+            continue
+        r = retraced(g, xy)
+        if r <= 0.12:
+            out.append((float(a), n, d, r))
+    return out
+
+
+def _match_2026(args):
+    path, out, length = args
+    from .motionstats import held
+
+    ch = channels(path)
+    x = WpiLog(path).read([POSE_2026])[POSE_2026]
+    on = (held(ch.enabled, x.t) > 0.5) & ~(held(ch.auto, x.t) > 0.5)
+    e = np.flatnonzero(np.diff(np.r_[0, on, 0]))
+    if not len(e):
+        return []
+    a, b = max(zip(e[::2], e[1::2]), key=lambda s: x.t[s[1] - 1] - x.t[s[0]])
+    rows = []
+    for t0, n, d, r in sorted(match_windows(x.t[a:b], np.asarray(x.v)[a:b, :3], length), key=lambda w: (-w[1], w[3])):
+        if any(abs(t0 - q["t0"]) < length / 2 for q in rows) or len(rows) == 3:
+            continue
+        stem = f"whs3467_2026_{Path(path).name.split('.')[0]}_{t0:.0f}_{length:.0f}s"
+        info = export_trace(path, t0, t0 + length, Path(out) / f"{stem}.csv",
+                            f"Real match trace, WHS-FRC-3467/logs-2026 (no license: local use only), {Path(path).name},\n"
+                            f"teleop window {t0:.1f}-{t0 + length:.1f} s of the log.", key=POSE_2026)
+        rows.append({"file": f"{stem}.csv", "collection": "whs3467_2026", "license": "none", "phase": "teleop",
+                     "length_s": length, "distance_m": d, "log": Path(path).name, "t0": t0, "t1": t0 + length,
+                     "max_blend_m": info["max_m"], "crossings": n, "retraced": r})
+    return rows
+
+
+def build_2026(out: Path, length=19.0, workers=6, progress=print) -> dict:
+    """index_2026.json: windows of real 2026 match play for the simulator's hard 2026 runs."""
+    out = Path(out)
+    jobs = [(p, str(out), length) for p in COLLECTIONS["whs3467_2026"].logs()
+            if p.stat().st_size > 3e6 and any(k in p.name for k in ("_q", "_e"))]
+    with ProcessPoolExecutor(workers) as ex:
+        traces = [r for rs in ex.map(_match_2026, jobs) for r in rs]
+    index = {"source": "devTools/datasets vioconv tracepool --season 2026", "field_m": FIELD_2026, "periods": [], "traces": traces}
+    (out / "index_2026.json").write_text(json.dumps(index, indent=1), encoding="utf-8")
+    progress(f"{len(traces)} windows of 2026 match play from {len(jobs)} matches")
+    return index
