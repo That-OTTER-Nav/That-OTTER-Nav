@@ -22,7 +22,7 @@ from .simlib import TagWheels, simulations, sim_name
 
 RULES = ("free", "always", "corrected", "fallback")
 GYROS = {  # start heading error (deg), drift (deg/s), scale error; drift and scale from real matches
-    "as simulated": (0.0, 0.0, 0.0),
+    "perfect": (0.0, 0.0, 0.0),
     "Pigeon 2, typical": (1.0, 0.011, 0.0016),
     "Pigeon 2, 90th percentile": (2.5, 0.022, 0.0026),
     "Pigeon 2 with its scale off": (1.0, 0.003, 0.0103),
@@ -40,7 +40,10 @@ def one(args):
     w = TagWheels(src, det)
     if not w.frames:
         return []
+    # the drawn device's sample times with the true yaw: GYROS holds the whole error
     h = _csv(out / "imu" / name / json.loads(done.read_text())["drawn_imu"] / "heading.csv")
+    R = w.ds.gt.interp(np.clip(h[:, 0] * 1e-9, w.ds.gt.t[0], w.ds.gt.t[-1])).R
+    h[:, 1] = np.arctan2(R[:, 1, 0], R[:, 0, 0])
     rows = []
     for gyro, (start, drift, scale) in GYROS.items():
         for rule in RULES:

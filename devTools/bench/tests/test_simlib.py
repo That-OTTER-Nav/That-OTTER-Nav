@@ -125,6 +125,71 @@ def test_a_teleport_ends_the_run(tmp_path):
     assert lo == 0 and hi == pytest.approx(3.995)
 
 
+def test_detections_from_another_window_are_not_reused(tmp_path):
+    g = tmp_path / "mav0" / "state_groundtruth_estimate0"
+    g.mkdir(parents=True)
+    rows = np.zeros((50, 17))
+    rows[:, 0] = np.arange(50) * 1e7
+    np.savetxt(g / "data.csv", rows, delimiter=",", header="t")
+    d = np.zeros((0, 11))
+    path = tmp_path / "tags.npz"
+    assert not simlib.detections_current(path, tmp_path)
+    np.savez_compressed(path, d=d)  # written before the window was recorded
+    assert not simlib.detections_current(path, tmp_path)
+    np.savez_compressed(path, d=d, window=(0.2, 0.4))
+    assert not simlib.detections_current(path, tmp_path)
+    np.savez_compressed(path, d=d, window=simlib.continuous_window(tmp_path))
+    assert simlib.detections_current(path, tmp_path)
+
+
+def _camera(tmp_path):
+    for c in (0, 1):
+        d = tmp_path / "mav0" / f"cam{c}"
+        d.mkdir(parents=True)
+        T = np.eye(4)
+        T[0, 3] = 0.2 * c
+        (d / "sensor.yaml").write_text(simlib._camera_yaml(np.array([[700.0, 0, 640], [0, 700, 400], [0, 0, 1]]), (1280, 800), T, 60))
+
+
+def test_a_replayed_window_is_cut_where_the_robot_starts_and_stops_dead(tmp_path, monkeypatch):
+    from frcsim.imudevices import SpeedJumps
+
+    jumps = SpeedJumps.__new__(SpeedJumps)
+    jumps.jumps = [(1.5, np.array([1.1, 0])), (3.0, np.array([2.0, 0])), (5.5, np.array([0, -0.4])), (5.6, np.array([0.05, 0]))]
+    sim = type("Sim", (), {"t0": 1.0, "t1": 6.0, "trajectory": type("T", (), {"disturbances": [jumps]})})
+    monkeypatch.setattr(simlib, "_motion", lambda src: sim)
+    (tmp_path / "sim").mkdir()
+    (tmp_path / "sim" / "scenario.yaml").write_text("")
+    assert simlib._driven(tmp_path) == pytest.approx((1.55, 5.45))
+    jumps.jumps = jumps.jumps[1:2]
+    assert simlib._driven(tmp_path) == (-np.inf, np.inf)
+
+
+def test_calibration_error_is_small_and_repeatable(tmp_path):
+    _camera(tmp_path)
+    (m0, T0), (m1, T1) = simlib.calibration(tmp_path)
+    assert 0 < abs(m0.fx - 700) < 700 * 5 * simlib.FOCAL_ERROR and 0 < abs(m0.cx - 640) < 5 * simlib.CENTER_ERROR_PX
+    np.testing.assert_array_equal(T0, np.eye(4))  # the first camera defines the pair
+    angle = np.degrees(Rotation.from_matrix(T1[:3, :3]).magnitude())
+    assert 0 < angle < 9 * simlib.STEREO_ERROR_DEG and T1[0, 3] == 0.2
+    again = simlib.calibration(tmp_path)
+    assert again[1][0].cx == m1.cx and np.array_equal(again[1][1], T1)
+
+
+def test_turned_start_keeps_the_start_point_and_turns_the_rest(tmp_path):
+    src, n = tmp_path / "a", 20
+    for c in ("cam0", "cam1", "imu0", "state_groundtruth_estimate0"):
+        (src / "mav0" / c).mkdir(parents=True)
+    g = np.zeros((n, 17))
+    g[:, 0], g[:, 1], g[:, 2], g[:, 4], g[:, 8] = 1e7 * np.arange(n), 3 + 0.1 * np.arange(n), 2, 1, 10
+    np.savetxt(src / "mav0" / "state_groundtruth_estimate0" / "data.csv", g, delimiter=",", header="t", comments="#")
+    a = simlib._csv(simlib.turned_start(src, tmp_path / "b", np.pi / 2) / "mav0" / "state_groundtruth_estimate0" / "data.csv")
+    np.testing.assert_allclose(a[0, 1:4], [3, 2, 0], atol=1e-8)
+    np.testing.assert_allclose(a[-1, 1:4], [3, 3.9, 0], atol=1e-8)
+    np.testing.assert_allclose(a[0, 4:8], [np.sqrt(0.5), 0, 0, np.sqrt(0.5)], atol=1e-8)
+    np.testing.assert_allclose(a[0, 8:11], [0, 10, 0], atol=1e-8)
+
+
 def test_scoring(tmp_path):
     t = np.arange(0, 10, 0.01)
     q = Rotation.from_euler("z", 0.2 * t[:, None]).as_quat()[:, [3, 0, 1, 2]]

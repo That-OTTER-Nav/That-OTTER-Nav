@@ -14,7 +14,13 @@ For each simulation:
 
 36 simulations teleport by 4-84 cm between two path segments (at rest, in one ground-truth step),
 which no robot can do and no sensor can measure: those are run and scored up to the
-teleport. (The part after it starts with the robot already accelerating, which no match does.)
+teleport. (The part after it starts with the robot already accelerating, which no match does.) Replayed match
+windows that begin or end while the robot is moving start it or stop it dead, half a second from the
+clip's ends; those half seconds are left out too, so such a run starts with the robot moving.
+
+The library's sensors are better than a robot's, so three things are made as wrong as on a real
+one, without touching the images: the camera calibration the estimators are given (`calibration`),
+the heading the match starts with (START_HEADING_DEG), and the wheels (`wheel_odometry`).
 
 The rectified images are deleted afterward (about 1 GB per simulation).
 """
@@ -28,7 +34,10 @@ import re
 import shutil
 import subprocess
 import time
+import zlib
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
@@ -40,6 +49,15 @@ from .dataset import Dataset, _csv  # also puts devTools/sim on the path
 from .modes import _chassis_to_body
 
 NOISE_SCALE = 10
+# Calibration error, 1 sigma. Assumed: what a careful checkerboard calibration leaves (0.3-0.5 px
+# in total). With none, VO beats VIO on these runs, which it does on no real benchmark.
+FOCAL_ERROR = 0.0005  # fraction
+CENTER_ERROR_PX = 0.3
+STEREO_ERROR_DEG = 0.03  # per axis, between the cameras
+# 1 sigma of the start heading a team sets. Measured against tags in the logs: about 1 deg median,
+# 2.5 deg 90th percentile (datasets/README.md, "Gyro yaw error in matches").
+START_HEADING_DEG = 1.5
+STOP_MPS = 0.1  # a replayed window that starts or ends faster than this is cut there
 
 
 def simulations(library):
@@ -51,13 +69,76 @@ def sim_name(d):
     return f"{Path(d).parent.name}/{Path(d).name}"
 
 
+def _rng(src, what):
+    return np.random.default_rng([zlib.crc32(sim_name(src).encode()), zlib.crc32(what.encode())])
+
+
+def start_heading_error(src):
+    """rad, the same for every system on a run."""
+    return float(np.radians(START_HEADING_DEG) * _rng(src, "start heading").normal())
+
+
+def calibration(src):
+    """[(camera model, T_BS)] of both cameras as a real calibration would give them."""
+    from frcsim.validate import read_sensor_yaml
+    from scipy.spatial.transform import Rotation
+
+    rng = _rng(src, "calibration")
+    out = []
+    for c in (0, 1):
+        m, T_BS = read_sensor_yaml(Path(src) / "mav0" / f"cam{c}" / "sensor.yaml")
+        f = 1 + FOCAL_ERROR * rng.normal()
+        dx, dy = CENTER_ERROR_PX * rng.normal(size=2)
+        m = replace(m, fx=m.fx * f, fy=m.fy * f, cx=m.cx + dx, cy=m.cy + dy)
+        if c == 1:
+            T_BS = T_BS.copy()
+            T_BS[:3, :3] = T_BS[:3, :3] @ Rotation.from_rotvec(np.radians(STEREO_ERROR_DEG) * rng.normal(size=3)).as_matrix()
+        out.append((m, T_BS))
+    return out
+
+
+@lru_cache(maxsize=4)
+def _motion(src):
+    from frcsim import imudevices
+
+    return imudevices.rebuild(src)
+
+
+def wheel_odometry(src):
+    """The run's odometry0 rows with slip as measured in match logs (vioconv.wheelslip)."""
+    from frcsim import odometry
+
+    sim = _motion(str(src))
+    slip = odometry.SLIP["bumps" if sim.cfg["field"].get("year") == 2026 else "flat"]
+    s = odometry.synthesize(sim.trajectory, 50.0, sim.t0, sim.t1, _rng(src, "wheels"), slip)
+    return np.column_stack([np.round(s.t * 1e9), s.pose, s.vel])
+
+
+def _driven(src):
+    """(start, end) s between the instants where a replayed match window sets the robot moving or
+    stops it dead; infinite where it does neither."""
+    from frcsim import imudevices
+
+    if not (Path(src) / "sim" / "scenario.yaml").exists():
+        return -np.inf, np.inf
+    sim = _motion(str(src))
+    jumps = next(d for d in sim.trajectory.disturbances if isinstance(d, imudevices.SpeedJumps)).jumps
+    jumps = [t for t, dv in jumps if np.linalg.norm(dv) > STOP_MPS]
+    early, late = [t for t in jumps if t < sim.t0 + 1.0], [t for t in jumps if t > sim.t1 - 1.0]
+    pad = imudevices.SpeedJumps.JUMP_S
+    return max(early) + pad if early else -np.inf, min(late) - pad if late else np.inf
+
+
 def continuous_window(src, max_step=0.03):
-    """(start, end) s of the run, cut where its ground truth first teleports."""
+    """(start, end) s of the run, cut where its ground truth first teleports and where a replayed
+    match window starts or stops the robot in an instant."""
     g = _csv(Path(src) / "mav0" / "state_groundtruth_estimate0" / "data.csv")
     t = g[:, 0] * 1e-9
     step = np.diff(g[:, 1:4], axis=0) - (g[1:, 8:11] + g[:-1, 8:11]) / 2 * np.diff(t)[:, None]
     k = np.flatnonzero(np.linalg.norm(step, axis=1) > max_step)
-    return t[0], t[k[0]] if len(k) else t[-1]
+    end = t[k[0]] if len(k) else t[-1]
+    first, last = _driven(src)
+    return t[np.searchsorted(t, first)], min(end, t[np.searchsorted(t, last) - 1])
 
 
 def _clip_csv(src, dst, lo, hi):
@@ -108,10 +189,9 @@ def _camera_yaml(K, size, T_BS, rate):
 def prepare(src, dst, detections=None):
     """Rectified dataset at DST; with DETECTIONS (a path), also PhotonVision's tags on raw frames."""
     from frcsim import videostore
-    from frcsim.validate import read_sensor_yaml
 
     src, dst = Path(src), Path(dst)
-    (m0, T0), (m1, T1) = (read_sensor_yaml(src / "mav0" / f"cam{c}" / "sensor.yaml") for c in (0, 1))
+    (m0, T0), (m1, T1) = calibration(src)
     K, size, maps, poses = rectify_pair(m0, T0, m1, T1)
     lo, hi = continuous_window(src)
     found = []
@@ -148,8 +228,16 @@ def prepare(src, dst, detections=None):
     _clip_csv(src / "mav0" / g / "data.csv", dst / "mav0" / g / "data.csv", lo, hi)
     if detections:
         Path(detections).parent.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(detections, d=np.array(found, float).reshape(-1, 11))
+        np.savez_compressed(detections, d=np.array(found, float).reshape(-1, 11), window=(lo, hi))
     return size
+
+
+def detections_current(path, src):
+    """Whether the cached detections at PATH cover SRC's present window."""
+    if not Path(path).exists():
+        return False
+    with np.load(path) as z:
+        return "window" in z.files and np.allclose(z["window"], continuous_window(src), atol=1e-6)
 
 
 def _junction(target, link):
@@ -175,6 +263,32 @@ def with_imu(prepared, imu_dir, dst, window):
     return dst
 
 
+def turned_start(dataset, dst, yaw):
+    """DATASET with its ground truth turned by YAW about the start, for `vioReplay --tags`, which
+    starts there: the same wrong start heading as the baselines. Scoring reads the real one."""
+    dataset, dst = Path(dataset), Path(dst)
+    (dst / "mav0").mkdir(parents=True, exist_ok=True)
+    for c in ("cam0", "cam1", "imu0"):
+        _junction((dataset / "mav0" / c).resolve(), dst / "mav0" / c)
+    for f in ("field.json", "photonvision.json"):
+        if (dataset / f).exists():
+            shutil.copy(dataset / f, dst / f)
+    g = "state_groundtruth_estimate0"
+    shutil.copytree(dataset / "mav0" / g, dst / "mav0" / g)
+    path = dst / "mav0" / g / "data.csv"
+    a = _csv(path)
+    from scipy.spatial.transform import Rotation
+
+    R = _turn(yaw)
+    a[:, 1:4] = (a[:, 1:4] - a[0, 1:4]) @ R.T + a[0, 1:4]
+    q = (Rotation.from_matrix(R) * Rotation.from_quat(a[:, [5, 6, 7, 4]])).as_quat()
+    a[:, 4:8] = q[:, [3, 0, 1, 2]]
+    a[:, 8:11] = a[:, 8:11] @ R.T
+    head = path.read_text().splitlines()[0]
+    path.write_text(head + "\n" + "\n".join(f"{int(r[0])}," + ",".join(f"{x:.9f}" for x in r[1:]) for r in a) + "\n")
+    return dst
+
+
 def replay(exe, dataset, out, args, threads=2):
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -186,7 +300,7 @@ def replay(exe, dataset, out, args, threads=2):
 
 def tag_measurements(src, detections):
     """{camera frame poses}: [(t s, T_WB, covariance in the body frame, tags, distance)] by time."""
-    from frcsim.validate import read_field, read_sensor_yaml
+    from frcsim.validate import read_field
 
     src = Path(src)
     if not (src / "field.json").exists():
@@ -195,8 +309,9 @@ def tag_measurements(src, detections):
     world = {t.id: t.corners_world(size) for t in read_field(src / "field.json")}
     d = np.load(detections)["d"]
     out = []
+    cams = calibration(src)
     for c in (0, 1):
-        m, T_BS = read_sensor_yaml(src / "mav0" / f"cam{c}" / "sensor.yaml")
+        m, T_BS = cams[c]
         X = np.linalg.inv(T_BS)
         # camera-frame pose error -> body frame
         R = T_BS[:3, :3]
@@ -212,6 +327,10 @@ def tag_measurements(src, detections):
     return out
 
 
+def _turn(yaw):
+    return np.array([[np.cos(yaw), -np.sin(yaw), 0], [np.sin(yaw), np.cos(yaw), 0], [0, 0, 1.0]])
+
+
 def tag_baselines(src, imus, detections, out, log):
     ds = Dataset.load(src)
     out = Path(out)
@@ -222,9 +341,10 @@ def tag_baselines(src, imus, detections, out, log):
     meas = [m for m in meas if t0 - 1e-6 <= m[0] <= hi]
     g0 = ds.gt.interp([t0])
     T0 = np.eye(4)
-    T0[:3, :3], T0[:3, 3] = g0.R[0], g0.p[0]
+    err = start_heading_error(src)
+    T0[:3, :3], T0[:3, 3] = _turn(err) @ g0.R[0], g0.p[0]
     planar = lambda X: (X[0, 3], X[1, 3], tagfusion._yaw(X[:3, :3]))
-    od = ds.odometry()
+    od = wheel_odometry(src)
     od = od[(od[:, 0] * 1e-9 >= t0 - 0.02) & (od[:, 0] * 1e-9 <= hi + 0.02)]
     wm = [(t, planar(X @ T_BC), n, d) for t, X, _, n, d in meas]
     drive = "tank" if "tank" in Path(src).parent.name else "swerve"
@@ -258,20 +378,20 @@ class TagWheels:
     """
 
     def __init__(self, src, detections):
-        from frcsim.validate import read_field, read_sensor_yaml
+        from frcsim.validate import read_field
 
         src = Path(src)
         self.ds = ds = Dataset.load(src)
         self.lo, self.hi = continuous_window(src)
         size = float(json.loads((src / "photonvision.json").read_text()).get("tag_size_m") or 0.1651)
         self.world = {t.id: t.corners_world(size) for t in read_field(src / "field.json")}
-        self.cams = [read_sensor_yaml(src / "mav0" / f"cam{c}" / "sensor.yaml") for c in (0, 1)]
+        self.cams = calibration(src)
         self.T_BC = ds.T_body_chassis()
         g0 = ds.gt.interp([self.lo])
         T0 = np.eye(4)
         T0[:3, :3], T0[:3, 3] = g0.R[0], g0.p[0]
         self.start = self.planar(T0 @ self.T_BC)
-        od = ds.odometry()
+        od = wheel_odometry(src)
         self.od = od[(od[:, 0] * 1e-9 >= self.lo - 0.02) & (od[:, 0] * 1e-9 <= self.hi + 0.02)]
         self.std = (0.02, 0.02, 0.01) if "tank" in src.parent.name else (0.1, 0.1, 0.1)  # WPILib's defaults
         d = np.load(detections)["d"]
@@ -319,7 +439,7 @@ class TagWheels:
                     continue
             y = g + trust.offset
             m, T_BS = self.cams[key[1]]
-            R_WB = np.array([[np.cos(y), -np.sin(y), 0], [np.sin(y), np.cos(y), 0], [0, 0, 1.0]]) @ self.T_BC[:3, :3].T
+            R_WB = _turn(y) @ self.T_BC[:3, :3].T
             got = tagfusion.tag_position(self.frames[key], self.world, m.K, m.distortion, R_WB @ T_BS[:3, :3])
             if got:
                 X = np.eye(4)
@@ -341,12 +461,13 @@ def gyro_fallback_baseline(src, imus, detections, out):
     if not (Path(src) / "field.json").exists():
         return
     w = TagWheels(src, detections)
+    err = np.degrees(start_heading_error(src))
     for name, wheels in (("wheels_tags_yaw", True), ("gyro_tags", False)):
         p = Path(out) / name
         p.mkdir(parents=True, exist_ok=True)
         for imu in sorted(Path(imus).iterdir()):
             if (imu / "heading.csv").exists():
-                t, x = w.run(_csv(imu / "heading.csv"), "fallback", wheels=wheels)
+                t, x = w.run(_csv(imu / "heading.csv"), "fallback", err, wheels=wheels)
                 write_tum(_chassis_to_body(w.ds, t, x[:, 0], x[:, 1], x[:, 2]), p / f"{imu.name}.txt")
 
 
@@ -394,8 +515,9 @@ def run_one(src, out, tmp, exe, steps):
     log["drawn_imu"] = simulate_imus(src, imus)
     detections = base / "tags" / f"{name}.npz"
     try:
-        if "ours" in todo or not detections.exists():
-            log["size"] = prepare(src, work / "img", None if detections.exists() else detections)
+        current = detections_current(detections, src)
+        if "ours" in todo or not current:
+            log["size"] = prepare(src, work / "img", None if current else detections)
         if "tags" in todo:
             tag_baselines(src, imus, detections, est, log)
         if "yaw" in todo:
@@ -409,6 +531,7 @@ def run_one(src, out, tmp, exe, steps):
                 if d == log["drawn_imu"]:
                     replay(exe, ds, est / "vio_no_map" / f"{d}.txt", [*vio, "--no-gt-start", "--no-map-reuse"])
                     if (ds / "field.json").exists():
+                        ds = turned_start(ds, work / "turned", start_heading_error(src))
                         replay(exe, ds, est / "vio_tags" / f"{d}.txt", [*vio, "--tags"])
             replay(exe, work / raw[0], est / "vo" / "none.txt", ["--mode", "vo", "--no-gt-start"])
         log["steps"] = sorted({*log.get("steps", []), *todo})
