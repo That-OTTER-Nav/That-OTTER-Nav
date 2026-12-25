@@ -125,6 +125,58 @@ def test_a_teleport_ends_the_run(tmp_path):
     assert lo == 0 and hi == pytest.approx(3.995)
 
 
+def test_detections_from_another_window_are_not_reused(tmp_path):
+    g = tmp_path / "mav0" / "state_groundtruth_estimate0"
+    g.mkdir(parents=True)
+    rows = np.zeros((50, 17))
+    rows[:, 0] = np.arange(50) * 1e7
+    np.savetxt(g / "data.csv", rows, delimiter=",", header="t")
+    d = np.zeros((0, 11))
+    path = tmp_path / "tags.npz"
+    assert not simlib.detections_current(path, tmp_path)
+    np.savez_compressed(path, d=d)  # written before the window was recorded
+    assert not simlib.detections_current(path, tmp_path)
+    np.savez_compressed(path, d=d, window=(0.2, 0.4))
+    assert not simlib.detections_current(path, tmp_path)
+    np.savez_compressed(path, d=d, window=simlib.continuous_window(tmp_path))
+    assert simlib.detections_current(path, tmp_path)
+
+
+def _camera(tmp_path):
+    for c in (0, 1):
+        d = tmp_path / "mav0" / f"cam{c}"
+        d.mkdir(parents=True)
+        T = np.eye(4)
+        T[0, 3] = 0.2 * c
+        (d / "sensor.yaml").write_text(simlib._camera_yaml(np.array([[700.0, 0, 640], [0, 700, 400], [0, 0, 1]]), (1280, 800), T, 60))
+
+
+def test_a_replayed_window_is_cut_where_the_robot_starts_and_stops_dead(tmp_path, monkeypatch):
+    from frcsim.imudevices import SpeedJumps
+
+    jumps = SpeedJumps.__new__(SpeedJumps)
+    jumps.jumps = [(1.5, np.array([1.1, 0])), (3.0, np.array([2.0, 0])), (5.5, np.array([0, -0.4])), (5.6, np.array([0.05, 0]))]
+    sim = type("Sim", (), {"t0": 1.0, "t1": 6.0, "trajectory": type("T", (), {"disturbances": [jumps]})})
+    monkeypatch.setattr(simlib, "_motion", lambda src: sim)
+    (tmp_path / "sim").mkdir()
+    (tmp_path / "sim" / "scenario.yaml").write_text("")
+    assert simlib._driven(tmp_path) == pytest.approx((1.55, 5.45))
+    jumps.jumps = jumps.jumps[1:2]
+    assert simlib._driven(tmp_path) == (-np.inf, np.inf)
+
+
+def test_calibration_error_is_small_and_repeatable(tmp_path):
+    _camera(tmp_path)
+    (m0, T0), (m1, T1) = simlib.calibration(tmp_path)
+    assert 0 < abs(m0.fx - 700) < 700 * 5 * simlib.FOCAL_ERROR and 0 < abs(m0.cx - 640) < 5 * simlib.CENTER_ERROR_PX
+    np.testing.assert_array_equal(T0, np.eye(4))  # the first camera defines the pair
+    angle = np.degrees(Rotation.from_matrix(T1[:3, :3]).magnitude())
+    assert 0 < angle < 9 * simlib.STEREO_ERROR_DEG and T1[0, 3] == 0.2
+    again = simlib.calibration(tmp_path)
+    assert again[1][0].cx == m1.cx and np.array_equal(again[1][1], T1)
+
+
+
 def test_scoring(tmp_path):
     t = np.arange(0, 10, 0.01)
     q = Rotation.from_euler("z", 0.2 * t[:, None]).as_quat()[:, [3, 0, 1, 2]]
@@ -136,6 +188,17 @@ def test_scoring(tmp_path):
     assert s["coverage"] == 1 and s["ate_m"] < 1e-4 and s["field_rmse_m"] < 1e-4
     assert simlib.score_file(tmp_path / "a.txt", gt, t[::2], True, (0, 10))["field_rmse_m"] > 3
     assert simlib.score_file(tmp_path / "none.txt", gt, t, False, (0, 10))["coverage"] == 0
+
+
+def test_tag_systems_are_scored_from_the_first_fix(tmp_path):
+    w = (1.0, 9.0)
+    assert simlib.first_fix(tmp_path, "pigeon2", w) == 1.0  # not run
+    (tmp_path / "vio_tags").mkdir()
+    f = tmp_path / "vio_tags" / "pigeon2.txt"
+    f.write_text("")
+    assert simlib.first_fix(tmp_path, "pigeon2", w) == 9.0  # never placed
+    simlib.write_tum(T.Trajectory(np.array([2.5, 2.6]), np.zeros((2, 3)), np.tile([1.0, 0, 0, 0], (2, 1))), f)
+    assert simlib.first_fix(tmp_path, "pigeon2", w) == pytest.approx(2.5)
 
 
 def test_chassis_pose_facing_backward():

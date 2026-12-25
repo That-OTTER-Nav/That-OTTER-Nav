@@ -20,7 +20,17 @@ DEFAULT_SLIP = {
     "slip_rate_hz": 0.1,  # random slip events
     "slip_duration_s": [0.1, 0.4],
     "slip_gain": [0.1, 0.4],  # measured speed overestimated by this fraction during a slip
+    "slip_angle_deg": 0.0,  # 1 sigma: the wheels also point this far off the true motion while slipping
     "traction_limit_g": 1.1,  # commanded accel above this also slips (gain grows with excess)
+}
+
+# Measured: wheel odometry against AprilTags in match logs (vioconv.wheelslip). Over 10 s the wheels
+# are off by about 5.6 % of the distance driven on a flat field (frc2204 2024, 17 matches) and
+# 9.8 % on one with bumps (WHS-FRC-3467 2026, 53 matches). Rate, gain and side slip were fitted to
+# the median and 90th percentile over 5, 10 and 20 s; other mixes of the three could fit as well.
+SLIP = {
+    "flat": {"slip_rate_hz": 0.15, "slip_duration_s": [0.2, 1.0], "slip_gain": [0.0, 1.6], "slip_angle_deg": 45.0},
+    "bumps": {"slip_rate_hz": 0.6, "slip_duration_s": [0.2, 1.0], "slip_gain": [0.0, 1.2], "slip_angle_deg": 20.0},
 }
 
 
@@ -39,7 +49,7 @@ def synthesize(trajectory, rate_hz, t0, t1, rng, params=None) -> OdometryStream:
     n = len(t)
     scale = 1.0 + rng.normal(0, p["scale_error_sigma"])
     noise = rng.normal(0, 1, (n, 3)) * [p["velocity_noise_mps"], p["velocity_noise_mps"], np.radians(p["yaw_rate_noise_dps"])]
-    gain = np.zeros(n)
+    gain, side = np.zeros(n), np.zeros(n)
     tt = t0
     while True:
         tt += rng.exponential(1.0 / p["slip_rate_hz"]) if p["slip_rate_hz"] > 0 else np.inf
@@ -48,11 +58,15 @@ def synthesize(trajectory, rate_hz, t0, t1, rng, params=None) -> OdometryStream:
         d = rng.uniform(*p["slip_duration_s"])
         g = rng.uniform(*p["slip_gain"])
         gain[(t >= tt) & (t < tt + d)] += g
+        if p["slip_angle_deg"] > 0:  # drawn only when used, so datasets without it stay as they were
+            side[(t >= tt) & (t < tt + d)] += np.radians(p["slip_angle_deg"]) * rng.normal()
     a_cmd = np.linalg.norm(ps.axy, axis=1)
     excess = np.maximum(a_cmd - p["traction_limit_g"] * 9.80665, 0) / 9.80665
     gain += excess
     meas = v_cmd.copy()
     meas[:, :2] *= scale * (1.0 + gain)[:, None]
+    c, s = np.cos(side), np.sin(side)
+    meas[:, 0], meas[:, 1] = c * meas[:, 0] - s * meas[:, 1], s * meas[:, 0] + c * meas[:, 1]
     meas += noise
     # Integrate (WPILib-style, heading from the gyro: here the true chassis yaw + the measured-rate error).
     yaw = yaw_true + np.concatenate([[0], np.cumsum(noise[1:, 2] * dt)])

@@ -138,6 +138,23 @@ drift and scale together, because a scale error looks like drift when a robot tu
 - navX: no usable tag poses in its logs, so not measured while playing.
 - Drift while playing is well above drift while still (previous table), which the devices zero.
 
+### Wheel odometry drift in matches
+
+`python -m vioconv wheelslip` (`vioconv/wheelslip.py`, writes `results/wheel_slip.json`) compares
+the displacement the wheels report over 5, 10 and 20 s with the AprilTags' displacement, after
+turning the odometry into the field frame. Two swerve teams have usable logs.
+
+| 10 s windows, robot moving | Distance, median | Error, median / p90 | Share of distance, median |
+|---|---|---|---|
+| 2204, 2024, flat field, 17 matches | 7.2 m | 0.39 / 2.08 m | 5.6 % |
+| 3467, 2026, field with bumps, 53 matches | 16.0 m | 1.52 / 3.93 m | 9.8 % |
+
+- Windows with the robot nearly still differ by about 1 cm, so tag noise isn't the cause. Tags on a
+  moving robot are 10-30 cm off, mostly from time stamps, which matters for the 5 s figures.
+- Two robots, one per field: robot and field can't be told apart. No tank robot was measured.
+- `frcsim/odometry.py` `SLIP` holds a slip model fitted to these figures; the simulation benchmark
+  uses it. The simulator's own default drifts 2.3 %, two to four times too little.
+
 ### Driving statistics and traces
 
 `vioconv/motionstats.py` measures speed, profile acceleration (0.5 s window, because logged
@@ -195,3 +212,7 @@ kept and their distance recorded: the simulator's ego robot uses driving windows
 window is exported like the scenario traces, with its source log and license in the header and
 the license files in `licenses/`. Index: `index.json`. From 268 licensed logs: 340 enabled
 periods, 724 windows (33-100 per auto length, 62-99 per teleop length).
+
+`--season 2026` instead cuts 19 s windows of match play on the 2026 field from the WHS-FRC-3467 logs
+into `index_2026.json`: over a bump one to four times, not through a trench, and with at most 12 % of
+the driving retraced. Those logs carry no license, so the traces are for local use only.

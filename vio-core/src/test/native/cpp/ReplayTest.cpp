@@ -450,6 +450,29 @@ TEST(ReplayTest, UsesNeitherTheFutureNorTheGroundTruth) {
   }
 }
 
+// Recognizing a place seen earlier says nothing about where the field is: with
+// a tag map but no tag in view, there is no field pose to give.
+TEST(ReplayTest, OnlyATagPlacesTheRobotOnTheField) {
+  TempDir dir("vio-replay-unplaced");
+  WriteSyntheticDataset(dir.path().string(), 14.4, true);  // a full loop
+  std::ofstream(dir.path() / "field.json") << R"({"tags": [{"ID": 1, "pose": {
+ "translation": {"x": 1, "y": 2, "z": 1},
+ "rotation": {"quaternion": {"W": 1, "X": 0, "Y": 0, "Z": 0}}}}],
+ "field": {"length": 16, "width": 8}})";
+  const EurocDataset dataset(dir.path().string());
+  for (const auto mode :
+       {ReplayOptions::Mode::kVo, ReplayOptions::Mode::kVio}) {
+    ReplayOptions options;
+    options.mode = mode;
+    options.presets_path = kPresets;
+    if (mode == ReplayOptions::Mode::kVio) {
+      EXPECT_GT(RunReplay(dataset, options).map_applied, 0);
+    }
+    options.tags = true;
+    EXPECT_TRUE(RunReplay(dataset, options).trajectory.empty());
+  }
+}
+
 TEST(ReplayTest, ASlowComputerSkipsFrames) {
   TempDir dir("vio-replay-slow");
   WriteSyntheticDataset(dir.path().string(), 2.0, true);

@@ -8,7 +8,7 @@ robot:
   motion:
     max_speed: 2.0
     segments:
-      - waypoints: [[14.0, 4.0], [13.4, 5.5], [11.9, 6.0], [10.3, 5.5], [9.8, 4.0], [10.3, 2.5], [11.9, 2.0], [13.3, 2.5]]
+      - waypoints: [[14.0, 4.0], [13.4, 5.3], [11.9, 5.65], [10.4, 5.3], [9.8, 4.0], [10.4, 2.75], [11.9, 2.4], [13.3, 2.6]]
   imu: {preset: pigeon2}
   cameras:
     mount: {xyz_m: [0.3, 0.0, 0.45], tilt_up_deg: 8}
@@ -16,5 +16,6 @@ robot:
     lens: fisheye_120
 conditions: {lighting: arena}
 disturbances:
+  terrain: true              # it crosses the bumps
   lens_obstruction: {coverage: 0.12, cams: [cam0]}
   vibration: {preset: auto, scale: 1.5}

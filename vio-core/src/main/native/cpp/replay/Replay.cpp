@@ -543,7 +543,11 @@ ReplayResult RunReplay(const EurocDataset& dataset,
         tag_trace << '\n';
       }
     }
-    if (map) {
+    // Not before a tag has placed the filter: its first absolute pose sets
+    // where it is on the field, and a remembered view only knows the start
+    const bool placed =
+        !tags || (vio ? eskf->localized() : pose_filter->localized());
+    if (map && placed) {
       const auto t_map = std::chrono::steady_clock::now();
       const Pose body = vio ? eskf->pose() : pose_filter->pose();
       auto m = map->Process(stamp, left, right, vo.matcher(), Rigid(body * X));

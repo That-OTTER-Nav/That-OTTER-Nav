@@ -6,6 +6,7 @@
     python -m vioconv frclogs                           # FRC log collections and what is on disk
     python -m vioconv imu NAME|all [--max-logs N]       # characterize the IMU from a collection's logs
     python -m vioconv gyroyaw [--jobs N]                # gyro yaw error in matches, against AprilTags
+    python -m vioconv wheelslip [--jobs N]              # wheel odometry drift in matches, against AprilTags
     python -m vioconv tracepool --out DIR [--lengths S ...]  # real trace pool for sim variations
 
 FRC log collections live under $FRC_LOG_ROOT (default D:/frc-log-collection); results go to
@@ -94,6 +95,21 @@ def _imu(args):
     return 0
 
 
+def _wheelslip(args):
+    import json
+
+    from . import frclogs, wheelslip
+
+    ms = wheelslip.run(args.jobs)
+    s = {k: {"matches": sum(m["team"] == k for m in ms),
+             "windows_s": wheelslip.summarize([m["drift"] for m in ms if m["team"] == k])} for k in wheelslip.SOURCES}
+    out = frclogs.root() / "results" / "wheel_slip.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(s, indent=1), encoding="utf-8")
+    print(json.dumps(s, indent=1))
+    return 0
+
+
 def _gyroyaw(args):
     import json
 
@@ -110,9 +126,12 @@ def _gyroyaw(args):
 
 
 def _tracepool(args):
-    from .tracepool import build
+    from .tracepool import build, build_2026
 
-    build(Path(args.out), lengths=tuple(args.lengths))
+    if args.season == 2026:
+        build_2026(Path(args.out), workers=args.jobs)
+    else:
+        build(Path(args.out), lengths=tuple(args.lengths), workers=args.jobs)
     return 0
 
 
@@ -133,12 +152,17 @@ def main(argv=None):
     m.add_argument("name")
     m.add_argument("--max-logs", type=int)
     m.set_defaults(func=_imu)
+    y = sub.add_parser("wheelslip")
+    y.add_argument("--jobs", type=int, default=5)
+    y.set_defaults(func=_wheelslip)
     y = sub.add_parser("gyroyaw")
     y.add_argument("--jobs", type=int, default=5)
     y.set_defaults(func=_gyroyaw)
     tp = sub.add_parser("tracepool")
     tp.add_argument("--out", required=True)
     tp.add_argument("--lengths", type=float, nargs="+", default=[16.0, 31.0])
+    tp.add_argument("--season", type=int, default=2024, help="2026: match play over the bumps (index_2026.json)")
+    tp.add_argument("--jobs", type=int, default=6)
     tp.set_defaults(func=_tracepool)
     args = ap.parse_args(argv)
     return args.func(args)

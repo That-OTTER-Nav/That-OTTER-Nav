@@ -1,0 +1,21 @@
+gyro,rule,runs,median_cm,p90_cm
+perfect,free,118,22.3,80.6
+perfect,always,118,15.0,60.8
+perfect,corrected,118,15.0,60.8
+perfect,fallback,118,16.2,63.0
+"Pigeon 2, typical",free,118,22.5,79.1
+"Pigeon 2, typical",always,118,17.7,58.4
+"Pigeon 2, typical",corrected,118,16.0,62.0
+"Pigeon 2, typical",fallback,118,16.6,65.8
+"Pigeon 2, 90th percentile",free,118,22.8,76.1
+"Pigeon 2, 90th percentile",always,118,27.8,61.9
+"Pigeon 2, 90th percentile",corrected,118,15.8,63.5
+"Pigeon 2, 90th percentile",fallback,118,16.7,66.3
+Pigeon 2 with its scale off,free,118,22.7,78.7
+Pigeon 2 with its scale off,always,118,21.0,62.9
+Pigeon 2 with its scale off,corrected,118,17.1,59.1
+Pigeon 2 with its scale off,fallback,118,18.3,66.6
+"ADIS16470, typical",free,118,22.5,78.3
+"ADIS16470, typical",always,118,21.5,60.7
+"ADIS16470, typical",corrected,118,16.0,62.2
+"ADIS16470, typical",fallback,118,16.8,66.8
