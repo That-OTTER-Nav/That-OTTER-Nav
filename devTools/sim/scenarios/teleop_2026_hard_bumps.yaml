@@ -1,0 +1,24 @@
+# A hard-played match on the 2026 field: over a bump (165 mm ridge) to collect in the middle, back
+# over it to score, while two opponents drive into the robot (contact.py). Variations replay real
+# 2026 match windows instead of this route where those logs are at hand (vioconv tracepool --season 2026).
+name: teleop_2026_hard_bumps
+seed: 26165
+description: 2026 welded field, swerve in match play over the bumps, hit by two defenders
+hard_match: true
+field: {year: 2026, variant: welded, cad: true}
+robot:
+  drivetrain: swerve
+  motion:
+    max_speed: 3.0  # variations keep it as an upper limit
+    segments:
+      - waypoints: [[2.0, 1.6], [2.9, 2.3], [4.6, 2.5], [6.4, 2.2], [7.5, 2.9]]
+      - waypoints: [[7.5, 2.9], [7.9, 4.2], [7.2, 5.9]]
+      - waypoints: [[7.2, 5.9], [6.2, 5.6], [4.6, 5.55], [3.0, 5.6], [2.4, 4.9]]
+      - waypoints: [[2.4, 4.9], [2.0, 6.4], [1.2, 7.0]]
+    heading: {keyframes: [[1.5, 0], [5.0, 40], [8.0, 120], [11.0, 200], [15.0, 310]]}
+  imu: {preset: pigeon2}
+  cameras: {mount: {xyz_m: [0.3, 0.0, 0.45], tilt_up_deg: 8}, sensor: ov9281, lens: wide_100}
+conditions: {lighting: arena}
+disturbances:
+  terrain: true
+  vibration: {preset: auto, scale: 1.3}

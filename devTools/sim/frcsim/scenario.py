@@ -16,10 +16,12 @@ import numpy as np
 import yaml
 
 from . import camera as cam
+from . import contact
 from . import disturbances as dist
 from . import fields
 from . import geometry as geo
 from . import imu
+from . import terrain
 from .motion import ScriptedPath, TeleopTrace
 from .trajectory import Trajectory
 
@@ -27,6 +29,7 @@ DEFAULTS = {
     "name": "unnamed",
     "seed": 0,
     "description": "",
+    "hard_match": False,  # variations have opponents drive into the robot (contact.py)
     "field": {"year": 2024, "variant": None, "tags": True, "mesh": None, "cad": False},
     "timing": {"start_s": 1.0, "lead_s": 0.5, "hold_s": 0.5, "duration_s": None},
     "robot": {
@@ -43,11 +46,13 @@ DEFAULTS = {
             "pause_s": 0.3,
             "heading": "tangent",
             "segments": [],
+            "routes": [],  # several `segments`: the first is the default, variations take turns
             "trace_csv": None,
             "trace_yaw_degrees": False,
             "trace_window_s": None,
             "trace_mirror": None,
             "smooth_s": 0.05,
+            "ease_s": 0.0,  # trace: speed up from and slow down to standstill over this long
         },
         "imu": {"preset": "navx2_mxp", "offset_m": [0.0, 0.0, 0.15], "yaw_deg": 0.0, "overrides": {}},
         "cameras": {
@@ -77,8 +82,9 @@ DEFAULTS = {
         "vibration": {"preset": "auto", "scale": 1.0},
         "impacts": [],
         "random_impacts": None,
+        "terrain": False,  # wheels follow the field's bumps, and hits rock the robot (terrain.py)
         "wheel_slip": {},
-        "occluders": {"robots": [], "random_robots": 0, "trace_robots": []},
+        "occluders": {"robots": [], "random_robots": 0, "trace_robots": [], "knot_robots": []},
         "lens_obstruction": None,
         "dust": [],
         "random_dust": None,
@@ -165,6 +171,7 @@ class Sim:
     t1: float
     frame_times: np.ndarray
     occluders: list
+    ground: object = None  # terrain height(x, y), or None for a flat field
 
     def rng(self, name) -> np.random.Generator:
         return rng_for(self.cfg["seed"], name)
@@ -187,10 +194,11 @@ def build(cfg: dict) -> Sim:
     timing = cfg["timing"]
     t_motion = timing["start_s"] + timing["lead_s"]
     if mc["type"] == "path":
-        if not mc["segments"]:
+        segments = mc["segments"] or (mc["routes"] or [None])[0]
+        if not segments:
             raise ValueError("motion.type path needs at least one segment")
         planar = ScriptedPath(
-            mc["segments"],
+            segments,
             rc["drivetrain"],
             mc["heading"],
             mc["max_speed"],
@@ -203,7 +211,8 @@ def build(cfg: dict) -> Sim:
         csv = Path(cfg["_base_dir"]) / mc["trace_csv"]
         planar = TeleopTrace.from_csv(csv, window_s=mc["trace_window_s"], mirror=mc["trace_mirror"],
                                       field_size=(field.length, field.width), smooth_s=mc["smooth_s"],
-                                      yaw_in_degrees=mc["trace_yaw_degrees"], start_time_s=t_motion)
+                                      yaw_in_degrees=mc["trace_yaw_degrees"], start_time_s=t_motion,
+                                      ease_s=mc["ease_s"])
     else:
         raise ValueError(f"unknown motion type {mc['type']!r}")
 
@@ -246,8 +255,26 @@ def build(cfg: dict) -> Sim:
                 tuple(ri.get("dv_range", (0.2, 1.0))),
                 tuple(ri.get("peak_g_range", (3.0, 12.0))),
                 ri.get("kick_dps", 60.0),
+                ri.get("return_s", 0.0),
+                ri.get("hop_range"),
             )
         )
+    if dc.get("terrain"):
+        hits = [d for d in disturbances if isinstance(d, dist.Impact)]
+
+        def xy_yaw(t):
+            ps = planar.eval(t)
+            xy, yaw = ps.xy.copy(), ps.yaw.copy()
+            for h in hits:
+                st = h.eval(t)
+                xy += st.dpos[:, :2]
+                yaw += st.deul[:, 2]
+            return xy, yaw
+
+        ground = lambda x, y: terrain.ground_height(fc["year"], field.length, x, y)
+        disturbances.append(terrain.Ride(t0 - 0.1, t1 + 0.1, xy_yaw, ground, hits))
+    else:
+        ground = None
     traj = Trajectory(planar, disturbances, T_CS)
 
     cc = rc["cameras"]
@@ -279,7 +306,7 @@ def build(cfg: dict) -> Sim:
         frame_times = frame_times[: int(mf)]
 
     occ = _occluders(cfg, field, rng_for(seed, "occluders"), t_motion, t1)
-    return Sim(cfg, field, traj, rig, T_CS, imu.preset(ic["preset"], ic.get("overrides")), t0, t1, frame_times, occ)
+    return Sim(cfg, field, traj, rig, T_CS, imu.preset(ic["preset"], ic.get("overrides")), t0, t1, frame_times, occ, ground)
 
 
 def _occluders(cfg, field, rng, t_start, t_end):
@@ -315,6 +342,9 @@ def _occluders(cfg, field, rng, t_start, t_end):
                                  mirror=r.get("mirror"), field_size=(field.length, field.width),
                                  smooth_s=r.get("smooth_s", 0.5), start_time_s=t_start)
         out.append(occluder(r, tuple(r.get("size_m", [0.9, 0.9, 1.0])), None, p))
+    # Defenders that drive into the robot (contact.plan): {knots, size_m, model, alliance}.
+    for r in oc.get("knot_robots") or []:
+        out.append(occluder(r, tuple(r["size_m"]), None, contact.KnotPath(r["knots"])))
     for k in range(int(oc.get("random_robots", 0))):
         pts = np.column_stack([rng.uniform(1.5, field.length - 1.5, 4), rng.uniform(1.0, field.width - 1.0, 4)])
         p = ScriptedPath([{"waypoints": pts.tolist()}], "swerve", "tangent", rng.uniform(1.5, 3.0), 3.0, 3.0, 0.0,
@@ -330,9 +360,15 @@ def interior_tag_xy(field) -> list:
             if min(tag.pose[0, 3], field.length - tag.pose[0, 3], tag.pose[1, 3], field.width - tag.pose[1, 3]) >= 0.3]
 
 
-def path_problem(name, xy, field, others=(), margin=0.45, tag_clear=0.7, robot_clear=0.75, interior=None):
+BUMPER_CLEAR_M = 0.42  # from a tag: match play goes right along the structures, whose outlines are checked too
+
+
+def path_problem(name, xy, field, others=(), margin=0.45, tag_clear=0.7, robot_clear=0.75, interior=None, solid=None,
+                 solid_clear=terrain.SOLID_CLEAR_M):
     """Why a robot's path (xy samples) is physically impossible, or None: leaving the field, driving
     through a tag-bearing structure, or through another robot (bumpers touch at ~0.8 m)."""
+    if solid is not None and solid(xy) < solid_clear:
+        return f"{name} drives through field structure"
     if not np.all((xy[:, 0] > margin) & (xy[:, 0] < field.length - margin)
                   & (xy[:, 1] > margin) & (xy[:, 1] < field.width - margin)):
         return f"{name} leaves the field"
@@ -347,18 +383,40 @@ def path_problem(name, xy, field, others=(), margin=0.45, tag_clear=0.7, robot_c
     return None
 
 
+def solid_of(sim):
+    """clearance(xy) from the solid structures of the simulation's field, or None without its CAD."""
+    fc = sim.cfg["field"]
+    if not fc.get("cad"):
+        return None
+    return lambda xy: terrain.solid_clearance(fc["year"], sim.field.length, sim.field.width, xy)
+
+
 def clearance_problems(sim, n=2000, **kw) -> list[str]:
     """Physical plausibility of every robot's path (not of what the cameras will see)."""
     t = np.linspace(sim.t0, sim.t1, n)
     interior = interior_tag_xy(sim.field)
-    paths = [("robot", sim.trajectory.planar)] + [(f"other robot {i}", o.path) for i, o in enumerate(sim.occluders)]
-    out, done = [], []
+    kw.setdefault("solid", solid_of(sim))
+    if sim.cfg["hard_match"] and kw["solid"]:
+        kw.setdefault("tag_clear", BUMPER_CLEAR_M)
+    rides = [d for d in sim.trajectory.disturbances if isinstance(d, terrain.Ride)]
+    paths = [(f"other robot {i}", o.path) for i, o in enumerate(sim.occluders)]
+    p, R = sim.trajectory.chassis(t)[:2]
+    ego, yaw = p[:, :2], np.arctan2(R[:, 1, 0], R[:, 0, 0])  # where hits push it
+    prob = path_problem("robot", ego, sim.field, interior=interior, **kw)
+    out = [f"robot {r.problem}" for r in rides if r.problem] + ([prob] if prob else [])
+    done = [("robot", ego)]
     for name, pl in paths:
         xy = pl.eval(t).xy
         prob = path_problem(name, xy, sim.field, done, interior=interior, **kw)
         if prob:
             out.append(prob)
         done.append((name, xy))
+    for (name, pl), o in zip(paths, sim.occluders):  # a defender touches the robot, but doesn't enter it
+        if isinstance(pl, contact.KnotPath):
+            ps = pl.eval(t)
+            gap = float(contact.separation(ego, yaw, contact.EGO_SIZE, ps.xy, ps.yaw, o.size).min())
+            if gap < -contact.SQUASH_M - 0.03:
+                out.append(f"{name} is {-gap:.2f} m inside the robot")
     return out
 
 

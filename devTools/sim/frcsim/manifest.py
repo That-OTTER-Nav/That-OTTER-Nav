@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import appearance, fields, robots
+from . import appearance, fields, robots, terrain
+from . import geometry as geo
 
 MANIFEST_VERSION = 2
 # A rolling-shutter camera in Isaac (no rolling shutter of its own) is rendered as this many row
@@ -230,7 +231,8 @@ def build(sim, texture_paths: dict[int, str] | None = None) -> dict:
     ts = np.concatenate([sim.frame_times + o for o in offsets])
     for oc in sim.occluders:
         ps = oc.path.eval(ts)
-        occ_poses.append((ps.xy, ps.yaw))
+        tilt = terrain.attitude(terrain.corner_heights(sim.ground, ps.xy, ps.yaw)) if sim.ground else None
+        occ_poses.append((ps.xy, ps.yaw, tilt))
         # The robot's model and look (robots.py); its mechanisms' positions at every sub-sample.
         inst = robots.instance(oc.model, oc.alliance, look_rng) if oc.model else {"model": None}
         occ_models.append(inst)
@@ -243,11 +245,14 @@ def build(sim, texture_paths: dict[int, str] | None = None) -> dict:
                      "cams": [_T_list(T0[0][idx]), _T_list(T0[1][idx])], "occluders": [],
                      "occluder_joints": [[round(float(v), 5) for v in jt[idx]] for jt in occ_joints],
                      "bands": [[_T_list(TB[i][b_][idx]) for b_ in range(ROLLING_BANDS)] if TB[i] else None for i in (0, 1)]}
-            for (xy, yaw), oc, inst in zip(occ_poses, sim.occluders, occ_models):
+            for (xy, yaw, tilt), oc, inst in zip(occ_poses, sim.occluders, occ_models):
                 c, s = np.cos(yaw[idx]), np.sin(yaw[idx])
                 # A box's origin is its center; a model's is the floor under its center.
                 z = 0.0 if inst.get("usd") else oc.size[2] / 2
                 T = np.array([[c, -s, 0, xy[idx, 0]], [s, c, 0, xy[idx, 1]], [0, 0, 1, z], [0, 0, 0, 1.0]])
+                if tilt is not None:
+                    T[:3, :3] = geo.euler_zyx_to_matrix(*(np.atleast_1d(v) for v in (tilt[1][idx], tilt[2][idx], yaw[idx])))[0]
+                    T[2, 3] += tilt[0][idx]
                 entry["occluders"].append(_T_list(T))
             sub.append(entry)
         frames.append({"index": k, "t": float(t), "timestamp_ns": int(round(t * 1e9)), "sub": sub})

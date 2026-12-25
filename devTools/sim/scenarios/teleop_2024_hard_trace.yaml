@@ -1,0 +1,16 @@
+# A hard-played match on the flat 2024 field: a real, fast teleop window while two opponents drive
+# into the robot (contact.py).
+name: teleop_2024_hard_trace
+seed: 24165
+description: 2024 field, replayed fast real teleop, hit by two defenders
+hard_match: true
+field: {year: 2024, cad: true}
+robot:
+  drivetrain: swerve
+  motion: {type: trace, trace_csv: traces/frc2204_2024_cada_q59_teleop.csv, trace_window_s: [45, 62], smooth_s: 0.5, ease_s: 1.0}
+  imu: {preset: navx2_mxp}
+  cameras: {mount: {xyz_m: [0.3, 0.0, 0.45], tilt_up_deg: 12}, sensor: ov9782, lens: standard_70}
+conditions: {lighting: arena}
+disturbances:
+  terrain: true
+  vibration: {preset: auto, scale: 1.3}

@@ -401,8 +401,8 @@ from real-world data, never from what makes detection or VIO succeed (`frcsim/va
 | Lighting | brightness log-normal sigma 0.2, crowd density 0.3–1.0 | assumed |
 
 A draw is redrawn only when it is physically impossible: a robot leaving the field, driving
-through a tag-bearing structure that is solid in the CAD scene or through another robot (centers
-closer than 0.75 m), or a tank path needing a turn in place. No variation is dropped because of what the cameras would see. ADXRS450 robots have a
+through field structure (`terrain.SOLID`, measured on the CAD) or through another robot (centers
+closer than 0.75 m), climbing the side of a bump, or a tank path needing a turn in place. No variation is dropped because of what the cameras would see. ADXRS450 robots have a
 heading but no 6-axis IMU (`imu0/heading.csv` only), as on real robots.
 
 Frames are stored as one lossless intra-only H.264 video per camera (`mav0/camN/data.mp4`: 4:0:0
@@ -416,7 +416,7 @@ only in MP4. Sizes are within 3% of FFV1.
 ## Layout
 
 ```
-frcsim/            package: scenario, motion, disturbances, trajectory, imu (+ imu_presets.yaml),
+frcsim/            package: scenario, motion, disturbances, trajectory, terrain, contact, imu (+ imu_presets.yaml),
                    odometry, camera (+ camera_presets.yaml), optics, fields, fieldcad, carpet,
                    appearance, manifest, postprocess, camfaults, export, validate, augment,
                    realtags, variations, videostore, cli

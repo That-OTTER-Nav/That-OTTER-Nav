@@ -8,10 +8,11 @@ robot:
   motion:
     max_speed: 2.0
     segments:
-      - waypoints: [[7.5, 2.1], [6.3, 2.2], [3.0, 2.2], [1.6, 2.7], [1.5, 5.4], [3.0, 5.9], [6.5, 5.8]]
+      - waypoints: [[7.0, 2.45], [6.3, 2.45], [3.2, 2.45], [2.2, 3.1], [2.2, 4.9], [3.2, 5.6], [6.5, 5.6]]
     heading: {keyframes: [[1.5, 180], [5.0, 180], [6.5, 150], [9.0, 0]]}
   imu: {preset: adis16470}
   cameras: {mount: {xyz_m: [0.3, 0.0, 0.5], tilt_up_deg: 5}, exposure_ms: 3.0, sensor: ov2311, lens: narrow_50}
 conditions: {lighting: dim, flicker: {hz: 120, depth: 0.2}}
 disturbances:
+  terrain: true              # it crosses the bumps
   random_dropouts: {rate_hz: 0.15, duration_s: [0.3, 1.5]}

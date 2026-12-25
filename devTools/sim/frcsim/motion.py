@@ -239,7 +239,8 @@ class TeleopTrace:
     quintic splines so it has smooth first and second derivatives. Light smoothing (by averaging
     over `smooth_s`) removes logging jitter before the fit."""
 
-    def __init__(self, samples: np.ndarray, smooth_s: float = 0.05, yaw_in_degrees=False, start_time_s=0.0):
+    def __init__(self, samples: np.ndarray, smooth_s: float = 0.05, yaw_in_degrees=False, start_time_s=0.0,
+                 ease_s=0.0):
         a = np.asarray(samples, dtype=float)
         t = a[:, 0] - a[0, 0] + start_time_s
         xy = a[:, 1:3]
@@ -253,8 +254,10 @@ class TeleopTrace:
             ker = np.ones(k) / k
             cols = [np.convolve(np.pad(c, (k, k), mode="edge"), ker, mode="same")[k:-k] for c in cols]
         self.spline = make_interp_spline(tu, np.stack(cols, 1), k=5)
+        self.ease_s = float(ease_s)
+        self._trace_start = float(tu[0])
         self.start_time = float(tu[0])
-        self.end_time = float(tu[-1])
+        self.end_time = float(tu[-1]) + self.ease_s  # each ease covers half its length of the trace
         self.drivetrain = "swerve"
 
     @classmethod
@@ -287,9 +290,32 @@ class TeleopTrace:
                 raise ValueError(f"trace_window_s {window_s} leaves fewer than 6 samples of {path}")
         return cls(a, **kw)
 
+    def _trace_time(self, t):
+        """Trace time and its first two derivatives. With ease_s the robot speeds up from standstill
+        along the first part of the recorded path and slows down to one along the last: a window cut
+        out of a match otherwise starts and stops the moving robot in an instant."""
+        E = self.ease_s
+        if E <= 0:
+            return t, np.ones_like(t), np.zeros_like(t)
+        T = self.end_time - self.start_time
+
+        def ramp(u):  # integral, value and slope of the smoothstep 3u^2 - 2u^3 over u in [0, 1]
+            u = np.clip(u, 0, 1)
+            return u**3 - u**4 / 2, 3 * u**2 - 2 * u**3, 6 * u - 6 * u**2
+
+        s = t - self.start_time
+        i0, r0, a0 = ramp(s / E)
+        i1, r1, a1 = ramp((T - s) / E)
+        up, down = s < E, s > T - E
+        tau = np.where(up, E * i0, np.where(down, T - E - E * i1, s - E / 2))
+        return self._trace_start + tau, np.where(up, r0, np.where(down, r1, 1.0)), np.where(up, a0, np.where(down, -a1, 0.0)) / E
+
     def eval(self, t) -> PlanarState:
         t = np.clip(np.atleast_1d(np.asarray(t, dtype=float)), self.start_time, self.end_time)
-        p, d1, d2 = self.spline(t), self.spline(t, 1), self.spline(t, 2)
+        tau, rate, rate_d = self._trace_time(t)
+        p, d1, d2 = self.spline(tau), self.spline(tau, 1), self.spline(tau, 2)
+        if self.ease_s > 0:
+            d1, d2 = d1 * rate[:, None], d2 * rate[:, None] ** 2 + d1 * rate_d[:, None]
         inside = ((t > self.start_time) & (t < self.end_time))[:, None]
         d1 = d1 * inside
         d2 = d2 * inside

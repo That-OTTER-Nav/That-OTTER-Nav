@@ -144,8 +144,24 @@ class Impact:
     # Angular-rate kicks [deg/s] about (roll, pitch, yaw), same rise and recovery.
     kick_dps: list = field(default_factory=lambda: [0.0, 0.0, 0.0])
     vertical_mps: float = 0.0  # small bounce
+    # The driver steers back onto the path over about this long (0: the robot stays displaced).
+    return_s: float = 0.0
+    hop_mps: float = 0.0  # upward speed of the wheels on the side that is hit (terrain.Ride)
+    tip_mps: float = 0.0  # the same for the far side: a low blow tips the robot over the wheels it lands on
+    rise_s: float | None = None  # rise time of the push; default: what reaches peak_g
 
     def _shape(self, t):
+        """The push (see _pulse) and, with return_s, a slow opposite one that undoes its displacement."""
+        tr = self.rise_s or 0.5 * max(abs(self.dv_mps), 1e-3) / (self.peak_g * G)
+        h = self._pulse(t, tr, self.recover_s)
+        if self.return_s > 0:
+            area = lambda tr, td: td - 2 / (1 / tr + 1 / td) + 1 / (2 / tr + 1 / td)
+            back = (0.5 * self.return_s, 0.5 * self.return_s)
+            k = area(tr, self.recover_s) / area(*back)
+            h = tuple(a - k * b for a, b in zip(h, self._pulse(t, *back)))
+        return h
+
+    def _pulse(self, t, tr, td):
         """h, its integral H and dh/dt for h(tau) = (1 - exp(-tau/tr))^2 exp(-tau/td), tau >= 0.
 
         The squared rise makes the acceleration continuous (it starts at zero and peaks at about
@@ -153,8 +169,6 @@ class Impact:
         Expanded: h = sum_i c_i exp(-tau / T_i) with c = (1, -2, 1), 1/T = (1/td, 1/tr + 1/td,
         2/tr + 1/td).
         """
-        tr = 0.5 * max(abs(self.dv_mps), 1e-3) / (self.peak_g * G)
-        td = self.recover_s
         tau = np.maximum(t - self.t, 0.0)
         on = t >= self.t
         h = np.zeros_like(tau)
@@ -182,8 +196,10 @@ class Impact:
         return st
 
 
-def random_impacts(rng, t0, t1, rate_hz, dv_range=(0.2, 1.0), peak_g_range=(3.0, 12.0), kick_dps=60.0):
-    """Poisson impacts over [t0, t1) with random direction and strength."""
+def random_impacts(rng, t0, t1, rate_hz, dv_range=(0.2, 1.0), peak_g_range=(3.0, 12.0), kick_dps=60.0,
+                   return_s=0.0, hop_range=None):
+    """Poisson impacts over [t0, t1) with random direction and strength. With hop_range, a hit rocks
+    the robot by throwing up its wheels (terrain.Ride) and only its yaw is kicked."""
     out = []
     t = t0
     while True:
@@ -196,6 +212,8 @@ def random_impacts(rng, t0, t1, rate_hz, dv_range=(0.2, 1.0), peak_g_range=(3.0,
                 dv_mps=float(rng.uniform(*dv_range)),
                 direction_deg=float(rng.uniform(0, 360)),
                 peak_g=float(rng.uniform(*peak_g_range)),
-                kick_dps=[float(x) for x in rng.normal(0, kick_dps, 3) * [0.2, 0.2, 1.0]],
+                kick_dps=[float(x) for x in rng.normal(0, kick_dps, 3) * ([0, 0, 1.0] if hop_range else [0.2, 0.2, 1.0])],
+                return_s=return_s,
+                hop_mps=float(rng.uniform(*hop_range)) if hop_range else 0.0,
             )
         )
