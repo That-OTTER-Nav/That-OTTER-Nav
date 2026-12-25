@@ -1,4 +1,4 @@
-"""The rendered library (devTools/sim, 120 stereo simulations) as a benchmark.
+"""The rendered library (devTools/sim, 130 stereo simulations) as a benchmark.
 
     python -m pvbench.simlib run LIBRARY --replay vioReplay.exe --out results/simlib [--jobs 6]
     python -m pvbench.simlib score LIBRARY --out results/simlib
@@ -12,11 +12,12 @@ For each simulation:
 4. our VIO runs on every IMU, our VO and tag modes once, and the tag odometry baselines on every
    IMU (pvbench.tagfusion).
 
-36 simulations teleport by 4-84 cm between two path segments (at rest, in one ground-truth step),
-which no robot can do and no sensor can measure: those are run and scored up to the
-teleport. (The part after it starts with the robot already accelerating, which no match does.) Replayed match
+A simulation whose ground truth teleports is run and scored up to the teleport. Replayed match
 windows that begin or end while the robot is moving start it or stop it dead, half a second from the
 clip's ends; those half seconds are left out too, so such a run starts with the robot moving.
+
+VIO + tags starts without a place on the field, so every system in the field frame is scored from
+VIO's first tag fix (`first_fix`).
 
 The library's sensors are better than a robot's, so three things are made as wrong as on a real
 one, without touching the images: the camera calibration the estimators are given (`calibration`),
@@ -565,6 +566,19 @@ def score_file(path, gt, frames, field_frame, window):
 FIELD_FRAME = ("gyro_tags", "wheels_tags", "wheels_tags_yaw", "wheels", "imu_tags", "vio_tags", "vio_tags_drop")
 
 
+def first_fix(est, drawn, window):
+    """s when VIO + tags, which starts without a place on the field, gets its first tag fix; the
+    start of WINDOW where it wasn't run, the end where it never got one."""
+    p = Path(est) / "vio_tags" / f"{drawn}.txt"
+    if not p.exists():
+        return window[0]
+    try:
+        t = read_tum(p).t
+    except (OSError, ValueError, IndexError):
+        return window[1]
+    return max(window[0], float(t[0])) if len(t) else window[1]
+
+
 def score_one(src, out):
     name = sim_name(src)
     est = Path(out) / "est" / name
@@ -574,12 +588,17 @@ def score_one(src, out):
     win = continuous_window(src)
     k = (ds.gt.t >= win[0]) & (ds.gt.t <= win[1])
     length = T.Trajectory(ds.gt.t[k], ds.gt.p[k], ds.gt.q[k]).path_length()
+    fix = first_fix(est, drawn, win)
+    # Every system with a place on the field is scored from the same instant, that first fix.
+    placed = (fix, win[1]) if win[1] - fix > 1.0 else win
     rows = []
     for p in sorted(est.glob("*/*.txt")):
-        s = score_file(p, ds.gt, frames, p.parent.name in FIELD_FRAME, win)
+        field = p.parent.name in FIELD_FRAME
+        s = score_file(p, ds.gt, frames, field, placed if field else win)
         ms = re.search(r"([\d.]+) ms/frame", p.with_suffix(".log").read_text()) if p.with_suffix(".log").exists() else None
         rows.append({"sim": name, "scenario": Path(src).parent.name, "system": p.parent.name, "imu": p.stem,
                      "drawn_imu": drawn, "path_m": round(length, 2), "duration_s": round(win[1] - win[0], 2),
+                     "first_fix_s": round(fix - win[0], 3),
                      "cut": bool(win[1] - win[0] < ds.gt.t[-1] - ds.gt.t[0] - 0.1),
                      **s, "ms_per_frame": float(ms.group(1)) if ms else None})
     return rows
@@ -616,7 +635,7 @@ def tables(rows):
         if r["system"] not in SYSTEMS or r["imu"] == "ideal":
             continue
         rec = {"scenario": r["scenario"], "sim": r["sim"].split("/")[-1], "system": SYSTEMS[r["system"]], "imu": r["imu"],
-               "seconds": r["duration_s"], "path_m": r["path_m"], "coverage": r["coverage"], "lost": int(lost(r)),
+               "seconds": r["duration_s"], "path_m": r["path_m"], "first_fix_s": r.get("first_fix_s"), "coverage": r["coverage"], "lost": int(lost(r)),
                **{k: r.get(k) for k in ("ate_m", "field_rmse_m", "field_end_m", "yaw_rmse_deg", "rpe_1s_m")}}
         if r["drawn_imu"] not in ("adxrs450",) and r["imu"] in (r["drawn_imu"], "none"):
             out.append({**rec, "imu": r["drawn_imu"]})

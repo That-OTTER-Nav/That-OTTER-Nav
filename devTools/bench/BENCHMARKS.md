@@ -81,7 +81,9 @@ itself with accelerometer readings from after its start, which a robot can't hav
 | Google Tango (proprietary VIO) | – | – | 2.497 | – | – |
 
 The AprilTag rows use the site's surveyed tag map, so they are localization rather than odometry.
-They start without a field position and are scored from the first tag, 0.6 to 5 s in. An earlier
+They start without a field position and are scored from the first tag, 0.6 to 5 s in. They were run before the
+place-recognition fix described under [Simulated FRC matches](#simulated-frc-matches), and need a rerun
+to show whether it changes them. An earlier
 version of this table (0.250 m with VIO, 0.361 m with VO) started at the ground-truth pose.
 
 With VIO, a lone tag whose pose is ambiguous corrects only the position, with the rotation from the
@@ -131,8 +133,9 @@ accurately.
 ## Gyro yaw and AprilTags
 
 Teams trust their gyro to hold yaw through a match. Should a tag pose take its yaw from the gyro?
-**Not by default.** Trusted on every frame, a gyro with real-match errors makes the position worse.
-Used only where the tags measure yaw poorly, it helps a perfect gyro and does little for a real one.
+**Yes for a wheel-odometry estimator, if the tags may correct the gyro.** With the wheel slip seen in
+real matches, that cuts its error by about a quarter. (Not tested for VIO, whose default takes the
+gyro's yaw only for lone ambiguous tags.)
 
 **How wrong gyros get in real matches**, against AprilTags in 66 logged matches
 (`python -m vioconv gyroyaw`, [method](../datasets/README.md#gyro-yaw-error-in-matches)):
@@ -145,75 +148,82 @@ Used only where the tags measure yaw poorly, it helps a perfect gyro and does li
 | ADIS16470, drift while playing (deg/s) | 13 | 0.080 | 0.115 |
 | Start heading against the tags (deg) | 8 | about 1 | about 2.5 |
 
-**What each rule does to wheels + gyro + tags** (`python -m pvbench.yawtrust`), 108 simulations:
+**What each rule does to wheels + gyro + tags** (`python -m pvbench.yawtrust`), 118 simulations:
 median (90th percentile) horizontal RMS error in cm. Data: `benchmarks/simulation_yaw_rules.csv`.
 
 | Gyro | PnP yaw always | Gyro yaw always | Gyro yaw, corrected by tags | Gyro yaw as fallback |
 |---|---:|---:|---:|---:|
-| As simulated (perfect start heading) | 6.1 (15.1) | 4.9 (16.6) | 5.0 (15.6) | 4.9 (13.0) |
-| Pigeon 2, typical | 6.2 (15.1) | 10.0 (20.2) | 7.8 (15.8) | 6.5 (14.5) |
-| Pigeon 2, 90th percentile | 6.5 (15.3) | 20.5 (33.9) | 9.1 (19.0) | 6.5 (17.6) |
-| Pigeon 2 with its scale off | 6.2 (16.0) | 10.6 (23.5) | 8.1 (17.8) | 7.0 (15.9) |
-| ADIS16470, typical | 6.0 (15.1) | 12.1 (26.0) | 8.1 (16.3) | 7.1 (14.4) |
+| Perfect | 22.3 (80.6) | 15.0 (60.8) | 15.0 (60.8) | 16.2 (63.0) |
+| Pigeon 2, typical | 22.5 (79.1) | 17.7 (58.4) | 16.0 (62.0) | 16.6 (65.8) |
+| Pigeon 2, 90th percentile | 22.8 (76.1) | 27.8 (61.9) | 15.8 (63.5) | 16.7 (66.3) |
+| Pigeon 2 with its scale off | 22.7 (78.7) | 21.0 (62.9) | 17.1 (59.1) | 18.3 (66.6) |
+| ADIS16470, typical | 22.5 (78.3) | 21.5 (60.7) | 16.0 (62.2) | 16.8 (66.8) |
 
 - **Corrected by tags:** the yaw offset moves only when a second of accurate tag views agrees that
   it is off by more than 1 deg (`tagfusion.YawTrust`), so one bad frame can't turn the robot.
 - **Fallback:** frames whose tags pin yaw to better than 1 deg keep their own pose. The others, far
   tags and lone tags with two possible poses, take the corrected gyro yaw and give only a position.
-  This rule was chosen after seeing results on these simulations. With real gyro errors it is level
-  with, or up to 1.1 cm worse than, the tags' own yaw in the median.
-- Close tags measure yaw better than a gyro whose start heading is 1 deg off.
+  This rule was chosen after seeing results on the first round of simulations.
+- An earlier version of this table, with too little wheel slip, favored the tags' own yaw. The answer
+  depends on how much the wheels slip.
 - The start heading matters most and is the least certain figure: few clean samples, and it
   includes camera mounting error. The table uses 1 deg, and 2.5 deg for the 90th percentile.
 
 ## Simulated FRC matches
 
-**First round, to be replaced.** These figures, and the yaw rule table above, were measured with a
-perfect camera calibration and start heading and with too little wheel slip. `pvbench.simlib` now adds
-all three errors, and 88 runs are being rendered again or added.
+130 rendered autonomous and teleop runs (`devTools/sim`, library v3), each with one FRC IMU simulated
+from its motion, vibration and collisions. Ten are hard matches: opponents ram the robot 3 to 8 times,
+spinning it or lifting its wheels, and the 2026 ones also drive over the bumps. 18 runs drew a
+gyro-only IMU (ADXRS450), which leaves 112 for VIO; 101 of those also have a tag map. Data:
+`benchmarks/simulation.csv`, and `benchmarks/simulation_devices.csv` for every IMU model on every run.
 
-120 rendered autonomous and teleop runs (`devTools/sim`, library v3), each with one FRC IMU simulated
-from its motion, vibration and collisions. 12 drew a gyro-only IMU (ADXRS450), which leaves 108 for
-VIO; 97 of those also have a tag map. Data: `benchmarks/simulation.csv`, and
-`benchmarks/simulation_devices.csv` for every IMU model on every run.
+**Gyro + tags, with and without VIO**, 101 runs. Horizontal RMS error in the field frame, from the
+moment VIO gets its first tag fix (0.2 s in the median, 11.5 s at most). VIO starts without knowing
+where it is; the other rows start at the true position with a 1.5 deg (1 sigma) heading error.
 
-**Gyro + tags, with and without VIO**, 97 runs. Horizontal RMS error in the field frame, all from the
-true start pose:
+| System | Median (m) | 90th percentile (m) | Runs over 1 m | VIO + tags better in | Median, 10 hard runs (m) |
+|---|---:|---:|---:|---:|---:|
+| Gyro + tags + VIO | 0.044 | 0.149 | 1 | | 0.107 |
+| Gyro + tags + VIO, ambiguous lone tags dropped | 0.048 | 0.145 | 1 | 53 | 0.110 |
+| Gyro + tags, accelerometer between fixes | 0.062 | 0.767 | 9 | 63 | 0.163 |
+| Gyro + tags + wheels, gyro yaw as fallback | 0.155 | 0.646 | 4 | 85 | 0.228 |
+| Gyro + tags + wheels | 0.211 | 0.904 | 8 | 85 | 0.342 |
+| Gyro + tags, position held between fixes | 0.296 | 1.130 | 15 | 97 | 0.361 |
+| Wheels + gyro, no tags | 0.782 | 2.048 | 40 | 94 | 1.704 |
 
-| System | Median (m) | 90th percentile (m) | VIO better in |
-|---|---:|---:|---:|
-| Gyro + tags + VIO | 0.037 | 0.122 | |
-| Gyro + tags, accelerometer between fixes | 0.045 | 0.657 | 69 of 97 |
-| Gyro + tags, position held between fixes | 0.284 | 1.220 | 90 of 97 |
-| Gyro + tags + wheels | 0.060 | 0.148 | 68 of 97 |
-| Gyro + tags + wheels, gyro yaw as fallback | 0.044 | 0.124 | 63 of 97 |
+These runs exposed a fault in the replay of da5dbc2b: with no tag in the first 5 s, recognizing a
+familiar view marked the filter as placed on the field, up to 16 m from its true position. As shipped,
+that lost 3 runs and gave a 90th percentile of 0.175 m, with the same median. Only a tag now places the
+filter (`ReplayTest.OnlyATagPlacesTheRobotOnTheField`). The run still over 1 m, `auto_trace_2024/v00`,
+first sees tags 11 s in, from about 10 m away.
 
-Earlier interim figures for these baselines were too high: 13 runs had reused tag detections from a
-different part of the clip and so got no tags. VIO's own figures were not affected.
-
-**VIO without tags**, 108 runs. ATE after SE(3) alignment. A run is lost when the error passes 1 m or
+**VIO without tags**, 112 runs. ATE after SE(3) alignment. A run is lost when the error passes 1 m or
 less than half of it is tracked, and counts as worst in the median and percentile:
 
-| System | Median (m) | 90th percentile (m) | Runs lost |
-|---|---:|---:|---:|
-| Ours (VO) | 0.014 | 0.784 | 7 |
-| ORB-SLAM3 (stereo-inertial) | 0.018 | lost | 14 |
-| BASALT (stereo-inertial) | 0.031 | 0.170 | 0 |
-| Ours (VIO) | 0.036 | 0.156 | 0 |
-| Ours (VIO), no place recognition | 0.046 | 0.149 | 0 |
-| OpenVINS, started at the true state | 0.049 | lost | 22 |
-| OpenVINS, starting on its own | 0.088 | lost | 46 |
+| System | Median (m) | 90th percentile (m) | Runs lost | Lost, 10 hard runs |
+|---|---:|---:|---:|---:|
+| ORB-SLAM3 (stereo-inertial) | 0.067 | lost | 31 | 4 |
+| BASALT (stereo-inertial) | 0.083 | 0.237 | 0 | 0 |
+| Ours (VIO) | 0.089 | 0.275 | 1 | 0 |
+| OpenVINS, starting on its own | 0.094 | lost | 25 | 5 |
+| Ours (VIO), no place recognition | 0.097 | 0.256 | 1 | 0 |
+| Ours (VO) | 0.123 | 0.706 | 9 | 2 |
+| OpenVINS, started at the true state | 0.170 | lost | 35 | 7 |
 
-- **Runs used.** The 2022, 2023 and 2025 autonomous clips are scored only up to a jump in the
-  simulated path. Most 2024 match-trace clips start or end with an unrealistic change of speed.
-- **Sensors: they flatter gyros and wheels.** Every gyro starts with a perfect heading, and the
-  simulated Pigeon 2 and ADIS16470 drift less while driving than the logs show (about half and a
-  third). Wheel slip is an assumption, not measured from logs.
+- **Sensor errors: partly assumed.** Every system gets a camera calibration that is off by 0.03 deg
+  between the cameras, 0.05 % in focal length and 0.3 px in the image center (1 sigma). That size is
+  assumed, and it decides whether VO or VIO comes out ahead: with a perfect calibration VO won. VO
+  still has the lower median in the 2022 and 2025 autonomous runs. Wheel slip is fitted to match logs
+  of two swerve robots and applied to tank drives as well.
+- **Hard runs: contact is modeled, not measured.** When and how fast opponents hit, the robot's center
+  of mass height (0.35 m) and how fast a spin dies out are assumptions.
+- **Runs used.** Match windows from logs that start or stop the robot in an instant are scored without
+  those half seconds.
 - **Other systems.** One run each of ORB-SLAM3 4452a3c, BASALT 0f3b2b5 and OpenVINS 6948812 on the
   same rectified images and IMU data, with their EuRoC settings and the same 10 times IMU noise as
   ours, not tuned for FRC. ORB-SLAM3 ran at 30 fps and is scored on its final, refined trajectory;
-  it loses all 12 tower runs, reporting too little acceleration to start its IMU. OpenVINS ran at
-  about 21 fps.
+  it loses 9 of 10 runs of the 2022 autonomous and 10 of 11 of the 2026 tower. OpenVINS starting on
+  its own is scored from when it starts, so its row covers less of each run.
 
 ## What is and isn't like-for-like
 

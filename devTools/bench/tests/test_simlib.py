@@ -190,6 +190,17 @@ def test_scoring(tmp_path):
     assert simlib.score_file(tmp_path / "none.txt", gt, t, False, (0, 10))["coverage"] == 0
 
 
+def test_tag_systems_are_scored_from_the_first_fix(tmp_path):
+    w = (1.0, 9.0)
+    assert simlib.first_fix(tmp_path, "pigeon2", w) == 1.0  # not run
+    (tmp_path / "vio_tags").mkdir()
+    f = tmp_path / "vio_tags" / "pigeon2.txt"
+    f.write_text("")
+    assert simlib.first_fix(tmp_path, "pigeon2", w) == 9.0  # never placed
+    simlib.write_tum(T.Trajectory(np.array([2.5, 2.6]), np.zeros((2, 3)), np.tile([1.0, 0, 0, 0], (2, 1))), f)
+    assert simlib.first_fix(tmp_path, "pigeon2", w) == pytest.approx(2.5)
+
+
 def test_chassis_pose_facing_backward():
     class D:
         def T_body_chassis(self):

@@ -68,7 +68,8 @@ scenario.yaml + seed ──> scenario.build ──> Trajectory (planar path/trac
 | Conditions | `manifest.py`, `postprocess.py` | Lighting presets `arena`, `stage`, `glare`, `dim`, `dark`; 120 Hz flicker integrated over each exposure (per row with a rolling shutter); crowd density; clutter |
 | Disturbances | `disturbances.py`, `odometry.py` | Speed-locked vibration spectra per drivetrain (swerve 4–22 Hz band fitted to robot logs); impacts (smooth high-g spike + recovery + angular kicks; scripted or Poisson); wheel slip in `odometry0`; other robots as moving occluders; partial lens obstruction; mid-match faults (`camfaults.py`): dust landing on a lens, camera dropouts (monocular gaps), both listed in `photonvision.json` |
 | IMU devices | `imu_presets.yaml` | ideal, Pigeon 2, Pigeon 1, navX-MXP, navX2-MXP, Canandgyro, ADIS16470, ADXRS450 (heading only). Pigeon 2, navX-MXP and ADIS16470 carry values measured from public FRC robot logs (sources listed per preset; see `devTools/datasets` README, *FRC robot logs*); the others are placeholders until Phase 3's device models land |
-| Scenario library | `scenarios/` | 11 scenarios covering every field year, two replaying real match traces; see [scenarios/README.md](scenarios/README.md) |
+| Robot contact and terrain | `contact.py`, `terrain.py` | Opponents that drive into the robot: rigid equal-mass boxes, corner blows that spin it, head-on hits that lift its far wheels (hit times and speeds, mass height 0.35 m and spin decay are assumed). Bumps, cable protectors and charge stations tilt and shake it |
+| Scenario library | `scenarios/` | 14 scenarios covering every field year, two replaying real match traces; see [scenarios/README.md](scenarios/README.md) |
 | Modify datasets | `augment.py`, `realtags.py` | IMU vibration/shocks from ground-truth speed, photometric changes, AprilTag insertion from ground truth (validated with the stock detector). For real stereo datasets, `--layout auto` places tags on real surfaces and `--occlusion` hides them behind real objects; see *Tags in real datasets* |
 
 ## Validation (spike step 5)
@@ -368,8 +369,9 @@ perimeter. Library variations draw the kind from `venue.KIND_SHARE`, an assumed 
 
 ## Pre-rendered library
 
-The benchmark library is pre-rendered and frozen: 10 scenarios x 12 variations, rendered once and
-kept on D:, so every evaluation sees the same frames. Each variation is reproducible from its seed
+The benchmark library is pre-rendered and frozen: 130 datasets: 10 scenarios x 12
+variations plus ten hard matches (3 on the 2023 field, 3 on 2024, 4 on 2026), rendered once and kept
+on D:, so every evaluation sees the same frames. Each variation is reproducible from its seed
 and overrides (`sim/variation.json`), but the saved copy is the reference.
 
 ```
