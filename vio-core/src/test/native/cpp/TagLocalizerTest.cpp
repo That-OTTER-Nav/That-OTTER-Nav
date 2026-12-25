@@ -120,6 +120,13 @@ std::map<int, Pose> Wall() {
 
 }  // namespace
 
+// Tags exactly where the map says
+TagLocalizer::Options CornerNoiseOnly() {
+  TagLocalizer::Options o;
+  o.tag_sigma_m = o.tag_sigma_rad = 0.0;
+  return o;
+}
+
 TEST(TagLocalizerTest, MultiTagPoseFromProjectedCorners) {
   for (const std::string model : {"radial-tangential", "equidistant"}) {
     const EurocSensor cam = Camera(model);
@@ -142,7 +149,7 @@ TEST(TagLocalizerTest, CovarianceMatchesCornerNoise) {
   // 0.5 px corner noise (the floor), 400 trials: the spread of the poses
   // matches the covariance the localizer reports (NEES ~ 6)
   const EurocSensor cam = Camera("radial-tangential");
-  TagLocalizer loc(Wall(), kSize, cam);
+  TagLocalizer loc(Wall(), kSize, cam, CornerNoiseOnly());
   const Pose T_wc = CameraAt(Vec3(0.2, 0.1, 1.1), 8.0);
   const Pose truth = T_wc * cam.T_BS.inverse();
   const auto clean = Project(loc, T_wc, cam, {1, 2, 3});
@@ -187,7 +194,7 @@ TEST(TagLocalizerTest, PositionWithAKnownRotation) {
   // rotation known the position is not
   for (const std::string model : {"radial-tangential", "equidistant"}) {
     const EurocSensor cam = Camera(model);
-    TagLocalizer loc(Wall(), kSize, cam);
+    TagLocalizer loc(Wall(), kSize, cam, CornerNoiseOnly());
     const Pose T_wc = CameraAt(Vec3(0.2, -0.7, 1.1), 2.0);
     const Pose truth = T_wc * cam.T_BS.inverse();
     const auto clean = Project(loc, T_wc, cam, {1});
@@ -230,9 +237,68 @@ TEST(TagLocalizerTest, PositionWithAKnownRotation) {
   }
 }
 
+TEST(TagLocalizerTest, CovarianceCoversMisplacedTags) {
+  // Tags hung 1 cm and 1 deg off the map, which the localizer doesn't know:
+  // the poses' spread matches the covariance once it is told how well they
+  // are hung, and is far outside it without
+  const EurocSensor cam = Camera("radial-tangential");
+  const Pose T_wc = CameraAt(Vec3(0.2, 0.1, 1.1), 8.0);
+  const Pose truth = T_wc * cam.T_BS.inverse();
+  constexpr double kM = 0.01, kRad = 0.01745;
+  TagLocalizer::Options told;
+  told.tag_sigma_m = kM;
+  told.tag_sigma_rad = kRad;
+  told.max_ambiguity = 1.0;
+  const TagLocalizer::Options untold = CornerNoiseOnly();
+  const TagLocalizer map(Wall(), kSize, cam, told);
+  const TagLocalizer naive(Wall(), kSize, cam, untold);
+  cv::RNG rng(9);
+  auto noise = [&rng](double s) {
+    return Vec3(rng.gaussian(s), rng.gaussian(s), rng.gaussian(s));
+  };
+  double nees = 0.0, naive_nees = 0.0, position = 0.0;
+  int n = 0, positions = 0;
+  for (int k = 0; k < 300; ++k) {
+    auto hung = Wall();
+    for (auto& [id, T] : hung) {
+      Vec6 xi;
+      xi << noise(kRad), noise(kM);
+      T = T * ExpSE3(xi);
+    }
+    const TagLocalizer world(hung, kSize, cam);
+    auto dets = Project(world, T_wc, cam, {1, 2, 3});
+    for (auto& d : dets) {
+      for (auto& c : d.corners) {
+        c.x += rng.gaussian(0.5);
+        c.y += rng.gaussian(0.5);
+      }
+    }
+    const auto a = map.Localize(5, dets), b = naive.Localize(5, dets);
+    if (a.measurement && b.measurement) {
+      const Vec6 e = LogSE3(a.measurement->T_world_body.inverse() * truth);
+      nees += e.dot(a.measurement->covariance.ldlt().solve(e));
+      naive_nees += e.dot(b.measurement->covariance.ldlt().solve(e));
+      ++n;
+    }
+    const auto p = map.LocalizePosition(5, {dets[1]}, truth.linear());
+    if (p) {
+      const Vec3 e = p->p_world_body - truth.translation();
+      position += e.dot(p->covariance.ldlt().solve(e));
+      ++positions;
+    }
+  }
+  ASSERT_GT(n, 250);
+  ASSERT_GT(positions, 250);
+  EXPECT_GT(nees / n, 3.0);
+  EXPECT_LT(nees / n, 8.0);
+  EXPECT_GT(naive_nees / n, 2.0 * nees / n);
+  EXPECT_GT(position / positions, 1.5);
+  EXPECT_LT(position / positions, 4.5);
+}
+
 TEST(TagLocalizerTest, YawSigmaGrowsWithDistanceAndShrinksWithTags) {
   const EurocSensor cam = Camera("radial-tangential");
-  TagLocalizer loc(Wall(), kSize, cam);
+  TagLocalizer loc(Wall(), kSize, cam, CornerNoiseOnly());
   auto sigma_deg = [&](double x, const std::vector<int>& ids) {
     const Pose T_wc = CameraAt(Vec3(x, 0.1, 1.1), 0.0);
     const auto r = loc.Localize(5, Project(loc, T_wc, cam, ids));

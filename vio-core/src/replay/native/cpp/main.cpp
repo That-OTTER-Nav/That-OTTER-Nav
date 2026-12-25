@@ -22,9 +22,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <fstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include <Eigen/Geometry>
 #include <opencv2/core/utility.hpp>
 
 #include "vio/replay/Kitti.h"
@@ -58,7 +61,22 @@ void Usage() {
       "  --vibration NAME     with --degrade-imu: none or swerve (FRC logs)\n"
       "  --out PATH           trajectory, TUM format (default: none)\n"
       "  --max-frames N       stop after N frames\n"
-      "  --no-gt-start        do not start at the ground-truth pose\n"
+      "  --gt-start           start at the ground-truth pose and velocity, "
+      "which no\n"
+      "                       robot has (default: level from the IMU, place "
+      "from tags)\n"
+      "  --start-error M,YAW,TILT  start with a wrong pose (m, deg, deg)\n"
+      "  --compute-ms N       skip frames as a computer that needs N ms per "
+      "frame\n"
+      "                       would\n"
+      "  --camera-delay-ms N  stamp images N ms late\n"
+      "  --camera-jitter-ms N stamp each image late by a random time, mean N\n"
+      "  --camera-delay-step-ms N  N ms later still in the second half\n"
+      "  --fusion KEY=VALUE   set one filter field (field_sigma_m, "
+      "time_offset_sigma\n"
+      "                       ...)\n"
+      "  --out-dir DIR        write estimate.csv and timing.csv (pvbench's "
+      "format)\n"
       "  --tags               AprilTag field poses from field.json (both "
       "modes)\n"
       "  --tag-gyro-yaw DEG   mode vio with --tags: a lone tag with an "
@@ -69,6 +87,8 @@ void Usage() {
       "180:\n"
       "                       ambiguous tags only; 0: off)\n"
       "  --tag-trace PATH     per-detection CSV of the tag poses\n"
+      "  --tag-sigma M,DEG    how far each tag may be off its place on the "
+      "map\n"
       "  --map-sigma M        map error added to tag poses (m, default 0)\n"
       "  --vo KEY=VALUE       set one VoConfig field (bools: 0 or 1); may be\n"
       "                       repeated; applies after --config, --baseline\n"
@@ -119,7 +139,17 @@ void PrintResult(const vio::ReplayResult& r,
                 r.rpe.translation.rmse, r.rpe.rotation.rmse * 57.29578,
                 r.rpe.drift_percent);
   }
+  if (r.skipped_frames > 0) {
+    std::printf("LIVE %d frames skipped at %.0f ms per frame\n",
+                r.skipped_frames, options.compute_ms);
+  }
+  if (options.fusion.time_offset_sigma > 0.0) {
+    std::printf("OFFSET image time = stamp %+.2f ms (+-%.2f)\n",
+                r.time_offset_ms, r.time_offset_sigma_ms);
+  }
   if (options.tags) {
+    std::printf("TAGS first fix after %.2f s; scored from there\n",
+                r.first_fix_s);
     std::printf(
         "TAGS %d frames with a known tag: %d applied, %d rejected, %d "
         "re-anchored, %d refused by the localizer; %.1f ms/frame\n",
@@ -142,6 +172,50 @@ void PrintResult(const vio::ReplayResult& r,
   }
 }
 
+// pvbench's mode contract (devTools/bench/pvbench/modes.py)
+void WriteBench(const std::string& dir, const vio::ReplayResult& r) {
+  std::ofstream est(dir + "/estimate.csv"), ms(dir + "/timing.csv");
+  if (!est || !ms) throw std::runtime_error("cannot write to " + dir);
+  est << "#timestamp [ns],p_x,p_y,p_z,q_w,q_x,q_y,q_z\n";
+  ms << "#timestamp [ns],latency_ms\n";
+  for (size_t i = 0; i < r.trajectory.size(); ++i) {
+    const auto& s = r.trajectory[i];
+    const Eigen::Quaterniond q(s.pose.linear());
+    const vio::Vec3 p = s.pose.translation();
+    char buf[256];
+    std::snprintf(buf, sizeof(buf), "%lld,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f",
+                  static_cast<long long>(s.timestamp_ns), p.x(), p.y(), p.z(),
+                  q.w(), q.x(), q.y(), q.z());
+    est << buf << '\n';
+    ms << s.timestamp_ns << ',' << r.latency_ms[i] << '\n';
+  }
+}
+
+bool SetFusion(vio::Eskf::Options& o, const std::string& key, double value) {
+  if (key == "field_sigma_m") {
+    o.field_sigma_m = value;
+  } else if (key == "field_sigma_rad") {
+    o.field_sigma_rad = value;
+  } else if (key == "field_correlation_s") {
+    o.field_correlation_s = value;
+  } else if (key == "field_soft_gate") {
+    o.field_soft_gate = value;
+  } else if (key == "consistent_relocalize") {
+    o.consistent_relocalize = value != 0.0;
+  } else if (key == "relocalize_after_rejections") {
+    o.relocalize_after_rejections = static_cast<int>(value);
+  } else if (key == "time_offset_sigma") {
+    o.time_offset_sigma = value;
+  } else if (key == "time_offset_walk") {
+    o.time_offset_walk = value;
+  } else if (key == "time_offset_initial") {
+    o.time_offset_initial = value;
+  } else {
+    return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -149,7 +223,7 @@ int main(int argc, char** argv) {
     Usage();
     return 2;
   }
-  std::string dataset_dir, out_path;
+  std::string dataset_dir, out_path, out_dir;
   bool bundle_adjustment = false, has_config = false;
   std::vector<std::string> vo_fields;
   vio::ReplayOptions options;
@@ -208,6 +282,14 @@ int main(int argc, char** argv) {
       options.tag_gyro_yaw_deg = std::atof(next().c_str());
     } else if (a == "--tag-trace") {
       options.tag_trace_path = next();
+    } else if (a == "--tag-sigma") {
+      double deg = 0.0;
+      if (std::sscanf(next().c_str(), "%lf,%lf",
+                      &options.tag_options.tag_sigma_m, &deg) != 2) {
+        std::fprintf(stderr, "--tag-sigma needs M,DEG\n");
+        return 2;
+      }
+      options.tag_options.tag_sigma_rad = deg / 57.29577951308232;
     } else if (a == "--map-sigma") {
       options.tag_options.map_sigma_m = std::atof(next().c_str());
     } else if (a == "--map-reuse") {
@@ -219,7 +301,35 @@ int main(int argc, char** argv) {
     } else if (a == "--vo") {
       vo_fields.push_back(next());
     } else if (a == "--no-gt-start") {
-      options.start_at_ground_truth = false;
+      options.start_at_ground_truth = false;  // the default
+    } else if (a == "--gt-start") {
+      options.start_at_ground_truth = true;
+    } else if (a == "--start-error") {
+      if (std::sscanf(next().c_str(), "%lf,%lf,%lf", &options.start_error_m,
+                      &options.start_error_yaw_deg,
+                      &options.start_error_tilt_deg) != 3) {
+        std::fprintf(stderr, "--start-error needs M,YAW_DEG,TILT_DEG\n");
+        return 2;
+      }
+    } else if (a == "--compute-ms") {
+      options.compute_ms = std::atof(next().c_str());
+    } else if (a == "--camera-delay-ms") {
+      options.camera_delay_ms = std::atof(next().c_str());
+    } else if (a == "--camera-jitter-ms") {
+      options.camera_jitter_ms = std::atof(next().c_str());
+    } else if (a == "--camera-delay-step-ms") {
+      options.camera_delay_step_ms = std::atof(next().c_str());
+    } else if (a == "--fusion") {
+      const std::string field = next();
+      const size_t eq = field.find('=');
+      if (eq == std::string::npos ||
+          !SetFusion(options.fusion, field.substr(0, eq),
+                     std::atof(field.c_str() + eq + 1))) {
+        std::fprintf(stderr, "--fusion: no such field: %s\n", field.c_str());
+        return 2;
+      }
+    } else if (a == "--out-dir") {
+      out_dir = next();
     } else if (a == "-h" || a == "--help") {
       Usage();
       return 0;
@@ -267,6 +377,7 @@ int main(int argc, char** argv) {
     const vio::ReplayResult r = vio::RunReplay(dataset, options);
     std::fprintf(stderr, "\n");
     if (!out_path.empty()) vio::WriteTum(out_path, r.trajectory);
+    if (!out_dir.empty()) WriteBench(out_dir, r);
     PrintResult(r, options);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "vioReplay: %s\n", e.what());

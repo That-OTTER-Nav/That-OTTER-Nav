@@ -148,6 +148,8 @@ def run(replay: str, root: Path, out: Path, seq: str, mode: str, arm: str, args)
     path = out / f"{seq.replace('/', '_')}.{mode}.{arm}.txt"
     if not path.exists():
         cmd = [replay, str(root / seq), "--mode", mode, "--threads", "1"]
+        # As ABLATION.md was measured; an arm's own --no-gt-start comes later and wins
+        cmd += ["--gt-start"]
         cmd += ["--baseline", *args]
         if mode == "vio":
             cmd += ["--imu-noise-scale", "10"]

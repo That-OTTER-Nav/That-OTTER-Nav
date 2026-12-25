@@ -69,6 +69,12 @@ class TagLocalizer {
     double max_rms_px = 4.0;
     // Added to the position covariance: the map's own error (m, 1 sigma)
     double map_sigma_m = 0.0;
+    // How far each tag may be off its place on the map, 1 sigma: moved (m) and
+    // turned (rad). Independent between tags, shared by a tag's four corners,
+    // so it does not average out over them: a turned tag moves the camera's
+    // position by that angle times the distance, and more tags in view help.
+    double tag_sigma_m = 0.01;
+    double tag_sigma_rad = 0.01745;  // 1 deg
   };
 
   // tags: id -> field-from-tag pose (WPILib tag frame: x out of the face)
@@ -89,7 +95,19 @@ class TagLocalizer {
   // Tags in a grayscale image, after the margin and hamming filters
   std::vector<TagDetection> Detect(const cv::Mat& gray) const;
 
+  // How well the known tags are seen: what a tag pose's error may depend on
+  struct View {
+    double distance_m = 0.0;   // to the nearest tag
+    double edge_px = 0.0;      // mean tag edge, of the largest tag
+    double incidence_deg = 0;  // angle off the tag's normal, same tag
+    double spread_px = 0.0;    // largest distance between any two corners
+    double radius = 0.0;       // farthest corner from the principal point, as
+                               // a share of the half diagonal
+    double margin = 0.0;       // weakest decision margin
+  };
+
   struct Result {
+    View view;
     std::optional<PoseMeasurement> measurement;
     int detections = 0;  // after the filters
     int known = 0;       // of those, in the layout
@@ -121,6 +139,8 @@ class TagLocalizer {
  private:
   std::vector<cv::Point2d> Normalize(const std::vector<cv::Point2d>& px) const;
   // Field corners and pixels of the tags in the layout; returns their ids
+  View Describe(const Pose& T_world_cam,
+                const std::vector<TagDetection>& detections) const;
   std::vector<int> KnownCorners(const std::vector<TagDetection>& detections,
                                 std::vector<Vec3>* world,
                                 std::vector<cv::Point2d>* px) const;

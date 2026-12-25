@@ -28,7 +28,7 @@ Results against published VIO systems, and PhotonVision's tag detector against N
 A mode turns a dataset into `estimate.csv` (body pose in the dataset's world frame, the WPILib
 field for FRC data, same columns as the ground truth) and optionally `timing.csv` (per-frame
 latency). External modes are commands in [modes.yaml](modes.yaml), with `{dataset}` and `{out}`
-substituted; vio-core's replay runner goes there once it builds. Built-in baselines:
+substituted; vio-core's `vioReplay` is there as `vio_a`, `vio_b` and their `_tags` versions. Built-in baselines:
 
 | Mode | What it is |
 |---|---|
@@ -62,7 +62,8 @@ Why the gyro is only a fallback for yaw: [BENCHMARKS.md](BENCHMARKS.md#gyro-yaw-
    Detection takes most of the time and is cached in `results/tag_gyro/<dataset>/_tags/`.
    `tags.json` next to each estimate counts the frames that took their yaw from the gyro.
 3. Run VIO on the same datasets: `vioReplay DATASET --mode vio --imu-noise-scale 10 --tags`.
-   Like the two modes above it starts at the ground-truth pose and uses IMU noise x 10.
+   It starts without ground truth: unplaced until its first tag, and scored from there. The two
+   modes above still set the gyro's zero at the true start heading, which favours them slightly.
 4. Compare the SE(3)-aligned ATE (`metrics.json`: `ate`, `se3_aligned`), as BENCHMARKS.md does, and
    the field error, which is what a robot acts on. Add the rows to `benchmarks/odometry.csv`.
 
@@ -76,11 +77,14 @@ Check: `euroc_V1_01_easy_tags` gives a field error of 0.122 m (`tag_imu`) and 0.
 python -m pvbench.simlib run D:/frc-sim-library/v3 --out results/simlib --replay PATH/TO/vioReplay --jobs 8
 python -m pvbench.simlib score D:/frc-sim-library/v3 --out results/simlib
 python -m pvbench.yawtrust D:/frc-sim-library/v3 --out results/simlib
+python -m pvbench.tagtrust --help
 ```
 
 The library isn't in the repository: copy it, or render it again with `devTools/sim`. `--steps`
 picks parts: `tags` (detections, simulated IMUs, tag baselines), `yaw` (`gyro_tags` and
-`wheels_tags_yaw`, after `tags`), `ours` (VIO and VO). `VIO_PRESETS` must point at
+`wheels_tags_yaw`, after `tags`), `ours` (VIO and VO, plus `vio_tags_drop`, which drops ambiguous
+tags). `tagtrust` reads the tag traces that `ours` saves and shows which factors (distance, speed,
+turning, vibration...) make tags worse than their stated uncertainty. `VIO_PRESETS` must point at
 `vio-core/imu-presets.json`. Every simulation gets nine device models driven by its own motion,
 vibration and hits (`frcsim/imudevices.py`). Runs whose path jumps are scored up to the jump.
 

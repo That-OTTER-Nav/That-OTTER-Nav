@@ -21,6 +21,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -72,6 +73,15 @@ void Residuals(const Pose& T_wb, const Pose& T_bc,
     (*r)[2 * i] = p.x() / p.z() - obs[i].x;
     (*r)[2 * i + 1] = p.y() / p.z() - obs[i].y;
   }
+}
+
+// The corners of tag k (four from 4 k on) with the tag moved by xi, a right
+// perturbation [rot; trans] of its map pose
+std::vector<Vec3> MoveTag(std::vector<Vec3> world, size_t k, const Pose& tag,
+                          const Vec6& xi) {
+  const Pose moved = tag * ExpSE3(xi) * tag.inverse();
+  for (size_t i = 4 * k; i < 4 * k + 4; ++i) world[i] = moved * world[i];
+  return world;
 }
 
 // Camera position in the field from normalized observations, with its rotation
@@ -245,6 +255,43 @@ std::vector<cv::Point2d> TagLocalizer::Normalize(
   return out;
 }
 
+TagLocalizer::View TagLocalizer::Describe(
+    const Pose& T_world_cam,
+    const std::vector<TagDetection>& detections) const {
+  View v;
+  v.distance_m = v.margin = std::numeric_limits<double>::infinity();
+  std::vector<cv::Point2d> px;
+  const cv::Point2d center(camera_.intrinsics[2], camera_.intrinsics[3]);
+  const double half =
+      0.5 * std::hypot(camera_.width, static_cast<double>(camera_.height));
+  for (const auto& d : detections) {
+    const auto it = tags_.find(d.id);
+    if (it == tags_.end()) continue;
+    const Vec3 ray = T_world_cam.translation() - it->second.translation();
+    v.distance_m = std::min(v.distance_m, ray.norm());
+    v.margin = std::min(v.margin, d.decision_margin);
+    double edge = 0.0;
+    for (int i = 0; i < 4; ++i) {
+      edge += 0.25 * cv::norm(d.corners[i] - d.corners[(i + 1) % 4]);
+      px.push_back(d.corners[i]);
+      v.radius = std::max(v.radius, cv::norm(d.corners[i] - center) / half);
+    }
+    if (edge > v.edge_px) {
+      v.edge_px = edge;
+      v.incidence_deg =
+          std::acos(std::clamp(it->second.linear().col(0).dot(ray.normalized()),
+                               -1.0, 1.0)) *
+          180.0 / std::numbers::pi;
+    }
+  }
+  for (size_t i = 0; i < px.size(); ++i) {
+    for (size_t j = 0; j < i; ++j) {
+      v.spread_px = std::max(v.spread_px, cv::norm(px[i] - px[j]));
+    }
+  }
+  return v;
+}
+
 std::vector<int> TagLocalizer::KnownCorners(
     const std::vector<TagDetection>& detections, std::vector<Vec3>* world,
     std::vector<cv::Point2d>* px) const {
@@ -266,7 +313,8 @@ std::optional<PositionMeasurement> TagLocalizer::LocalizePosition(
     const Mat3& R_world_body) const {
   std::vector<Vec3> world;
   std::vector<cv::Point2d> px;
-  if (KnownCorners(detections, &world, &px).empty()) return std::nullopt;
+  const std::vector<int> ids = KnownCorners(detections, &world, &px);
+  if (ids.empty()) return std::nullopt;
   const std::vector<cv::Point2d> obs = Normalize(px);
   Mat3 JtJ;
   double e2 = 0.0;
@@ -299,6 +347,24 @@ std::optional<PositionMeasurement> TagLocalizer::LocalizePosition(
       std::max(options_.corner_sigma_px / fx_, std::sqrt(e2 / dof));
   m.covariance = sigma * sigma * JtJ.inverse() +
                  Mat3::Identity() * options_.map_sigma_m * options_.map_sigma_m;
+  if (options_.tag_sigma_m > 0.0 || options_.tag_sigma_rad > 0.0) {
+    const std::vector<Vec3> mapped = world;
+    for (size_t k = 0; k < ids.size(); ++k) {
+      Eigen::Matrix<double, 3, 6> A;
+      for (int i = 0; i < 6; ++i) {
+        Vec6 xi = Vec6::Zero();
+        xi[i] = eps;
+        Vec3 plus, minus;
+        world = MoveTag(mapped, k, tags_.at(ids[k]), xi);
+        const bool ok = solve(R_world_body, &plus);
+        world = MoveTag(mapped, k, tags_.at(ids[k]), -xi);
+        if (!ok || !solve(R_world_body, &minus)) return std::nullopt;
+        A.col(i) = (plus - minus) / (2 * eps) *
+                   (i < 3 ? options_.tag_sigma_rad : options_.tag_sigma_m);
+      }
+      m.covariance += A * A.transpose();
+    }
+  }
   m.covariance = 0.5 * (m.covariance + m.covariance.transpose()).eval();
   return m;
 }
@@ -398,6 +464,26 @@ TagLocalizer::Result TagLocalizer::Localize(
     return res;
   }
   Mat6 cov = sigma * sigma * lu.inverse();
+  if (options_.tag_sigma_m > 0.0 || options_.tag_sigma_rad > 0.0) {
+    // Each tag's placement error, carried through the least-squares solution
+    const Eigen::MatrixXd solve = lu.inverse() * J.transpose();
+    for (size_t k = 0; k < ids.size(); ++k) {
+      Eigen::MatrixXd Jt(m, 6);
+      for (int i = 0; i < 6; ++i) {
+        Vec6 xi = Vec6::Zero();
+        xi[i] = eps;
+        Eigen::VectorXd rp, rm;
+        Residuals(T_wb, T_bc, MoveTag(world, k, tags_.at(ids[k]), xi), obs,
+                  &rp);
+        Residuals(T_wb, T_bc, MoveTag(world, k, tags_.at(ids[k]), -xi), obs,
+                  &rm);
+        Jt.col(i) = (rp - rm) / (2 * eps) *
+                    (i < 3 ? options_.tag_sigma_rad : options_.tag_sigma_m);
+      }
+      const Eigen::Matrix<double, 6, 6> A = solve * Jt;
+      cov += A * A.transpose();
+    }
+  }
   if (options_.map_sigma_m > 0.0) {
     // The map's error, in the body frame (the update's translation part)
     cov.bottomRightCorner<3, 3>() +=
@@ -406,6 +492,7 @@ TagLocalizer::Result TagLocalizer::Localize(
   cov = 0.5 * (cov + cov.transpose()).eval();
   const Vec3 up = T_wb.linear().transpose() * Vec3::UnitZ();
   res.yaw_sigma = std::sqrt(up.dot(cov.topLeftCorner<3, 3>() * up));
+  res.view = Describe(Rigid(T_wb * T_bc), detections);
   res.measurement = PoseMeasurement{timestamp_ns, T_wb, cov};
   return res;
 }

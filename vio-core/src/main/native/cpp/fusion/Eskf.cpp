@@ -15,6 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -31,10 +32,20 @@
 namespace vio {
 
 namespace {
-constexpr int P = 0, V = 3, TH = 6, BG = 9, BA = 12, PC = 15, THC = 18;
+constexpr int P = 0, V = 3, TH = 6, BG = 9, BA = 12, PC = 15, THC = 18, TD = 21;
 const Vec3 kGravityWorld(0.0, 0.0, -kGravity);
 // A gap in the IMU stream longer than this is not integrated across
-constexpr double kMaxImuGap = 0.5;  // s
+constexpr double kMaxImuGap = 0.5;      // s
+constexpr double kMaxTimeOffset = 0.1;  // s
+// The time offset shows only in motion. Below both of these the robot counts as
+// not moving, and images say nothing about it: what the gyro still reads is
+// vibration, and taking that for motion makes the filter sure of a wrong
+// offset.
+constexpr double kOffsetMinRate = 0.1;   // rad/s
+constexpr double kOffsetMinSpeed = 0.1;  // m/s
+// The turn rate the offset is multiplied by is averaged over about this long,
+// for the same reason
+constexpr double kRateFilter = 0.02;  // s
 }  // namespace
 
 Eskf::Options Eskf::Options::FromPreset(const ImuPreset& preset) {
@@ -66,18 +77,25 @@ Eskf::Options Eskf::Options::FromPreset(const ImuPreset& preset) {
 
 Eskf::Eskf(const Options& options) : options_(options) {}
 
-void Eskf::InitializeFromGravity(int64_t timestamp_ns, const Vec3& mean_accel) {
+void Eskf::InitializeFromGravity(int64_t timestamp_ns, const Vec3& mean_accel,
+                                 double accel_std) {
   // Rotate the measured "up" onto world +z, then remove the yaw
   Mat3 R =
       Eigen::Quaterniond::FromTwoVectors(mean_accel.normalized(), Vec3::UnitZ())
           .toRotationMatrix();
   R = Eigen::AngleAxisd(-Yaw(R), Vec3::UnitZ()).toRotationMatrix() * R;
   Mat6 cov = Mat6::Zero();
-  cov.diagonal() << 1e-4, 1e-4, 1e-8, 1e-8, 1e-8, 1e-8;
+  // What the readings show beyond gravity could as well tilt the mean
+  const double excess = std::hypot(accel_std, mean_accel.norm() - kGravity);
+  const bool still = excess < 0.3;
+  const double tilt = still ? 0.01 : std::fmin(0.01 + excess / kGravity, 0.5);
+  cov.diagonal() << tilt * tilt, tilt * tilt, 1e-8, 1e-8, 1e-8, 1e-8;
   Pose T = Pose::Identity();
   T.linear() = R;
   Initialize(timestamp_ns, T, Vec3::Zero(), cov);
-  P_.block<3, 3>(V, V) = Mat3::Identity() * 1e-4;
+  // An accelerometer cannot tell standing from moving steadily: the speed
+  // stays open (2 m/s) until the first VO motion measures it
+  P_.block<3, 3>(V, V) = Mat3::Identity() * 4.0;
   ClonePose();
 }
 
@@ -98,6 +116,10 @@ void Eskf::Initialize(int64_t timestamp_ns, const Pose& T_world_body,
                            options_.gyro_initial_bias;
   P_.block<3, 3>(BA, BA) = Mat3::Identity() * options_.accel_initial_bias *
                            options_.accel_initial_bias;
+  td_ = options_.time_offset_initial;
+  P_(TD, TD) = options_.time_offset_sigma * options_.time_offset_sigma;
+  has_image_ = false;
+  has_field_ = false;
   initialized_ = true;
   localized_ = false;
   rejections_ = 0;
@@ -111,25 +133,41 @@ void Eskf::ResetPose(int64_t timestamp_ns, const Pose& T_world_body,
     return;
   }
   const Vec3 bg = bg_, ba = ba_;
+  const double td = td_, P_td = P_(TD, TD);
   const Mat3 P_bg = P_.block<3, 3>(BG, BG), P_ba = P_.block<3, 3>(BA, BA);
   Initialize(timestamp_ns, T_world_body, velocity, pose_covariance);
   bg_ = bg;
   ba_ = ba;
+  td_ = td;
+  P_(TD, TD) = P_td;
   P_.block<3, 3>(BG, BG) = P_bg;
   P_.block<3, 3>(BA, BA) = P_ba;
 }
 
 void Eskf::Propagate(const ImuSample& s) {
   if (!initialized_ || !s.has_gyro || !s.has_accel) return;
+  // The readings are samples, not averages: over the interval between two of
+  // them, take their mean. Holding the later one would put the IMU half an
+  // interval ahead of the camera.
+  const bool between =
+      has_sample_ && s.timestamp_ns > last_sample_.timestamp_ns &&
+      (s.timestamp_ns - last_sample_.timestamp_ns) * 1e-9 <= kMaxImuGap;
+  const Vec3 gyro = between ? Vec3(0.5 * (last_sample_.gyro + s.gyro)) : s.gyro;
+  const Vec3 accel =
+      between ? Vec3(0.5 * (last_sample_.accel + s.accel)) : s.accel;
   last_sample_ = s;
   has_sample_ = true;
   const double dt = static_cast<double>(s.timestamp_ns - timestamp_ns_) * 1e-9;
   if (dt <= 0.0) return;  // out of order or repeated: ignored
   timestamp_ns_ = s.timestamp_ns;
-  if (dt > kMaxImuGap) return;  // a dropout: do not integrate across it
+  if (dt > kMaxImuGap) {  // a dropout: do not integrate across it
+    rate_ = gyro;
+    return;
+  }
+  rate_ += (gyro - rate_) * (1.0 - std::exp(-dt / kRateFilter));
 
-  const Vec3 w = s.gyro - bg_;
-  const Vec3 a = s.accel - ba_;
+  const Vec3 w = gyro - bg_;
+  const Vec3 a = accel - ba_;
   const Mat3 R0 = R_;
   const Vec3 acc_world = R0 * a + kGravityWorld;
   p_ += v_ * dt + 0.5 * acc_world * dt * dt;
@@ -161,39 +199,91 @@ void Eskf::Propagate(const ImuSample& s) {
                           options_.gyro_bias_random_walk * dt;
   Q.block<3, 3>(BA, BA) = Mat3::Identity() * options_.accel_bias_random_walk *
                           options_.accel_bias_random_walk * dt;
+  if (options_.time_offset_sigma > 0.0) {
+    Q(TD, TD) = options_.time_offset_walk * options_.time_offset_walk * dt;
+  }
   P_ = F * P_ * F.transpose() + Q;
-  P_ = 0.5 * (P_ + P_.transpose());
+  P_ = 0.5 * (P_ + P_.transpose()).eval();
+}
+
+int64_t Eskf::ImageTime(int64_t stamp_ns) const {
+  return stamp_ns + static_cast<int64_t>(std::llround(td_ * 1e9));
+}
+
+bool Eskf::OffsetShows() const {
+  return has_image_ && options_.time_offset_sigma > 0.0 &&
+         ((rate_ - bg_).norm() > kOffsetMinRate || v_.norm() > kOffsetMinSpeed);
+}
+
+double Eskf::timeOffsetSigma() const { return std::sqrt(P_(TD, TD)); }
+
+void Eskf::PropagateToImage(int64_t stamp_ns) {
+  image_stamp_ns_ = stamp_ns;
+  has_image_ = true;
+  PropagateTo(ImageTime(stamp_ns));
+}
+
+void Eskf::ImagePose(Vec3* p, Mat3* R) const {
+  *p = p_;
+  *R = R_;
+  if (!has_image_ || options_.time_offset_sigma <= 0.0) return;
+  // An update that moved the time offset moved the image's time with it
+  const double lag =
+      static_cast<double>(ImageTime(image_stamp_ns_) - timestamp_ns_) * 1e-9;
+  *p += v_ * lag;
+  *R = ClosestRotation(R_ * ExpSO3((rate_ - bg_) * lag));
 }
 
 void Eskf::PropagateTo(int64_t timestamp_ns) {
   if (!has_sample_ || timestamp_ns <= timestamp_ns_) return;
-  ImuSample s = last_sample_;
+  // The next reading isn't here yet: hold the last one, without making it
+  // look newer than it is
+  const ImuSample last = last_sample_;
+  ImuSample s = last;
   s.timestamp_ns = timestamp_ns;
   Propagate(s);
+  last_sample_ = last;
 }
 
 void Eskf::ClonePose() {
-  p_clone_ = p_;
-  R_clone_ = R_;
+  ImagePose(&p_clone_, &R_clone_);
   clone_timestamp_ns_ = timestamp_ns_;
   // P' = J P J^T: the clone's error is a copy of the pose's error
   Cov J = Cov::Zero();
   J.topLeftCorner<15, 15>().setIdentity();
   J.block<3, 3>(PC, P).setIdentity();
   J.block<3, 3>(THC, TH).setIdentity();
+  // ... taken at a time that is itself uncertain (Li and Mourikis, "Online
+  // temporal calibration for camera-IMU systems", IJRR 2014)
+  J(TD, TD) = 1.0;
+  if (OffsetShows()) {
+    J.block<3, 1>(PC, TD) = v_;
+    J.block<3, 1>(THC, TD) = rate_ - bg_;
+  }
   P_ = J * P_ * J.transpose();
 }
 
 template <int M>
 UpdateResult Eskf::Update(const Eigen::Matrix<double, M, 1>& r,
                           const Eigen::Matrix<double, M, kN>& H,
-                          const Eigen::Matrix<double, M, M>& Rm, double gate) {
+                          const Eigen::Matrix<double, M, M>& R, double gate,
+                          double soft_gate) {
   using MatM = Eigen::Matrix<double, M, M>;
-  const MatM S = H * P_ * H.transpose() + Rm;
-  const auto ldlt = S.ldlt();
-  const double d2 = r.dot(ldlt.solve(r));
+  const MatM HPH = H * P_ * H.transpose();
+  MatM Rm = R;
+  auto ldlt = MatM(HPH + Rm).ldlt();
+  double d2 = r.dot(ldlt.solve(r));
   last_nis_ = d2;
-  if (!std::isfinite(d2) || d2 > gate) return UpdateResult::kRejected;
+  if (!std::isfinite(d2) || d2 < 0.0 || d2 > gate * soft_gate) {
+    return UpdateResult::kRejected;
+  }
+  // Past the gate but not far: raise the covariance until it passes
+  for (int i = 0; i < 20 && d2 > gate; ++i) {
+    Rm *= std::fmax(d2 / gate, 1.05);
+    ldlt = MatM(HPH + Rm).ldlt();
+    d2 = r.dot(ldlt.solve(r));
+  }
+  if (d2 > gate) return UpdateResult::kRejected;
   const Eigen::Matrix<double, kN, M> K =
       P_ * H.transpose() * ldlt.solve(MatM::Identity());
   Inject(K * r);
@@ -211,12 +301,16 @@ void Eskf::Inject(const Eigen::Matrix<double, kN, 1>& dx) {
   ba_ += dx.segment<3>(BA);
   p_clone_ += dx.segment<3>(PC);
   R_clone_ = ClosestRotation(R_clone_ * ExpSO3(dx.segment<3>(THC)));
+  td_ = std::clamp(td_ + dx(TD), -kMaxTimeOffset, kMaxTimeOffset);
 }
 
 UpdateResult Eskf::UpdateRelativePose(const Pose& motion, const Mat6& cov) {
   // Predicted motion from the clone: Z = T_clone^-1 T
-  const Mat3 Zr = R_clone_.transpose() * R_;
-  const Vec3 zt = R_clone_.transpose() * (p_ - p_clone_);
+  Vec3 p;
+  Mat3 R;
+  ImagePose(&p, &R);
+  const Mat3 Zr = R_clone_.transpose() * R;
+  const Vec3 zt = R_clone_.transpose() * (p - p_clone_);
   Pose Z = Pose::Identity();
   Z.linear() = Zr;
   Z.translation() = zt;
@@ -225,14 +319,25 @@ UpdateResult Eskf::UpdateRelativePose(const Pose& motion, const Mat6& cov) {
   Eigen::Matrix<double, 6, kN> H = Eigen::Matrix<double, 6, kN>::Zero();
   H.block<3, 3>(0, TH).setIdentity();
   H.block<3, 3>(0, THC) = -Zr.transpose();
-  H.block<3, 3>(3, P) = R_.transpose();
-  H.block<3, 3>(3, PC) = -R_.transpose();
+  H.block<3, 3>(3, P) = R.transpose();
+  H.block<3, 3>(3, PC) = -R.transpose();
   H.block<3, 3>(3, THC) = Zr.transpose() * Hat(zt);
+  if (OffsetShows()) {
+    H.block<3, 1>(0, TD) = rate_ - bg_;
+    H.block<3, 1>(3, TD) = R.transpose() * v_;
+  }
   UpdateResult result = Update<6>(r, H, cov, kChi2Gate6);
   if (result != UpdateResult::kRejected) {
     relative_rejections_ = 0;
   } else if (++relative_rejections_ >= options_.relocalize_after_rejections &&
              timestamp_ns_ > clone_timestamp_ns_) {
+    // A wrong camera time offset looks just like this: every motion disagrees
+    // with the IMU. Take it as unknown again and learn it anew.
+    if (options_.time_offset_sigma > 0.0) {
+      P_.row(TD).setZero();
+      P_.col(TD).setZero();
+      P_(TD, TD) = options_.time_offset_sigma * options_.time_offset_sigma;
+    }
     // Recover. Velocity: the motion's mean over the interval, in the world.
     const double dt = (timestamp_ns_ - clone_timestamp_ns_) * 1e-9;
     v_ = R_clone_ * motion.translation() / dt;
@@ -295,6 +400,15 @@ Vec3 StationaryDetector::meanGyro() const {
   return window_.empty() ? sum : Vec3(sum / window_.size());
 }
 
+double StationaryDetector::Vibration() const {
+  if (window_.size() < 2) return 0.0;
+  double sum = 0.0;
+  for (size_t i = 1; i < window_.size(); ++i) {
+    sum += (window_[i].accel - window_[i - 1].accel).squaredNorm();
+  }
+  return std::sqrt(0.5 * sum / (window_.size() - 1));
+}
+
 bool StationaryDetector::IsStationary() const {
   // Need most of a window
   if (window_.size() < 10 ||
@@ -325,12 +439,34 @@ UpdateResult Eskf::UpdateFieldPose(const PoseMeasurement& m) {
     Relocalize(m);
     return UpdateResult::kRelocalized;
   }
-  const Vec6 r = LogSE3(pose().inverse() * m.T_world_body);
+  Pose T = Pose::Identity();
+  {
+    Vec3 p;
+    Mat3 R;
+    ImagePose(&p, &R);
+    T.linear() = R;
+    T.translation() = p;
+  }
+  const Vec6 r = LogSE3(T.inverse() * m.T_world_body);
   Eigen::Matrix<double, 6, kN> H = Eigen::Matrix<double, 6, kN>::Zero();
   H.block<3, 3>(0, TH).setIdentity();
-  H.block<3, 3>(3, P) = R_.transpose();
-  const UpdateResult result = Update<6>(r, H, m.covariance, kChi2Gate6);
+  H.block<3, 3>(3, P) = T.linear().transpose();
+  if (OffsetShows()) {
+    H.block<3, 1>(0, TD) = rate_ - bg_;
+    H.block<3, 1>(3, TD) = T.linear().transpose() * v_;
+  }
+  Mat6 cov = m.covariance;
+  cov.diagonal().head<3>().array() += std::pow(options_.field_sigma_rad, 2);
+  cov.diagonal().tail<3>().array() += std::pow(options_.field_sigma_m, 2);
+  const UpdateResult result = Update<6>(r, H, cov / FieldWeight(), kChi2Gate6,
+                                        options_.field_soft_gate);
   if (result == UpdateResult::kRejected) {
+    if (options_.consistent_relocalize && rejections_ > 0 &&
+        !AgreesWithRejected(m)) {
+      rejections_ = 0;  // a different error than the last one: start over
+    }
+    last_rejected_ = m;
+    pose_at_rejected_ = T;
     if (++rejections_ >= options_.relocalize_after_rejections) {
       Relocalize(m);
       return UpdateResult::kRelocalized;
@@ -338,20 +474,51 @@ UpdateResult Eskf::UpdateFieldPose(const PoseMeasurement& m) {
     return result;
   }
   rejections_ = 0;
+  last_field_ns_ = timestamp_ns_;
+  has_field_ = true;
   ClonePose();
   return result;
+}
+
+double Eskf::FieldWeight() const {
+  if (options_.field_correlation_s <= 0.0 || !has_field_) return 1.0;
+  const double dt = static_cast<double>(timestamp_ns_ - last_field_ns_) * 1e-9;
+  return std::clamp(dt / options_.field_correlation_s, 1e-3, 1.0);
+}
+
+bool Eskf::AgreesWithRejected(const PoseMeasurement& m) const {
+  // The motion between the two field poses against the filter's own motion.
+  // Their errors are what tells them apart: 0.3 m and 5 deg is well past a
+  // good pair's noise and far below what a misread tag does.
+  const Pose measured = last_rejected_.T_world_body.inverse() * m.T_world_body;
+  const Pose moved = pose_at_rejected_.inverse() * pose();
+  const Vec6 e = LogSE3(measured.inverse() * moved);
+  return e.head<3>().norm() < 0.09 && e.tail<3>().norm() < 0.3;
 }
 
 UpdateResult Eskf::UpdateFieldPosition(const PositionMeasurement& m) {
   if (!localized_) return UpdateResult::kRejected;
   // The measured position moves with the rotation it was solved with, so an
   // attitude error shows up in it: r = z(R) - p
-  const Vec3 r = m.p_world_body - p_;
+  Vec3 p;
+  Mat3 R;
+  ImagePose(&p, &R);
+  const Vec3 r = m.p_world_body - p;
   Eigen::Matrix<double, 3, kN> H = Eigen::Matrix<double, 3, kN>::Zero();
   H.block<3, 3>(0, P).setIdentity();
   H.block<3, 3>(0, TH) = -m.d_rotation;
-  const UpdateResult result = Update<3>(r, H, m.covariance, kChi2Gate3);
-  if (result == UpdateResult::kApplied) ClonePose();
+  if (OffsetShows()) {
+    H.block<3, 1>(0, TD) = v_ - m.d_rotation * (rate_ - bg_);
+  }
+  const Mat3 cov =
+      m.covariance + Mat3::Identity() * std::pow(options_.field_sigma_m, 2);
+  const UpdateResult result = Update<3>(r, H, cov / FieldWeight(), kChi2Gate3,
+                                        options_.field_soft_gate);
+  if (result == UpdateResult::kApplied) {
+    last_field_ns_ = timestamp_ns_;
+    has_field_ = true;
+    ClonePose();
+  }
   return result;
 }
 
@@ -367,7 +534,11 @@ void Eskf::Relocalize(const PoseMeasurement& m) {
   p_ = A * p_ + t;
   v_ = A * v_;
   R_ = ClosestRotation(A * R_);
-  P_.block<3, 3>(V, V) = A * P_.block<3, 3>(V, V) * A.transpose();
+  // The velocity turns with the world, and so do its correlations with
+  // everything else: rotating its own block alone leaves a matrix that is no
+  // covariance (negative variances in some directions)
+  P_.block<3, kN>(V, 0) = (A * P_.block<3, kN>(V, 0)).eval();
+  P_.block<kN, 3>(0, V) = (P_.block<kN, 3>(0, V) * A.transpose()).eval();
 
   // Open up position and yaw (about world z, in the local attitude frame)
   const Vec3 z_local = R_.transpose() * Vec3::UnitZ();
@@ -378,6 +549,25 @@ void Eskf::Relocalize(const PoseMeasurement& m) {
   }
   P_.block<3, 3>(P, P) = Mat3::Identity() * 100.0;
   P_.block<3, 3>(TH, TH) += 10.0 * z_local * z_local.transpose();
+  if (options_.consistent_relocalize && localized_) {
+    // Tags that agree with each other but not with the filter's vertical: it
+    // started on a moving robot, or lost its attitude. Give up the tilt, and
+    // with it the velocity and accelerometer bias it corrupted.
+    const Vec3 up = m.T_world_body.linear().transpose() * Vec3::UnitZ();
+    const Vec3 e = z_local.cross(up);
+    const double s2 = P_.block<3, 3>(TH, TH).trace() - 10.0 +
+                      m.covariance.topLeftCorner<3, 3>().trace() + 1e-4;
+    if (e.squaredNorm() > kChi2Gate3 * s2) {
+      for (const int k : {V, TH, BA}) {
+        P_.block<3, kN>(k, 0).setZero();
+        P_.block<kN, 3>(0, k).setZero();
+      }
+      P_.block<3, 3>(V, V) = Mat3::Identity() * 4.0;
+      P_.block<3, 3>(TH, TH) = Mat3::Identity() * 10.0;
+      P_.block<3, 3>(BA, BA) = Mat3::Identity() * options_.accel_initial_bias *
+                               options_.accel_initial_bias;
+    }
+  }
   ClonePose();
 
   const Vec6 r = LogSE3(pose().inverse() * m.T_world_body);
@@ -388,6 +578,8 @@ void Eskf::Relocalize(const PoseMeasurement& m) {
   ClonePose();
   localized_ = true;
   rejections_ = 0;
+  last_field_ns_ = timestamp_ns_;
+  has_field_ = true;
 }
 
 Pose Eskf::pose() const {

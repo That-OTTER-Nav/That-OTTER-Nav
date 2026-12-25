@@ -323,11 +323,11 @@ TEST(StereoRectifierTest, RejectsALeftHandedPair) {
                std::invalid_argument);
 }
 
-// The whole replay path on a synthetic dataset written in the EuRoC layout:
-// render, simulate an IMU, write, read back, rectify, run modes a and b,
-// and score against the ground truth.
-TEST(ReplayTest, ReplaysASyntheticEurocDataset) {
-  TempDir dir("vio-replay");
+constexpr double kFps = 30.0;
+
+// A synthetic dataset in the EuRoC layout: a rendered room, a simulated IMU
+void WriteSyntheticDataset(const std::string& dir, double seconds,
+                           bool ground_truth) {
   const test::Room room;
   const test::Path path;
   const test::StereoRig rig;
@@ -342,10 +342,8 @@ TEST(ReplayTest, ReplaysASyntheticEurocDataset) {
   imu0.gyroscope_random_walk = preset.model.gyro_bias_random_walk;
   imu0.accelerometer_noise_density = preset.model.accel_noise_density;
   imu0.accelerometer_random_walk = preset.model.accel_bias_random_walk;
-  constexpr double kSeconds = 4.0, kFps = 30.0;
   {
-    EurocWriter writer(dir.path().string(),
-                       Camera(rig.camera, rig.BodyFromLeftOptical()),
+    EurocWriter writer(dir, Camera(rig.camera, rig.BodyFromLeftOptical()),
                        Camera(rig.camera, T_right), imu0,
                        R"({"format": "photonvision-vio-dataset", "version": 1,
  "source": "vio-core ReplayTest", "license": "GPL-3.0", "seed": 1,
@@ -353,7 +351,7 @@ TEST(ReplayTest, ReplaysASyntheticEurocDataset) {
  "imu_model": "systemcore", "notes": "rendered room, Lissajous path"})");
     ImuSimulator sim(preset, 1);
     const double imu_dt = 1.0 / preset.model.rate_hz;
-    for (int i = 0; i * imu_dt <= kSeconds + 0.1; ++i) {
+    for (int i = 0; i * imu_dt <= seconds + 0.1; ++i) {
       const double t = i * imu_dt;
       const Pose T = path.At(t);
       writer.AddImu(sim.Sample(
@@ -362,19 +360,29 @@ TEST(ReplayTest, ReplaysASyntheticEurocDataset) {
           SpecificForce(T.linear(), path.AccelerationWorld(t)),
           Yaw(T.linear())));
     }
-    for (int k = 0; k <= kSeconds * kFps; ++k) {
+    for (int k = 0; k <= seconds * kFps; ++k) {
       const double t = k / kFps;
       const int64_t t_ns = std::llround(t * 1e9) + 1'000'000'000;
       const Pose T = path.At(t);
       writer.AddFrame(t_ns, rig.Render(room, T, false),
                       rig.Render(room, T, true));
       constexpr double h = 1e-4;
+      if (!ground_truth) continue;
       writer.AddGroundTruth(
           {t_ns, T,
            Vec3((path.At(t + h).translation() - path.At(t - h).translation()) /
                 (2 * h))});
     }
   }
+}
+
+// The whole replay path on a synthetic dataset written in the EuRoC layout:
+// render, simulate an IMU, write, read back, rectify, run modes a and b,
+// and score against the ground truth.
+TEST(ReplayTest, ReplaysASyntheticEurocDataset) {
+  TempDir dir("vio-replay");
+  constexpr double kSeconds = 4.0;
+  WriteSyntheticDataset(dir.path().string(), kSeconds, true);
 
   const EurocDataset dataset(dir.path().string());
   ASSERT_EQ(dataset.frames().size(), static_cast<size_t>(kSeconds * kFps + 1));
@@ -384,6 +392,7 @@ TEST(ReplayTest, ReplaysASyntheticEurocDataset) {
   ReplayOptions options;
   options.vo.pixel_sigma = 0.15;  // rendered images, as StereoOdometryTest
   options.presets_path = kPresets;
+  options.start_at_ground_truth = true;
   const ReplayResult vo = RunReplay(dataset, options);
   options.mode = ReplayOptions::Mode::kVio;
   const ReplayResult vio = RunReplay(dataset, options);
@@ -409,6 +418,49 @@ TEST(ReplayTest, ReplaysASyntheticEurocDataset) {
   const std::string tum = (dir.path() / "vio.tum").string();
   WriteTum(tum, vio.trajectory);
   EXPECT_EQ(ReadTum(tum).size(), vio.trajectory.size());
+}
+
+// What a robot would have: cutting off the rest of the recording, and taking
+// away the ground truth, changes nothing about the poses up to there.
+TEST(ReplayTest, UsesNeitherTheFutureNorTheGroundTruth) {
+  TempDir full_dir("vio-replay-full"), cut_dir("vio-replay-cut");
+  WriteSyntheticDataset(full_dir.path().string(), 2.0, true);
+  WriteSyntheticDataset(cut_dir.path().string(), 1.0, false);
+  const EurocDataset full(full_dir.path().string());
+  const EurocDataset cut(cut_dir.path().string());
+  ASSERT_FALSE(full.groundTruth().empty());
+  ASSERT_TRUE(cut.groundTruth().empty());
+  for (const auto mode :
+       {ReplayOptions::Mode::kVo, ReplayOptions::Mode::kVio}) {
+    ReplayOptions options;
+    options.mode = mode;
+    options.presets_path = kPresets;
+    options.fusion.time_offset_sigma = 0.005;
+    const ReplayResult a = RunReplay(full, options);
+    const ReplayResult b = RunReplay(cut, options);
+    ASSERT_GT(b.trajectory.size(), 20u);
+    ASSERT_GT(a.trajectory.size(), b.trajectory.size());
+    for (size_t i = 0; i < b.trajectory.size(); ++i) {
+      ASSERT_EQ(a.trajectory[i].timestamp_ns, b.trajectory[i].timestamp_ns);
+      ASSERT_EQ((a.trajectory[i].pose.matrix() - b.trajectory[i].pose.matrix())
+                    .norm(),
+                0.0)
+          << "frame " << i;
+    }
+  }
+}
+
+TEST(ReplayTest, ASlowComputerSkipsFrames) {
+  TempDir dir("vio-replay-slow");
+  WriteSyntheticDataset(dir.path().string(), 2.0, true);
+  const EurocDataset dataset(dir.path().string());
+  ReplayOptions options;
+  options.compute_ms = 50.0;  // 30 fps: every frame takes 1.5 frames
+  const ReplayResult r = RunReplay(dataset, options);
+  EXPECT_NEAR(r.frames, 2.0 / 0.050, 2.0);
+  EXPECT_EQ(r.frames + r.skipped_frames,
+            static_cast<int>(dataset.frames().size()));
+  EXPECT_LT(r.ate.rmse, 0.05);
 }
 
 }  // namespace

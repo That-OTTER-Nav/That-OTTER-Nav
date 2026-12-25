@@ -14,6 +14,18 @@ Status of [PLAN.md](../PLAN.md) Phase 3. Most results come from synthetic data (
 | 8. Mode c | ✅ | `vio/fusion/VisionMeasurement.h` |
 | 9. RK3588S optimization | ⏸ deferred until there's a baseline to optimize against | |
 
+## Live-data audit and filter fixes (2026-12-25)
+
+The method, evidence and rejected ideas are in [docs/vio-methods.pdf](docs/vio-methods.pdf). In short:
+
+- Replay starts without ground truth (`--gt-start` restores the old start) and levels itself only on past readings. A test replays a recording with the future and the ground truth removed and requires identical poses.
+- Moving into the field frame now rotates the velocity's cross-covariances too. Before, the covariance became invalid and tagged runs could diverge (PennCOSYVIO bs: 16.5 m).
+- Tags may be 1 cm and 1° out of place, propagated through PnP.
+- After 5 rejected tags in a row that agree with each other, the filter re-anchors on them, and relearns tilt, velocity and accelerometer bias if they disagree with its vertical.
+- The camera's time offset is a filter state, learned only while moving and relearned when the filter is lost. It is near-constant by design: random per-frame lag can't be repaired by it, so images need capture timestamps.
+
+Tables below this section were measured before these changes. Current numbers: [BENCHMARKS.md](../devTools/bench/BENCHMARKS.md).
+
 ## IMU presets
 
 `imu-presets.json` is read by both the C++ simulator and the Python dataset tools. The same seed gives the same stream in both, and on MSVC and GCC: a test pins identical golden values in C++ and pytest.

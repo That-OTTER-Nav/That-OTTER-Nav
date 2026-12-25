@@ -20,8 +20,10 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "vio/StereoConfig.h"
+#include "vio/fusion/Fusion.h"
 #include "vio/replay/Euroc.h"
 #include "vio/replay/Metrics.h"
 #include "vio/tags/TagLocalizer.h"
@@ -53,9 +55,36 @@ struct ReplayOptions {
   // to the filter's accelerometer noise. "none": no vibration.
   std::string vibration = "none";
   int max_frames = 0;  // 0: all
-  // Start at the ground-truth pose (and velocity), when there is one;
-  // otherwise mode b levels itself from the first 0.2 s of IMU
-  bool start_at_ground_truth = true;
+  // Everything below runs as it would live: at each frame the estimator has
+  // the images and IMU readings up to then, its calibration and the tag map,
+  // and never the ground truth. The exception is this switch, for comparing
+  // with older results: start at the ground-truth pose and velocity. Without
+  // it, mode b levels itself from the IMU readings before its first frame
+  // (0.2 s of them) and the first tags give the place on the field.
+  bool start_at_ground_truth = false;
+  // Start this far from the pose the start would otherwise have, already
+  // taken as the place on the field: a robot told the wrong starting pose.
+  // Position (m, along x), heading and tilt (deg).
+  double start_error_m = 0.0;
+  double start_error_yaw_deg = 0.0;
+  double start_error_tilt_deg = 0.0;
+  // A slower computer: each frame takes this long, and frames that are
+  // replaced by a newer one meanwhile are never seen, as with a live camera.
+  // 0: every frame, however long it takes.
+  double compute_ms = 0.0;
+  // Stamp the images this much later than they were taken (ms), to test
+  // fusion.time_offset_sigma
+  double camera_delay_ms = 0.0;
+  // Images stamped when they arrive instead of when they were taken, over a
+  // link whose lag varies: each stamp is late by a random time (exponential,
+  // with this mean, so with occasional long ones), and the second half of the
+  // run by this much more
+  double camera_jitter_ms = 0.0;
+  double camera_delay_step_ms = 0.0;
+  // Filter settings for mode b on top of the IMU's noise (only the field_*,
+  // consistent_relocalize, relocalize_after_rejections and time_offset_*
+  // fields are used)
+  Eskf::Options fusion;
   std::function<void(int frame, int frames)> progress;
   // Optional per-frame CSV (mode b): time, VO and filter state, ground truth
   std::string trace_path;
@@ -87,7 +116,14 @@ struct KittiDrift {
 };
 
 struct ReplayResult {
-  Trajectory trajectory;  // body poses in the world frame
+  // Body poses in the world frame, each as known at its own frame. With tags:
+  // from the first one on, since before it there is no place on the field.
+  Trajectory trajectory;
+  std::vector<double> latency_ms;  // compute, one per pose in `trajectory`
+  double first_fix_s = 0.0;        // with tags: the wait for that first one
+  int skipped_frames = 0;          // compute_ms
+  double time_offset_ms = 0.0;     // estimated, and its 1 sigma
+  double time_offset_sigma_ms = 0.0;
   int frames = 0;
   int pnp_failures = 0;
   int rejected_updates = 0;  // mode b: VO motions the filter gated out

@@ -1,6 +1,10 @@
 # External modes for pvbench (see pvbench/modes.py for the contract). Each command runs with
 # {dataset} and {out} substituted and must write {out}/estimate.csv (and optionally timing.csv).
-# vio-core's replay runner goes here once it builds, e.g.:
+# {vioReplay} is vio-core's replay tool: $VIO_REPLAY, else the newest build in vio-core/build/install.
 #
-# vio_a:  {command: ["../../vio-core/build/vio-replay", "--mode", "a", "{dataset}", "{out}"]}
-# vio_b:  {command: ["../../vio-core/build/vio-replay", "--mode", "b", "{dataset}", "{out}"]}
+# These run as on a robot: no ground truth, the IMU read only up to each frame, and with tags the
+# place on the field comes from the first one seen. a: cameras only. b: cameras and IMU.
+vio_a: {command: ["{vioReplay}", "{dataset}", "--mode", "vo", "--out-dir", "{out}"]}
+vio_b: {command: ["{vioReplay}", "{dataset}", "--mode", "vio", "--imu-noise-scale", "10", "--out-dir", "{out}"]}
+vio_a_tags: {command: ["{vioReplay}", "{dataset}", "--mode", "vo", "--tags", "--out-dir", "{out}"]}
+vio_b_tags: {command: ["{vioReplay}", "{dataset}", "--mode", "vio", "--imu-noise-scale", "10", "--tags", "--out-dir", "{out}"]}

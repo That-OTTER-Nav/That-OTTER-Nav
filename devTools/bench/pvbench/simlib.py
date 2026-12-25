@@ -409,7 +409,10 @@ def run_one(src, out, tmp, exe, steps):
                 if d == log["drawn_imu"]:
                     replay(exe, ds, est / "vio_no_map" / f"{d}.txt", [*vio, "--no-gt-start", "--no-map-reuse"])
                     if (ds / "field.json").exists():
-                        replay(exe, ds, est / "vio_tags" / f"{d}.txt", [*vio, "--tags"])
+                        tags = [*vio, "--no-gt-start", "--tags"]
+                        trace = est / "vio_tags" / f"{d}.trace.csv"  # for pvbench.tagtrust
+                        replay(exe, ds, est / "vio_tags" / f"{d}.txt", [*tags, "--tag-trace", str(trace)])
+                        replay(exe, ds, est / "vio_tags_drop" / f"{d}.txt", [*tags, "--tag-gyro-yaw", "0"])
             replay(exe, work / raw[0], est / "vo" / "none.txt", ["--mode", "vo", "--no-gt-start"])
         log["steps"] = sorted({*log.get("steps", []), *todo})
         est.mkdir(parents=True, exist_ok=True)
@@ -463,7 +466,7 @@ def score_file(path, gt, frames, field_frame, window):
             "rpe_1s_m": (r.get("trans_m") or {}).get("rmse"), "rpe_1s_deg": (r.get("rot_deg") or {}).get("rmse")}
 
 
-FIELD_FRAME = ("gyro_tags", "wheels_tags", "wheels_tags_yaw", "wheels", "imu_tags", "vio_tags")
+FIELD_FRAME = ("gyro_tags", "wheels_tags", "wheels_tags_yaw", "wheels", "imu_tags", "vio_tags", "vio_tags_drop")
 
 
 def score_one(src, out):
@@ -490,6 +493,7 @@ SYSTEMS = {
     "vio": "Ours (VIO)",
     "vio_no_map": "Ours (VIO), no place recognition",
     "vio_tags": "Gyro + tags + VIO: ours (VIO) + AprilTag map",
+    "vio_tags_drop": "Gyro + tags + VIO, ambiguous lone tags dropped",
     "vo": "Ours (VO)",
     "gyro_tags": "Gyro + tags: PhotonVision, position held between fixes",
     "imu_tags": "Gyro + tags, accelerometer between fixes",

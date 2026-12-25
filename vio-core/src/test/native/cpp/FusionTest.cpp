@@ -25,6 +25,7 @@
 #include <vector>
 
 #include <Eigen/Cholesky>
+#include <Eigen/Eigenvalues>
 #include <gtest/gtest.h>
 
 #include "SyntheticWorld.h"
@@ -62,6 +63,16 @@ Pose Perturb(const Pose& T, double rot_sigma, double trans_sigma, Rng& rng) {
 }
 
 int64_t Ns(double t) { return static_cast<int64_t>(std::llround(t * 1e9)); }
+
+// A still IMU reading for body attitude R, with a gyro bias
+ImuSample StillSample(int64_t t_ns, const Mat3& R, const Vec3& gyro_bias) {
+  ImuSample s;
+  s.timestamp_ns = t_ns;
+  s.has_gyro = s.has_accel = true;
+  s.gyro = gyro_bias;
+  s.accel = R.transpose() * Vec3(0.0, 0.0, kGravity);
+  return s;
+}
 
 struct Errors {
   double position = 0.0;  // m
@@ -299,6 +310,34 @@ TEST(EskfTest, LevelsFromGravityAndMovesIntoTheFieldFrame) {
   EXPECT_LT(Compare(eskf.pose(), wrong).position, 0.05);
 }
 
+// Started while driving at a steady speed, which the accelerometer cannot see:
+// the first VO motions are believed, not gated out
+TEST(EskfTest, StartsOnAMovingRobot) {
+  const Vec3 v(2.5, 0.0, 0.0);
+  Eskf eskf{Eskf::Options{}};
+  eskf.InitializeFromGravity(0, SpecificForce(Mat3::Identity(), Vec3::Zero()));
+  Pose step = Pose::Identity();
+  step.translation() = v * 0.05;
+  int64_t t = 0;
+  for (int k = 0; k < 20; ++k) {
+    for (int i = 0; i < 10; ++i) {
+      t += 5'000'000;
+      eskf.Propagate(StillSample(t, Mat3::Identity(), Vec3::Zero()));
+    }
+    EXPECT_EQ(eskf.UpdateRelativePose(step, Diag6(1e-3, 2e-3)),
+              UpdateResult::kApplied)
+        << k;
+  }
+  EXPECT_LT((eskf.velocity() - v).norm(), 0.05);
+  EXPECT_LT((eskf.pose().translation() - v * 1.0).norm(), 0.05);
+
+  // Shaking says less about which way is up than standing does
+  Eskf calm{Eskf::Options{}}, shaken{Eskf::Options{}};
+  calm.InitializeFromGravity(0, Vec3(0, 0, 9.81), 0.05);
+  shaken.InitializeFromGravity(0, Vec3(0, 0, 9.81), 2.0);
+  EXPECT_GT(shaken.poseCovariance()(0, 0), 10.0 * calm.poseCovariance()(0, 0));
+}
+
 TEST(EskfTest, FieldPositionCorrectsThePositionAndKeepsTheYaw) {
   Eskf eskf{Eskf::Options{}};
   Mat6 cov = Mat6::Identity() * 1e-4;
@@ -353,6 +392,186 @@ TEST(EskfTest, FieldPositionAllowsForTheRotationItWasSolvedWith) {
   EXPECT_LT(corrected_y(lever), 0.01);
 }
 
+// Images stamped 15 ms late: the filter finds it from the motion alone (no
+// tags), and says how well it knows it. When the images then come 60 ms later
+// still, the motions stop fitting, and it learns the offset again.
+TEST(EskfTest, LearnsTheCameraTimeOffset) {
+  const ImuPreset preset = ImuPreset::Load(kPresets, "systemcore");
+  constexpr double kDelay = 0.015;
+  const Mat6 vo_cov = Diag6(kVoRotSigma, kVoTransSigma);
+  for (const auto& [sigma, later] :
+       {std::pair{0.0, 0.0}, std::pair{0.02, 0.0}, std::pair{0.02, 0.06}}) {
+    const test::Path path;
+    ImuSimulator imu(preset, 5);
+    Rng rng(6);
+    Eskf::Options o = Eskf::Options::FromPreset(preset);
+    o.time_offset_sigma = sigma;
+    Eskf eskf(o);
+    eskf.Initialize(0, path.At(0.0), Velocity(path, 0.0),
+                    Mat6::Identity() * 1e-6);
+    const double dt = 1.0 / preset.model.rate_hz;
+    int i = 0;
+    auto propagate = [&](int64_t until) {
+      for (; Ns(i * dt) <= until; ++i) {
+        const double t = i * dt;
+        const Pose T = path.At(t);
+        eskf.Propagate(
+            imu.Sample(Ns(t), path.AngularVelocityBody(t),
+                       SpecificForce(T.linear(), path.AccelerationWorld(t)),
+                       Yaw(T.linear())));
+      }
+    };
+    Pose last = Pose::Identity();
+    for (int k = 0; k < 60 * kFrameRate; ++k) {
+      const double taken = 0.1 + k / kFrameRate;
+      const double delay = kDelay + (k > 20 * kFrameRate ? later : 0.0);
+      const int64_t stamp = Ns(taken + delay);
+      propagate(eskf.ImageTime(stamp));
+      eskf.PropagateToImage(stamp);
+      const Pose truth = path.At(taken);
+      if (k == 0) {
+        eskf.ClonePose();
+      } else {
+        eskf.UpdateRelativePose(
+            Perturb(last.inverse() * truth, kVoRotSigma, kVoTransSigma, rng),
+            vo_cov);
+      }
+      last = truth;
+    }
+    if (later > 0.0) {
+      // Most of the way back in 40 s of gentle motion
+      EXPECT_NEAR(eskf.timeOffset(), -(kDelay + later), 0.4 * later);
+    } else if (sigma > 0.0) {
+      EXPECT_NEAR(eskf.timeOffset(), -kDelay, 0.002);
+      EXPECT_LT(eskf.timeOffsetSigma(), 0.002);
+      EXPECT_LT(std::abs(eskf.timeOffset() + kDelay),
+                5.0 * eskf.timeOffsetSigma());
+    } else {
+      EXPECT_EQ(eskf.timeOffset(), 0.0);
+    }
+  }
+}
+
+// Standing on a shaking robot, the images say nothing about the time offset:
+// the filter must not grow sure of one (it did, from vibration in the gyro,
+// and then threw away the motions that would have corrected it)
+TEST(EskfTest, StandingStillTeachesNoTimeOffset) {
+  Eskf::Options o;
+  o.gyro_noise_density = 1.7e-3;
+  Eskf eskf(o);
+  eskf.Initialize(0, Pose::Identity(), Vec3::Zero(), Mat6::Identity() * 1e-6);
+  Rng rng(12);
+  int64_t t = 0;
+  for (int k = 0; k < 200; ++k) {
+    for (int i = 0; i < 10; ++i) {
+      t += 5'000'000;
+      ImuSample s = StillSample(t, Mat3::Identity(), Vec3::Zero());
+      s.gyro += 0.04 * rng.Normal3();
+      eskf.Propagate(s);
+    }
+    eskf.PropagateToImage(t);
+    if (k == 0) {
+      eskf.ClonePose();
+    } else {
+      eskf.UpdateRelativePose(Pose::Identity(), Diag6(1e-3, 1e-3));
+    }
+  }
+  EXPECT_LT(std::abs(eskf.timeOffset()), 0.002);
+  EXPECT_GT(eskf.timeOffsetSigma(), 0.9 * o.time_offset_sigma);
+}
+
+// A robot told the wrong starting pose, tilt included: tags that agree with
+// each other put it right
+TEST(EskfTest, ConsistentTagsCorrectABadStart) {
+  Eskf::Options o;
+  o.consistent_relocalize = true;
+  Eskf eskf(o);
+  Pose wrong = Pose::Identity();
+  wrong.linear() = ExpSO3(Vec3(0.35, 0.0, 1.5));  // 20 deg of tilt
+  wrong.translation() = Vec3(4.0, -2.0, 0.0);
+  eskf.Initialize(0, wrong, Vec3::Zero(), Mat6::Identity() * 1e-6);
+  eskf.MarkLocalized();
+  const Mat6 tag_cov = Diag6(0.01, 0.03);
+  Rng rng(7);
+  int64_t t = 0;
+  for (int k = 0; k < 60; ++k) {
+    for (int i = 0; i < 10; ++i) {
+      t += 5'000'000;
+      eskf.Propagate(StillSample(t, Mat3::Identity(), Vec3::Zero()));
+    }
+    eskf.UpdateRelativePose(Pose::Identity(), Diag6(1e-3, 2e-3));
+    eskf.UpdateFieldPose(
+        {t, Perturb(Pose::Identity(), 0.01, 0.03, rng), tag_cov});
+  }
+  EXPECT_LT(eskf.pose().translation().norm(), 0.05);
+  EXPECT_LT(LogSO3(eskf.pose().linear()).norm(), 0.03);
+  EXPECT_LT(eskf.velocity().norm(), 0.1);
+}
+
+// The first tag turns the start-up frame into the field's. The covariance has
+// to stay one through that turn (it did not, and later updates then moved the
+// biases by nonsense), whatever the angle.
+TEST(EskfTest, CovarianceSurvivesMovingIntoTheFieldFrame) {
+  for (const double yaw : {0.0, 0.7, 2.5, -1.6}) {
+    const ImuPreset preset = ImuPreset::Load(kPresets, "systemcore");
+    const test::Path path;
+    ImuSimulator imu(preset, 8);
+    Rng rng(9);
+    Eskf::Options o = Eskf::Options::FromPreset(preset);
+    o.accel_initial_bias = 0.2;  // unknown, so tied to tilt and velocity
+    o.gyro_initial_bias = 0.1;
+    Eskf eskf(o);
+    eskf.Initialize(0, path.At(0.0), Velocity(path, 0.0), Diag6(0.02, 1e-4));
+    Pose field = Pose::Identity();
+    field.linear() = ExpSO3(Vec3(0, 0, yaw));
+    const double dt = 1.0 / preset.model.rate_hz;
+    Pose last = path.At(0.0);
+    double next = 1.0 / kFrameRate;
+    for (int i = 1; i * dt < 3.0; ++i) {
+      const double t = i * dt;
+      const Pose T = path.At(t);
+      eskf.Propagate(
+          imu.Sample(Ns(t), path.AngularVelocityBody(t),
+                     SpecificForce(T.linear(), path.AccelerationWorld(t)),
+                     Yaw(T.linear())));
+      if (t < next) continue;
+      next += 1.0 / kFrameRate;
+      const UpdateResult r = eskf.UpdateRelativePose(
+          Perturb(last.inverse() * T, kVoRotSigma, kVoTransSigma, rng),
+          Diag6(kVoRotSigma, kVoTransSigma));
+      EXPECT_EQ(r, UpdateResult::kApplied) << "yaw " << yaw << " at " << t;
+      last = T;
+      if (t > 1.0 && !eskf.localized()) {
+        eskf.UpdateFieldPose({Ns(t), field * T, Diag6(0.03, 0.1)});
+        EXPECT_TRUE(eskf.localized());
+      }
+      const Eigen::SelfAdjointEigenSolver<Eskf::Cov> eig(eskf.covariance());
+      ASSERT_GT(eig.eigenvalues().minCoeff(), -1e-9) << "yaw " << yaw;
+    }
+    EXPECT_LT(eskf.gyroBias().norm(), 0.05);
+    EXPECT_LT(eskf.accelBias().norm(), 0.5);
+  }
+}
+
+// Misread tags that put the robot somewhere else each time never move it
+TEST(EskfTest, ScatteredTagsDoNotMoveTheFilter) {
+  for (const bool consistent : {false, true}) {
+    Eskf::Options o;
+    o.consistent_relocalize = consistent;
+    Eskf eskf(o);
+    eskf.Initialize(0, Pose::Identity(), Vec3::Zero(), Mat6::Identity() * 1e-6);
+    eskf.MarkLocalized();
+    bool moved = false;
+    for (int k = 0; k < 20; ++k) {
+      Pose wrong = Pose::Identity();
+      wrong.translation() = Vec3(k % 2 ? 3.0 : -3.0, 1.0 + k, 0.0);
+      moved |= eskf.UpdateFieldPose({0, wrong, Diag6(0.01, 0.03)}) !=
+               UpdateResult::kRejected;
+    }
+    EXPECT_EQ(moved, !consistent);
+  }
+}
+
 TEST(EskfTest, RefusesHeadingOnlyDevices) {
   EXPECT_THROW(Eskf::Options::FromPreset(ImuPreset::Load(kPresets, "pinpoint")),
                std::invalid_argument);
@@ -383,16 +602,6 @@ TEST(EskfTest, DegradesGracefullyWhenTagsAreOccluded) {
   EXPECT_LT(at_occlusion, 0.15);
   EXPECT_LT(worst_hidden, 1.0);  // drifts, but stays usable
   EXPECT_LT(worst_after, 0.15);  // and recovers
-}
-
-// A still IMU reading for body attitude R, with a gyro bias
-ImuSample StillSample(int64_t t_ns, const Mat3& R, const Vec3& gyro_bias) {
-  ImuSample s;
-  s.timestamp_ns = t_ns;
-  s.has_gyro = s.has_accel = true;
-  s.gyro = gyro_bias;
-  s.accel = R.transpose() * Vec3(0.0, 0.0, kGravity);
-  return s;
 }
 
 // The filter believes it is moving at 2 m/s, confidently, while VO says it is
