@@ -79,6 +79,8 @@ void Usage() {
       "                       robot has (default: level from the IMU, place "
       "from tags)\n"
       "  --start-error M,YAW,TILT  start with a wrong pose (m, deg, deg)\n"
+      "  --placed-start M,YAW  tell the estimator where it starts, as robot\n"
+      "                       code would, off by this much (m, deg)\n"
       "  --compute-ms N       skip frames as a computer that needs N ms per "
       "frame\n"
       "                       would\n"
@@ -294,7 +296,12 @@ void ReplayLive(const std::string& dir, const vio::EurocDataset& dataset,
   vio::LiveVio live(config.str());
 
   // What the server answered, by pair
-  std::map<int64_t, vio::Pose> recorded;
+  const bool tags = wpi::json::parse(config.str()).contains("tags");
+  struct Answer {
+    vio::Pose T;
+    bool on_field;
+  };
+  std::map<int64_t, Answer> recorded;
   auto pose = [](const wpi::json& j) {
     const auto v = j.at("pose").get<std::vector<double>>();
     vio::Pose T = vio::Pose::Identity();
@@ -309,7 +316,9 @@ void ReplayLive(const std::string& dir, const vio::EurocDataset& dataset,
     const auto j = wpi::json::parse(line, nullptr, false);
     if (j.is_discarded()) continue;  // cut short when the power went
     if (j.value("status", "") == "running" && j.contains("pose")) {
-      recorded[j.at("pairNs").get<int64_t>()] = pose(j);
+      // Older recordings do not say: then only tags could place the robot
+      recorded[j.at("pairNs").get<int64_t>()] = {pose(j),
+                                                 j.value("onField", tags)};
     }
   }
 
@@ -321,18 +330,48 @@ void ReplayLive(const std::string& dir, const vio::EurocDataset& dataset,
     est << "#timestamp [ns],p_x,p_y,p_z,q_w,q_x,q_y,q_z\n";
     ms << "#timestamp [ns],latency_ms\n";
   }
+  // What robot code said, with the pair it was given before
+  struct FieldPose {
+    int64_t pair_ns, stamp_ns, id;
+    vio::Pose T;
+    double position_sigma, yaw_sigma;
+  };
+  std::vector<FieldPose> told;
+  std::ifstream field_poses(dir + "/live/field_poses.csv");
+  for (std::string line; std::getline(field_poses, line);) {
+    long long pair, stamp, id;
+    double x, y, z, qw, qx, qy, qz, s, yaw;
+    if (std::sscanf(line.c_str(),
+                    "%lld,%lld,%lld,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf,%lf", &pair,
+                    &stamp, &id, &x, &y, &z, &qw, &qx, &qy, &qz, &s,
+                    &yaw) != 12) {
+      continue;  // the header, or cut short
+    }
+    vio::Pose T = vio::Pose::Identity();
+    T.translation() = vio::Vec3(x, y, z);
+    T.linear() =
+        Eigen::Quaterniond(qw, qx, qy, qz).normalized().toRotationMatrix();
+    told.push_back({pair, stamp, id, T, s, yaw});
+  }
+  size_t next_told = 0;
+
   const auto& frames = dataset.frames();
   const auto& imu = dataset.imu();
   const size_t n = max_frames > 0 ? std::min<size_t>(max_frames, frames.size())
                                   : frames.size();
   size_t next_imu = 0;
   int running = 0, restarts = 0;
-  std::vector<std::pair<vio::Pose, vio::Pose>> both;  // recorded, now
+  std::vector<std::pair<Answer, Answer>> both;  // recorded, now
   for (size_t k = 0; k < n; ++k) {
     const int64_t stamp = frames[k].timestamp_ns;
     while (next_imu < imu.size() &&
            (imu[next_imu].timestamp_ns <= stamp || !live.Ready(stamp))) {
       live.AddImu(imu[next_imu++]);
+    }
+    for (; next_told < told.size() && told[next_told].pair_ns <= stamp;
+         ++next_told) {
+      const FieldPose& p = told[next_told];
+      live.SetFieldPose(p.id, p.stamp_ns, p.T, p.position_sigma, p.yaw_sigma);
     }
     const auto j = wpi::json::parse(
         live.Process(stamp, dataset.Left(frames[k]), dataset.Right(frames[k])));
@@ -353,7 +392,9 @@ void ReplayLive(const std::string& dir, const vio::EurocDataset& dataset,
          << j.value("computeMs", 0.0) << '\n';
     }
     const auto it = recorded.find(stamp);
-    if (it != recorded.end()) both.emplace_back(it->second, now);
+    if (it != recorded.end()) {
+      both.emplace_back(it->second, Answer{now, j.at("onField").get<bool>()});
+    }
   }
   std::printf("LIVE %zu pairs, %d with a pose, %d restarts\n", n, running,
               restarts);
@@ -361,14 +402,19 @@ void ReplayLive(const std::string& dir, const vio::EurocDataset& dataset,
     std::printf("LIVE the server had no pose to compare with\n");
     return;
   }
-  // Without tags a pose is relative to where VIO started, which may have been
-  // before the recording did: take both from their first common pair
-  const bool tags = wpi::json::parse(config.str()).contains("tags");
-  const vio::Pose T = tags ? vio::Pose::Identity()
-                           : both.front().first * both.front().second.inverse();
+  // On the field the two are in the same frame. Otherwise a pose is relative to
+  // where VIO started, which may have been before the recording did: take both
+  // from their first common pair
+  vio::Pose T = vio::Pose::Identity();
   std::vector<double> metres, degrees;
-  for (const auto& [then, now] : both) {
-    const vio::Pose d = then.inverse() * T * now;
+  for (size_t i = 0; i < both.size(); ++i) {
+    const auto& [then, now] = both[i];
+    if (i == 0 || then.on_field != both[i - 1].first.on_field ||
+        now.on_field != both[i - 1].second.on_field) {
+      T = then.on_field && now.on_field ? vio::Pose::Identity()
+                                        : then.T * now.T.inverse();
+    }
+    const vio::Pose d = then.T.inverse() * T * now.T;
     metres.push_back(d.translation().norm());
     degrees.push_back(vio::LogSO3(d.linear()).norm() * 57.29577951308232);
   }
@@ -482,6 +528,13 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "--start-error needs M,YAW_DEG,TILT_DEG\n");
         return 2;
       }
+    } else if (a == "--placed-start") {
+      double m = 0.0, yaw = 0.0;
+      if (std::sscanf(next().c_str(), "%lf,%lf", &m, &yaw) != 2) {
+        std::fprintf(stderr, "--placed-start needs M,YAW_DEG\n");
+        return 2;
+      }
+      options.placed_start = {m, yaw};
     } else if (a == "--compute-ms") {
       options.compute_ms = std::atof(next().c_str());
     } else if (a == "--camera-delay-ms") {

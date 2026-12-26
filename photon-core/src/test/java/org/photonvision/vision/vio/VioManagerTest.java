@@ -139,6 +139,10 @@ public class VioManagerTest {
         return (int) ((Map<String, Object>) status.get("stereo")).get("snapshots");
     }
 
+    private static Map<?, ?> frame(Map<String, Object> status) {
+        return status.get("frame") instanceof Map<?, ?> f ? f : Map.of("fieldPoseId", 0);
+    }
+
     private static boolean warns(Map<String, Object> status, String text) {
         return ((List<?>) status.get("warnings")).stream().anyMatch(w -> w.toString().contains(text));
     }
@@ -169,6 +173,17 @@ public class VioManagerTest {
         var frame = (Map<?, ?>) status.get("frame");
         assertEquals("running", frame.get("status"));
         assertNotNull(frame.get("pose"));
+        assertEquals(false, frame.get("onField"));
+
+        // Robot code says where the robot is
+        manager.onFieldPose(
+                new FieldPose(99, MathUtils.wpiNanoTime(), new double[] {3, 2, 0, 0, 0, 0, 1}, 0.05, 0.02));
+        status = showUntil(pictures.get(0), true, s -> frame(s).get("fieldPoseId").equals(99));
+        assertEquals(true, frame(status).get("onField"));
+        var pose = (List<?>) frame(status).get("pose");
+        assertEquals(3, (double) pose.get(0), 0.02);
+        assertEquals(2, (double) pose.get(1), 0.02);
+        assertEquals(1, Math.abs((double) pose.get(6)), 0.01);
 
         // Saving the form keeps the calibration, whatever the browser sends for it
         manager.updateSettings(settings(true));
@@ -197,6 +212,8 @@ public class VioManagerTest {
         var pair = StereoCalibratorTest.pictures().get(0);
         recorder.imu(new long[] {900, 950}, new double[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12.5});
         for (long t = 1000; t < 1005; t++) recorder.pair(t, pair[0], t - 1, t, pair[1], t + 1, t);
+        recorder.fieldPose(
+                1001, new FieldPose(77, 998, new double[] {1, 2, 0, 1, 0, 0, 0}, 0.05, 0.02));
         recorder.result(1000, VioConfigJson.read("{\"status\":\"running\",\"timestampNs\":1007}"), 12);
         recorder.stop();
         recorder.pair(2000, pair[0], 2000, 9, pair[1], 2000, 9); // Too late
@@ -228,6 +245,10 @@ public class VioManagerTest {
         assertEquals(1000, result.get("pairNs").asLong());
         assertEquals(config, VioConfigJson.read(Files.readString(dir.resolve("live/config.json"))));
 
+        assertEquals(
+                "1001,998,77,1.0,2.0,0.0,1.0,0.0,0.0,0.0,0.05,0.02",
+                Files.readAllLines(dir.resolve("live/field_poses.csv")).get(1));
+
         // Listed, packed, deleted
         var listed = VioRecordings.list(root);
         assertEquals(1, listed.size());
@@ -242,7 +263,7 @@ public class VioManagerTest {
                 files++;
             }
         }
-        assertEquals(20, files); // 10 images, 3 sensors with a table each, 3 live, the description
+        assertEquals(21, files); // 10 images, 3 sensors with a table each, 4 live, the description
         for (String name : new String[] {"..", "vio_1/../..", "vio_9", null}) {
             assertThrows(IllegalArgumentException.class, () -> VioRecordings.find(root, name));
         }
@@ -266,6 +287,17 @@ public class VioManagerTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> manager.startStereoCalibration(StereoCalibratorTest.settings()));
+    }
+
+    @Test
+    void looksForAnImuOnThisDevice() throws InterruptedException {
+        // There is none here, and nothing else breaks
+        var s = settings(true);
+        s.mode = VioSettings.Mode.CAMERAS_AND_IMU;
+        s.imuSource = VioSettings.ImuSource.THIS_DEVICE;
+        manager.updateSettings(s);
+        var pair = StereoCalibratorTest.pictures().get(0);
+        showUntil(pair, true, status -> warns(status, "No IMU was found on this device"));
     }
 
     @Test

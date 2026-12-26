@@ -24,6 +24,7 @@ import edu.wpi.first.math.geometry.Rotation3d;
 import edu.wpi.first.math.geometry.Translation3d;
 import edu.wpi.first.networktables.BooleanPublisher;
 import edu.wpi.first.networktables.DoubleArrayPublisher;
+import edu.wpi.first.networktables.IntegerPublisher;
 import edu.wpi.first.networktables.NetworkTable;
 import edu.wpi.first.networktables.NetworkTableInstance;
 import edu.wpi.first.networktables.PubSubOption;
@@ -40,6 +41,7 @@ class VioPublisher implements AutoCloseable {
     private final DoubleArrayPublisher stdDevs;
     private final StructPublisher<Translation3d> velocity;
     private final BooleanPublisher onField;
+    private final IntegerPublisher fieldPoseId;
     private final StringPublisher status;
     private final NetworkTableInstance nt;
 
@@ -50,15 +52,17 @@ class VioPublisher implements AutoCloseable {
         PubSubOption[] all = {
             PubSubOption.sendAll(true), PubSubOption.keepDuplicates(true), PubSubOption.periodic(0.01)
         };
-        // The robot on the field, or from its start without AprilTags
+        // The robot on the field if onField, otherwise from its start
         pose = table.getStructTopic("pose", Pose3d.struct).publish(all);
         // x (m), y (m), heading (rad): the order WPILib's pose estimators take
         stdDevs = table.getDoubleArrayTopic("stdDevs").publish(all);
         // Of the robot's centre, in the pose's frame (m/s)
         velocity = table.getStructTopic("velocity", Translation3d.struct).publish(all);
         onField = table.getBooleanTopic("onField").publish(all);
+        // The last pose from robot code (FieldPoseTopic) that these include, 0 if none
+        fieldPoseId = table.getIntegerTopic("fieldPoseId").publish();
         status = table.getStringTopic("status").publish();
-        onField.set(false);
+        notOnField();
     }
 
     /** Call after the frame it belongs to: it sends everything right away. */
@@ -70,13 +74,15 @@ class VioPublisher implements AutoCloseable {
     /** The pose stops being on the field: before the first tag, or when stopped. */
     void notOnField() {
         onField.set(false);
+        fieldPoseId.set(0);
     }
 
-    void frame(JsonNode f, boolean isOnField) {
+    void frame(JsonNode f) {
         long micros = f.get("timestampNs").asLong() / 1000;
         var p = f.get("pose");
         // The pose goes last: whoever has it, has the rest
-        onField.set(isOnField, micros);
+        fieldPoseId.set(f.path("fieldPoseId").asLong());
+        onField.set(f.path("onField").asBoolean(), micros);
         stdDevs.set(list(f.get("stdDevs")), micros);
         velocity.set(translation(f.get("velocity")), micros);
         pose.set(
@@ -107,6 +113,7 @@ class VioPublisher implements AutoCloseable {
         stdDevs.close();
         velocity.close();
         onField.close();
+        fieldPoseId.close();
         status.close();
     }
 }

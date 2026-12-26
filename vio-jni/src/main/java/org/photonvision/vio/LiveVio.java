@@ -48,6 +48,26 @@ public final class LiveVio implements AutoCloseable {
     }
 
     /**
+     * Where robot code says the robot was at a time, on the field. It is applied once, with the first
+     * images from that time or later, moved along by the motion measured since; the status then has
+     * its id as {@code fieldPoseId}. Nothing happens if the time is too long ago, 2 s or before the
+     * estimator started.
+     *
+     * @param id not 0
+     * @param stampNanos on the images' clock
+     * @param pose x, y, z (m), then the rotation as a quaternion w, x, y, z. Roll and pitch only
+     *     count without an IMU.
+     * @param positionSigma how far off the position may be, 1 sigma (m)
+     * @param yawSigma how far off the heading may be, 1 sigma (rad)
+     * @throws IllegalArgumentException if a value is not finite, or an uncertainty not above 0
+     */
+    public void setFieldPose(
+            long id, long stampNanos, double[] pose, double positionSigma, double yawSigma) {
+        if (handle == 0) throw new IllegalStateException("closed");
+        VioJNI.setFieldPose(handle, id, stampNanos, pose, positionSigma, yawSigma);
+    }
+
+    /**
      * Processes a stereo pair of grayscale images (native addresses of the Mats) and returns the
      * status.
      */

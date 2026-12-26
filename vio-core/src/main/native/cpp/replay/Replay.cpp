@@ -259,6 +259,18 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     wrong.translation().x() += options.start_error_m;
     estimator.OverrideStart(wrong);
   }
+  if (options.placed_start) {
+    const GroundTruth* g = Nearest(gt, t0);
+    if (!g || std::llabs(g->timestamp_ns - t0) >= 20'000'000) {
+      throw std::runtime_error("no ground truth at the first frame");
+    }
+    constexpr double kDeg = std::numbers::pi / 180.0;
+    Pose told = g->T_world_body;
+    told.linear() =
+        ExpSO3(Vec3(0, 0, options.placed_start->second * kDeg)) * told.linear();
+    told.translation().x() += options.placed_start->first;
+    estimator.SetFieldPose(told, 0.05, 2.0 * kDeg);
+  }
   std::vector<double> frame_ms;
   frame_ms.reserve(n);
   double rectify_ms = 0.0, map_ms = 0.0;

@@ -62,7 +62,8 @@ class VioStatus(Enum):
     """No usable IMU readings yet"""
 
     kWaitingForTag = "waitingForTag"
-    """AprilTags are on and none has been seen yet, so the position on the field is unknown"""
+    """AprilTags are on, none has been seen yet and setFieldPose was not used, so the position on the
+    field is unknown"""
 
     kRunning = "running"
     """Giving estimates"""
@@ -106,8 +107,8 @@ class VioEstimate:
     """The robot's velocity in the pose's frame, in meters per second"""
 
     onField: bool
-    """Whether the pose is on the field. False without AprilTags. Never give a pose to a
-    field-relative pose estimator when this is false."""
+    """Whether the pose is on the field: true once an AprilTag was seen or a pose from setFieldPose was
+    applied. Never give a pose to a field-relative pose estimator when this is false."""
 
 
 def _take(values: Deque[Any], time: int) -> Optional[Any]:
@@ -163,6 +164,15 @@ class PhotonVio:
         self._statusTopic = table.getStringTopic("status")
         self._statusSubscriber = self._statusTopic.subscribe("")
 
+        self._fieldPosePublisher = table.getDoubleArrayTopic("fieldPose").publish(
+            ntcore.PubSubOptions(sendAll=True, periodic=0.01)
+        )
+        self._fieldPoseIdTopic = table.getIntegerTopic("fieldPoseId")
+        self._fieldPoseIdSubscriber = self._fieldPoseIdTopic.subscribe(0)
+        # The last setFieldPose: its id, and what it said without the time
+        self._fieldPoseId = 0
+        self._fieldPose: List[float] = []
+
         # Received, but the pose they belong to has not been
         self._stdDevs: Deque[Any] = deque()
         self._velocities: Deque[Any] = deque()
@@ -195,6 +205,60 @@ class PhotonVio:
             self._imuSequence = (self._imuSequence + 1) & 0xFFFF
         self._imuPublisher.set(bytes(data))
         self._instance.flush()
+
+    def setFieldPose(
+        self,
+        robot: Pose3d,
+        positionStdDev: float,
+        headingStdDev: float,
+        timestampSeconds: Optional[float] = None,
+    ) -> None:
+        """Tells VIO where the robot is on the field, so that it does not have to see an AprilTag
+        first. Tags correct the pose from then on. PhotonVision can miss this, because it is still
+        starting or starts over, so repeat it until it was applied, for example in disabledPeriodic::
+
+            if not self.vio.isFieldPoseApplied():
+                self.vio.setFieldPose(startingPose, 0.05, math.radians(2))
+
+        Repeating a pose that was not applied yet does not apply it twice.
+
+        :param robot: The robot's pose on the field, in the blue alliance's coordinates. With an IMU,
+            VIO knows the roll and pitch better and ignores these.
+        :param positionStdDev: How far off the position may be: 1 standard deviation, in meters.
+        :param headingStdDev: How far off the heading may be: 1 standard deviation, in radians.
+        :param timestampSeconds: When the robot was there, on the clock of
+            wpilib.Timer.getFPGATimestamp(), at most 2 seconds ago. By default now.
+        """
+        if not positionStdDev > 0 or not headingStdDev > 0:
+            raise ValueError("The standard deviations must be above zero")
+        q = robot.rotation().getQuaternion()
+        said = [
+            robot.X(),
+            robot.Y(),
+            robot.Z(),
+            q.W(),
+            q.X(),
+            q.Y(),
+            q.Z(),
+            positionStdDev,
+            headingStdDev,
+        ]
+        now = ntcore._now()
+        if self.isFieldPoseApplied() or said != self._fieldPose:
+            # Different after a restart of the robot code too
+            self._fieldPoseId = max(now, self._fieldPoseId + 1)
+            self._fieldPose = said
+        micros = now if timestampSeconds is None else round(timestampSeconds * 1e6)
+        self._fieldPosePublisher.set([float(self._fieldPoseId), float(micros), *said])
+
+    def isFieldPoseApplied(self) -> bool:
+        """Whether VIO's estimates include the pose last given to setFieldPose. False if none was
+        given, and again after VIO starts over."""
+        return (
+            self._fieldPoseId != 0
+            and self._fieldPoseIdTopic.exists()
+            and self._fieldPoseIdSubscriber.get() == self._fieldPoseId
+        )
 
     def getAllUnreadEstimates(self) -> List[VioEstimate]:
         """

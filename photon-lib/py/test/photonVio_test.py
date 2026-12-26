@@ -2,7 +2,14 @@ import ntcore
 import pytest
 from photonlibpy import ImuReading, PhotonVio, VioStatus
 from wpimath.estimator import DifferentialDrivePoseEstimator
-from wpimath.geometry import Pose2d, Pose3d, Rotation2d, Rotation3d, Translation3d
+from wpimath.geometry import (
+    Pose2d,
+    Pose3d,
+    Quaternion,
+    Rotation2d,
+    Rotation3d,
+    Translation3d,
+)
 from wpimath.kinematics import DifferentialDriveKinematics
 
 # Two readings. The same bytes are in the Java and C++ tests, and in photon-core's ImuTopicTest,
@@ -130,6 +137,44 @@ def test_movesAWpilibPoseEstimator(vio, server) -> None:
                 e.estimatedPose.toPose2d(), e.timestampSeconds, e.stdDevs
             )
     assert 0.01 < estimator.getEstimatedPosition().X() < 1
+
+
+def test_tellsVioWhereTheRobotIs(nt, vio) -> None:
+    table = nt.getTable("/photonvision/vio")
+    received = table.getDoubleArrayTopic("fieldPose").subscribe([])
+    robot = Pose3d(1.5, -2.25, 0.125, Rotation3d(Quaternion(0.5, 0.5, -0.5, 0.5)))
+    assert not vio.isFieldPoseApplied()
+    vio.setFieldPose(robot, 0.05, 0.02, 7)
+    first = received.get()[0]
+    assert first > 0
+    # As photon-core's FieldPoseTopicTest reads it
+    assert received.get()[1:] == pytest.approx(
+        [7_000_000, 1.5, -2.25, 0.125, 0.5, 0.5, -0.5, 0.5, 0.05, 0.02]
+    )
+    assert not vio.isFieldPoseApplied()
+
+    # Repeated until it was applied
+    vio.setFieldPose(robot, 0.05, 0.02, 7.02)
+    assert received.get()[:2] == [first, 7_020_000]
+    applied = table.getIntegerTopic("fieldPoseId").publish()
+    applied.set(int(first))
+    assert vio.isFieldPoseApplied()
+
+    # Then it is another one, as a different pose is
+    vio.setFieldPose(robot, 0.05, 0.02, 9)
+    second = received.get()[0]
+    assert second > first
+    assert not vio.isFieldPoseApplied()
+    vio.setFieldPose(Pose3d(), 0.05, 0.02)
+    assert received.get()[0] > second
+
+    # PhotonVision is gone
+    applied.set(int(received.get()[0]))
+    assert vio.isFieldPoseApplied()
+    applied.close()
+    assert not vio.isFieldPoseApplied()
+    with pytest.raises(ValueError):
+        vio.setFieldPose(robot, 0, 0.02)
 
 
 def test_tellsWhatVioIsDoing(vio, server) -> None:

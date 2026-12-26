@@ -24,9 +24,12 @@
 
 #include "photon/PhotonVio.h"
 
+#include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -99,6 +102,9 @@ PhotonVio::PhotonVio(nt::NetworkTableInstance instance,
   m_onFieldSubscriber =
       table->GetBooleanTopic("onField").Subscribe(false, EVERY_VALUE);
   m_statusSubscriber = table->GetStringTopic("status").Subscribe("");
+  m_fieldPosePublisher = table->GetDoubleArrayTopic("fieldPose")
+                             .Publish({.periodic = 0.01, .sendAll = true});
+  m_fieldPoseIdSubscriber = table->GetIntegerTopic("fieldPoseId").Subscribe(0);
 
   // PhotonVision needs the robot's clock to place the IMU readings in time
   detail::InitTspServer();
@@ -127,6 +133,42 @@ void PhotonVio::SendImu(std::span<const ImuReading> readings) {
   }
   m_imuPublisher.Set(bytes);
   m_instance.Flush();
+}
+
+void PhotonVio::SetFieldPose(const frc::Pose3d& robot,
+                             units::meter_t positionStdDev,
+                             units::radian_t headingStdDev,
+                             std::optional<units::second_t> timestamp) {
+  if (!(positionStdDev > 0_m) || !(headingStdDev > 0_rad)) {
+    throw std::invalid_argument("The standard deviations must be above zero");
+  }
+  const auto& q = robot.Rotation().GetQuaternion();
+  const std::array<double, 9> said{robot.X().value(),
+                                   robot.Y().value(),
+                                   robot.Z().value(),
+                                   q.W(),
+                                   q.X(),
+                                   q.Y(),
+                                   q.Z(),
+                                   positionStdDev.value(),
+                                   headingStdDev.value()};
+  const int64_t now = nt::Now();
+  if (m_fieldPoseId == 0 || IsFieldPoseApplied() || said != m_fieldPose) {
+    // Different after a restart of the robot code too
+    m_fieldPoseId = std::max(now, m_fieldPoseId + 1);
+    m_fieldPose = said;
+  }
+  std::array<double, 11> value;
+  value[0] = static_cast<double>(m_fieldPoseId);
+  value[1] = timestamp ? std::round(units::microsecond_t{*timestamp}.value())
+                       : static_cast<double>(now);
+  std::copy(said.begin(), said.end(), value.begin() + 2);
+  m_fieldPosePublisher.Set(value);
+}
+
+bool PhotonVio::IsFieldPoseApplied() const {
+  return m_fieldPoseId != 0 && m_fieldPoseIdSubscriber.GetTopic().Exists() &&
+         m_fieldPoseIdSubscriber.Get() == m_fieldPoseId;
 }
 
 std::vector<VioEstimate> PhotonVio::GetAllUnreadEstimates() {

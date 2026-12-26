@@ -23,6 +23,7 @@
  */
 
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,6 +31,7 @@
 #include <fmt/format.h>
 #include <frc/estimator/DifferentialDrivePoseEstimator.h>
 #include <gtest/gtest.h>
+#include <networktables/IntegerTopic.h>
 #include <networktables/NetworkTable.h>
 #include <photon/PhotonVio.h>
 
@@ -178,6 +180,48 @@ TEST_F(PhotonVioTest, MovesAWpilibPoseEstimator) {
   const double x = estimator.GetEstimatedPosition().X().value();
   EXPECT_GT(x, 0.01);
   EXPECT_LT(x, 1);
+}
+
+TEST_F(PhotonVioTest, TellsVioWhereTheRobotIs) {
+  auto received = table->GetDoubleArrayTopic("fieldPose").Subscribe({});
+  const frc::Pose3d robot{
+      1.5_m, -2.25_m, 0.125_m,
+      frc::Rotation3d{frc::Quaternion{0.5, 0.5, -0.5, 0.5}}};
+  EXPECT_FALSE(vio.IsFieldPoseApplied());
+  vio.SetFieldPose(robot, 5_cm, 0.02_rad, 7_s);
+  const auto first = received.Get();
+  ASSERT_EQ(11u, first.size());
+  EXPECT_GT(first[0], 0);
+  // As photon-core's FieldPoseTopicTest reads it
+  const std::vector sent{7e6, 1.5,  -2.25, 0.125, 0.5,
+                         0.5, -0.5, 0.5,   0.05,  0.02};
+  for (size_t i = 0; i < sent.size(); i++) {
+    EXPECT_NEAR(sent[i], first[i + 1], 1e-12) << i;
+  }
+  EXPECT_FALSE(vio.IsFieldPoseApplied());
+
+  // Repeated until it was applied
+  vio.SetFieldPose(robot, 5_cm, 0.02_rad, 7.02_s);
+  EXPECT_EQ(first[0], received.Get()[0]);
+  EXPECT_EQ(7.02e6, received.Get()[1]);
+  auto applied = table->GetIntegerTopic("fieldPoseId").Publish();
+  applied.Set(static_cast<int64_t>(first[0]));
+  EXPECT_TRUE(vio.IsFieldPoseApplied());
+
+  // Then it is another one, as a different pose is
+  vio.SetFieldPose(robot, 5_cm, 0.02_rad, 9_s);
+  const double second = received.Get()[0];
+  EXPECT_GT(second, first[0]);
+  EXPECT_FALSE(vio.IsFieldPoseApplied());
+  vio.SetFieldPose({}, 5_cm, 0.02_rad);
+  EXPECT_GT(received.Get()[0], second);
+
+  // PhotonVision is gone
+  applied.Set(static_cast<int64_t>(received.Get()[0]));
+  EXPECT_TRUE(vio.IsFieldPoseApplied());
+  applied = {};
+  EXPECT_FALSE(vio.IsFieldPoseApplied());
+  EXPECT_THROW(vio.SetFieldPose(robot, 0_m, 0.02_rad), std::invalid_argument);
 }
 
 TEST_F(PhotonVioTest, TellsWhatVioIsDoing) {

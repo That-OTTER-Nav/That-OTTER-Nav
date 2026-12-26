@@ -33,6 +33,10 @@ final class VioJNI {
 
     static native boolean ready(long handle, long stampNanos);
 
+    /** pose: x, y, z (m), then the rotation as a quaternion w, x, y, z */
+    static native void setFieldPose(
+            long handle, long id, long stampNanos, double[] pose, double positionSigma, double yawSigma);
+
     static native String process(long handle, long stampNanos, long leftMat, long rightMat);
 
     static native long createCalibration(String config);

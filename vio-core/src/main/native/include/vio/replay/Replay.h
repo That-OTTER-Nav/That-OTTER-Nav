@@ -20,6 +20,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "vio/StereoConfig.h"
@@ -68,6 +69,11 @@ struct ReplayOptions {
   double start_error_m = 0.0;
   double start_error_yaw_deg = 0.0;
   double start_error_tilt_deg = 0.0;
+  // Robot code says where the robot is before the first frame
+  // (Estimator::SetFieldPose), as before a match: the ground-truth pose, off by
+  // this much along x (m) and in heading (deg). It gets 5 cm and 2 deg as its
+  // uncertainty, and no velocity or tilt from the ground truth.
+  std::optional<std::pair<double, double>> placed_start;
   // A slower computer: each frame takes this long, and frames that are
   // replaced by a newer one meanwhile are never seen, as with a live camera.
   // 0: every frame, however long it takes.

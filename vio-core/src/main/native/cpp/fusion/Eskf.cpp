@@ -144,6 +144,15 @@ void Eskf::ResetPose(int64_t timestamp_ns, const Pose& T_world_body,
   P_.block<3, 3>(BA, BA) = P_ba;
 }
 
+void Eskf::Place(const Pose& T_world_body, const Mat6& pose_covariance) {
+  const Mat3 turn = ClosestRotation(T_world_body.linear()) * R_.transpose();
+  const Mat3 P_v = turn * P_.block<3, 3>(V, V) * turn.transpose();
+  ResetPose(timestamp_ns_, T_world_body, turn * v_, pose_covariance);
+  P_.block<3, 3>(V, V) = P_v;
+  ClonePose();
+  MarkLocalized();
+}
+
 void Eskf::Propagate(const ImuSample& s) {
   if (!initialized_ || !s.has_gyro || !s.has_accel) return;
   // The readings are samples, not averages: over the interval between two of

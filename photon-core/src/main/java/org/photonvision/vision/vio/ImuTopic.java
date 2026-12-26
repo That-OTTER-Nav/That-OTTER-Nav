@@ -41,14 +41,12 @@ import java.util.function.LongSupplier;
  *   u32 reserved (0)
  * </pre>
  */
-public class ImuTopic implements AutoCloseable {
+public class ImuTopic implements ImuInput {
     public static final String DEFAULT_NAME = "/photonvision/vio/imu";
     static final int SAMPLE_BYTES = 44;
     static final int VERSION = 1;
 
-    /** Readings with a gyro and accelerometer, on our clock; six values each. */
-    public record Batch(long[] timesNanos, double[] values, int unusable) {}
-
+    private final String name;
     private final RawSubscriber subscriber;
     private final LongSupplier timeSyncOffsetMicros;
     private final ClockOffset arrivalOffset = new ClockOffset();
@@ -57,6 +55,7 @@ public class ImuTopic implements AutoCloseable {
      * @param timeSyncOffsetMicros the robot's clock less ours, or Long.MIN_VALUE while not known
      */
     public ImuTopic(NetworkTableInstance nt, String name, LongSupplier timeSyncOffsetMicros) {
+        this.name = name;
         this.timeSyncOffsetMicros = timeSyncOffsetMicros;
         subscriber =
                 nt.getRawTopic(name)
@@ -69,7 +68,7 @@ public class ImuTopic implements AutoCloseable {
                                 PubSubOption.periodic(0.005));
     }
 
-    /** Everything that arrived since the last call. */
+    @Override
     public Batch poll() {
         var queue = subscriber.readQueue();
         int count = 0;
@@ -105,6 +104,13 @@ public class ImuTopic implements AutoCloseable {
             values = Arrays.copyOf(values, 6 * n);
         }
         return new Batch(times, values, unusable);
+    }
+
+    @Override
+    public String nothingComes(boolean unusable) {
+        return unusable
+                ? "The values on " + name + " are not IMU readings VIO can use."
+                : "No IMU readings on " + name + ".";
     }
 
     @Override

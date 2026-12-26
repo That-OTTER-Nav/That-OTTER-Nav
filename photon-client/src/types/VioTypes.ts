@@ -29,6 +29,8 @@ export interface VioImuCalibration {
 
 export type VioMode = "CAMERAS_ONLY" | "CAMERAS_AND_IMU";
 
+export type VioImuSource = "ROBOT" | "THIS_DEVICE";
+
 export interface VioSettings {
   enabled: boolean;
   leftCamera: string;
@@ -39,6 +41,7 @@ export interface VioSettings {
   imuToCamera: VioMount;
   imuPreset: string;
   imuNoiseScale: number;
+  imuSource: VioImuSource;
   imuTopic: string;
   useTags: boolean;
   tagSizeMeters: number;
@@ -74,6 +77,8 @@ export interface VioFrame {
   tagsUsed?: number;
   timeOffsetMs?: number;
   timeOffsetSigmaMs?: number;
+  /** The pose is on the field, not measured from where VIO started */
+  onField?: boolean;
   computeMs?: number;
 }
 

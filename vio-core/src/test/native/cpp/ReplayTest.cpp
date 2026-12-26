@@ -495,6 +495,11 @@ TEST(ReplayTest, OnlyATagPlacesTheRobotOnTheField) {
     }
     options.tags = true;
     EXPECT_TRUE(RunReplay(dataset, options).trajectory.empty());
+    // Or robot code
+    options.placed_start = {0.03, 1.0};
+    const ReplayResult told = RunReplay(dataset, options);
+    EXPECT_EQ(static_cast<int>(told.trajectory.size()), told.frames);
+    EXPECT_GT(told.frames, 400);
   }
 }
 

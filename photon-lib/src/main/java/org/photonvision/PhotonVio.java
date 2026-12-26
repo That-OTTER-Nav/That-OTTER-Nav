@@ -31,8 +31,11 @@ import edu.wpi.first.math.geometry.Translation3d;
 import edu.wpi.first.math.numbers.N1;
 import edu.wpi.first.math.numbers.N3;
 import edu.wpi.first.networktables.BooleanSubscriber;
+import edu.wpi.first.networktables.DoubleArrayPublisher;
 import edu.wpi.first.networktables.DoubleArraySubscriber;
+import edu.wpi.first.networktables.IntegerSubscriber;
 import edu.wpi.first.networktables.NetworkTableInstance;
+import edu.wpi.first.networktables.NetworkTablesJNI;
 import edu.wpi.first.networktables.PubSubOption;
 import edu.wpi.first.networktables.RawPublisher;
 import edu.wpi.first.networktables.StringSubscriber;
@@ -41,6 +44,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.photonvision.timesync.TimeSyncSingleton;
 
@@ -72,7 +76,10 @@ public class PhotonVio implements AutoCloseable {
         STARTING("starting"),
         /** No usable IMU readings yet. */
         WAITING_FOR_IMU("waitingForImu"),
-        /** AprilTags are on and none has been seen yet, so the position on the field is unknown. */
+        /**
+         * AprilTags are on, none has been seen yet and setFieldPose was not used, so the position on
+         * the field is unknown.
+         */
         WAITING_FOR_TAG("waitingForTag"),
         /** Giving estimates. */
         RUNNING("running"),
@@ -126,8 +133,9 @@ public class PhotonVio implements AutoCloseable {
      * @param stdDevs Standard deviations of x (meters), y (meters) and heading (radians), as WPILib's
      *     pose estimators take them
      * @param velocity The robot's velocity in the pose's frame, in meters per second
-     * @param onField Whether the pose is on the field. False without AprilTags. Never give a pose to
-     *     a field-relative pose estimator when this is false.
+     * @param onField Whether the pose is on the field: true once an AprilTag was seen or a pose from
+     *     setFieldPose was applied. Never give a pose to a field-relative pose estimator when this is
+     *     false.
      */
     public record VioEstimate(
             Pose3d estimatedPose,
@@ -145,6 +153,8 @@ public class PhotonVio implements AutoCloseable {
     private final StructSubscriber<Translation3d> velocitySubscriber;
     private final BooleanSubscriber onFieldSubscriber;
     private final StringSubscriber statusSubscriber;
+    private final DoubleArrayPublisher fieldPosePublisher;
+    private final IntegerSubscriber fieldPoseIdSubscriber;
 
     // Received, but the pose they belong to has not been
     private final ArrayDeque<Timed<double[]>> stdDevs = new ArrayDeque<>();
@@ -152,6 +162,10 @@ public class PhotonVio implements AutoCloseable {
     private final ArrayDeque<Timed<Boolean>> onFields = new ArrayDeque<>();
 
     private int imuSequence = 0;
+
+    // The last setFieldPose: its id, and what it said without the time
+    private long fieldPoseId = 0;
+    private double[] fieldPose = {};
 
     /** Constructs a PhotonVio on the default NetworkTables instance and IMU topic. */
     public PhotonVio() {
@@ -187,6 +201,11 @@ public class PhotonVio implements AutoCloseable {
                         .subscribe(new Translation3d(), everyValue);
         onFieldSubscriber = table.getBooleanTopic("onField").subscribe(false, everyValue);
         statusSubscriber = table.getStringTopic("status").subscribe("");
+        fieldPosePublisher =
+                table
+                        .getDoubleArrayTopic("fieldPose")
+                        .publish(PubSubOption.sendAll(true), PubSubOption.periodic(0.01));
+        fieldPoseIdSubscriber = table.getIntegerTopic("fieldPoseId").subscribe(0);
 
         // PhotonVision needs the robot's clock to place the IMU readings in time
         TimeSyncSingleton.load();
@@ -212,6 +231,78 @@ public class PhotonVio implements AutoCloseable {
         }
         imuPublisher.set(buf.array());
         instance.flush();
+    }
+
+    /**
+     * Tells VIO where the robot is on the field now. See {@link #setFieldPose(Pose3d, double, double,
+     * double)}.
+     *
+     * @param robot The robot's pose on the field
+     * @param positionStdDev How far off the position may be: 1 standard deviation, in meters
+     * @param headingStdDev How far off the heading may be: 1 standard deviation, in radians
+     */
+    public void setFieldPose(Pose3d robot, double positionStdDev, double headingStdDev) {
+        setFieldPose(robot, positionStdDev, headingStdDev, NetworkTablesJNI.now() * 1e-6);
+    }
+
+    /**
+     * Tells VIO where the robot is on the field, so that it does not have to see an AprilTag first.
+     * Tags correct the pose from then on. PhotonVision can miss this, because it is still starting or
+     * starts over, so repeat it until it was applied:
+     *
+     * <pre>{@code
+     * public void disabledPeriodic() {
+     *   if (!vio.isFieldPoseApplied()) vio.setFieldPose(startingPose, 0.05, Math.toRadians(2));
+     * }
+     * }</pre>
+     *
+     * <p>Repeating a pose that was not applied yet does not apply it twice.
+     *
+     * @param robot The robot's pose on the field, in the blue alliance's coordinates. With an IMU,
+     *     VIO knows the roll and pitch better and ignores these.
+     * @param positionStdDev How far off the position may be: 1 standard deviation, in meters
+     * @param headingStdDev How far off the heading may be: 1 standard deviation, in radians
+     * @param timestampSeconds When the robot was there, on the clock of {@link
+     *     edu.wpi.first.wpilibj.Timer#getFPGATimestamp()}. At most 2 seconds ago.
+     */
+    public void setFieldPose(
+            Pose3d robot, double positionStdDev, double headingStdDev, double timestampSeconds) {
+        if (!(positionStdDev > 0) || !(headingStdDev > 0)) {
+            throw new IllegalArgumentException("The standard deviations must be above zero");
+        }
+        var q = robot.getRotation().getQuaternion();
+        double[] said = {
+            robot.getX(),
+            robot.getY(),
+            robot.getZ(),
+            q.getW(),
+            q.getX(),
+            q.getY(),
+            q.getZ(),
+            positionStdDev,
+            headingStdDev
+        };
+        if (isFieldPoseApplied() || !Arrays.equals(said, fieldPose)) {
+            // Different after a restart of the robot code too
+            fieldPoseId = Math.max(NetworkTablesJNI.now(), fieldPoseId + 1);
+            fieldPose = said;
+        }
+        var value = new double[2 + said.length];
+        value[0] = fieldPoseId;
+        value[1] = Math.round(timestampSeconds * 1e6);
+        System.arraycopy(said, 0, value, 2, said.length);
+        fieldPosePublisher.set(value);
+    }
+
+    /**
+     * Whether VIO's estimates include the pose last given to setFieldPose.
+     *
+     * @return True if so. False if none was given, and again after VIO starts over.
+     */
+    public boolean isFieldPoseApplied() {
+        return fieldPoseId != 0
+                && fieldPoseIdSubscriber.getTopic().exists()
+                && fieldPoseIdSubscriber.get() == fieldPoseId;
     }
 
     /**
@@ -278,5 +369,7 @@ public class PhotonVio implements AutoCloseable {
         velocitySubscriber.close();
         onFieldSubscriber.close();
         statusSubscriber.close();
+        fieldPosePublisher.close();
+        fieldPoseIdSubscriber.close();
     }
 }

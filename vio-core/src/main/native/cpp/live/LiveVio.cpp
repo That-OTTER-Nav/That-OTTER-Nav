@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -43,6 +44,10 @@ namespace {
 constexpr double kDeg = 180.0 / std::numbers::pi;
 // Camera motions kept for the calibration: a minute or two
 constexpr int kMaxMotions = 4000;
+// How long ago robot code may say where the robot was
+constexpr int64_t kTrack_ns = 2'000'000'000;
+// A robot moves little in the few frames before the first one remembered
+constexpr int64_t kBeforeTrack_ns = 100'000'000;
 
 Pose ReadPose(const wpi::json& j, const char* key) {
   const auto v = j.at(key).get<std::vector<double>>();
@@ -108,6 +113,20 @@ struct LiveVio::Impl {
   std::optional<std::pair<int64_t, Pose>> last;
   Vec3 vo_velocity = Vec3::Zero();
   std::optional<int64_t> last_stamp;
+
+  // From robot code, to be applied with the first frame from its time on
+  struct FieldPose {
+    int64_t id;
+    int64_t stamp_ns;
+    Pose T_field_robot;
+    double position_sigma, yaw_sigma;
+  };
+  std::optional<FieldPose> field_pose;
+  int64_t applied_id = 0;
+  bool told_place = false;  // the estimator's world is the field's by one
+  // The robot in the estimator's world lately, without jumps
+  std::deque<std::pair<int64_t, Pose>> track;
+
   // The first reading the current estimator got
   std::optional<int64_t> first_imu;
 
@@ -129,6 +148,52 @@ struct LiveVio::Impl {
     first_imu.reset();
     last.reset();
     vo_velocity.setZero();
+    applied_id = 0;
+    told_place = false;
+    track.clear();
+  }
+
+  // The robot at a time inside the track, or at its closest end
+  Pose At(int64_t t) const {
+    if (t <= track.front().first) return track.front().second;
+    for (size_t i = 1; i < track.size(); ++i) {
+      const auto& [t1, b] = track[i];
+      if (t > t1) continue;
+      const auto& [t0, a] = track[i - 1];
+      const double f = static_cast<double>(t - t0) / (t1 - t0);
+      Pose T = Pose::Identity();
+      T.translation() =
+          a.translation() + f * (b.translation() - a.translation());
+      T.linear() =
+          a.linear() * ExpSO3(f * LogSO3(a.linear().transpose() * b.linear()));
+      return T;
+    }
+    return track.back().second;
+  }
+
+  // Remembers a frame's result, and moves it to where robot code says
+  void ApplyFieldPose(EstimatorFrame* e) {
+    const Pose now = Rigid(e->T_world_body * T_body_robot);
+    if ((e->tags && e->tags->update == UpdateResult::kRelocalized) ||
+        e->map_update == UpdateResult::kRelocalized) {
+      track.clear();  // a jump, not motion
+    }
+    track.emplace_back(e->timestamp_ns, now);
+    while (track.front().first < e->timestamp_ns - kTrack_ns) track.pop_front();
+    if (!field_pose || field_pose->stamp_ns > e->timestamp_ns) return;
+    const FieldPose p = *field_pose;
+    field_pose.reset();
+    if (p.stamp_ns < track.front().first - kBeforeTrack_ns) return;
+    const Pose target = Rigid(p.T_field_robot * At(p.stamp_ns).inverse() * now);
+    estimator->SetFieldPose(Rigid(target * T_body_robot.inverse()),
+                            p.position_sigma, p.yaw_sigma, e);
+    const Pose placed = Rigid(e->T_world_body * T_body_robot);
+    vo_velocity = placed.linear() * now.linear().transpose() * vo_velocity;
+    if (last) last->second = placed;
+    applied_id = p.id;
+    told_place = true;
+    track.clear();
+    track.emplace_back(e->timestamp_ns, placed);
   }
 };
 
@@ -203,6 +268,23 @@ bool LiveVio::Ready(int64_t stamp_ns) const {
   return impl_->newest_imu >= stamp_ns + impl_->needed_offset;
 }
 
+void LiveVio::SetFieldPose(int64_t id, int64_t stamp_ns,
+                           const Pose& T_field_robot, double position_sigma,
+                           double yaw_sigma) {
+  Impl& m = *impl_;
+  if (!T_field_robot.matrix().allFinite() || !std::isfinite(position_sigma) ||
+      !std::isfinite(yaw_sigma) || position_sigma <= 0.0 || yaw_sigma <= 0.0 ||
+      id == 0) {
+    throw std::invalid_argument("the robot's pose is not valid");
+  }
+  if (id == m.applied_id) return;
+  // Repeats come more often than images: keep the first, or none would ever be
+  // old enough. Before the start only the newest is of use.
+  if (m.field_pose && m.field_pose->id == id && m.estimator->started()) return;
+  m.field_pose = {id, stamp_ns, Rigid(T_field_robot), position_sigma,
+                  yaw_sigma};
+}
+
 std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
                              const cv::Mat& right) {
   Impl& m = *impl_;
@@ -235,7 +317,7 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
     return out.dump();
   }
 
-  const EstimatorFrame e = m.estimator->Process(stamp_ns, left, right);
+  EstimatorFrame e = m.estimator->Process(stamp_ns, left, right);
   const FilterState s = m.estimator->state();
   if (!e.T_world_body.matrix().allFinite() || !e.covariance.allFinite() ||
       !e.velocity.allFinite()) {
@@ -251,27 +333,31 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
   }
 
   // From the body (the IMU in mode b) to the robot
-  Pose T_world_robot = Rigid(e.T_world_body * m.T_body_robot);
-  const Mat6 to_robot = Adjoint(m.T_body_robot.inverse());
-  const Mat6 covariance = to_robot * e.covariance * to_robot.transpose();
-  Vec3 velocity = e.velocity;
-  if (m.vio) {
-    velocity += e.T_world_body.linear() *
-                Vec3(m.gyro - s.gyro_bias).cross(m.T_body_robot.translation());
-  } else {
+  const Pose T_before = Rigid(e.T_world_body * m.T_body_robot);
+  if (!m.vio) {
     if (m.last && !e.vo.pnp_failed) {
       const double dt = (stamp_ns - m.last->first) * 1e-9;
       m.vo_velocity =
-          (T_world_robot.translation() - m.last->second.translation()) / dt;
+          (T_before.translation() - m.last->second.translation()) / dt;
       // A tag's correction is a jump, not a speed
       if (e.tags && e.tags->update == UpdateResult::kRelocalized) {
         m.vo_velocity.setZero();
       }
     }
-    m.last = {stamp_ns, T_world_robot};
-    velocity = m.vo_velocity;
+    m.last = {stamp_ns, T_before};
   }
-  if (!m.has_tags) {
+  m.ApplyFieldPose(&e);
+  Pose T_world_robot = Rigid(e.T_world_body * m.T_body_robot);
+  const Mat6 to_robot = Adjoint(m.T_body_robot.inverse());
+  const Mat6 covariance = to_robot * e.covariance * to_robot.transpose();
+  Vec3 velocity = m.vo_velocity;
+  if (m.vio) {
+    velocity =
+        e.velocity +
+        e.T_world_body.linear() *
+            Vec3(m.gyro - s.gyro_bias).cross(m.T_body_robot.translation());
+  }
+  if (!m.has_tags && !m.told_place) {
     if (!m.T_start_world) {
       Pose start = Pose::Identity();
       start.linear() = ExpSO3(Vec3(0, 0, Yaw(T_world_robot.linear())));
@@ -309,6 +395,8 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
   out["accelBias"] = List(s.accel_bias);
   out["timeOffsetMs"] = s.time_offset_s * 1e3;
   out["timeOffsetSigmaMs"] = s.time_offset_sigma_s * 1e3;
+  out["onField"] = m.has_tags ? e.placed : m.told_place;
+  out["fieldPoseId"] = m.applied_id;
   out["computeMs"] = e.total_ms;
   return out.dump();
 }

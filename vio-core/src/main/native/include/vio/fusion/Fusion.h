@@ -192,6 +192,10 @@ class Eskf {
   // were learned while the robot sat disabled
   void ResetPose(int64_t timestamp_ns, const Pose& T_world_body,
                  const Vec3& velocity, const Mat6& pose_covariance);
+  // Move to a known pose between updates: the velocity turns along with the
+  // attitude and keeps its uncertainty, and field poses correct the new pose
+  // instead of replacing it
+  void Place(const Pose& T_world_body, const Mat6& pose_covariance);
   bool initialized() const { return initialized_; }
 
   // Propagate to one IMU reading (gyro and accel), with the mean of it and the

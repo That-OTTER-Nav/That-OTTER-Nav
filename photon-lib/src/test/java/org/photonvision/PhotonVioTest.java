@@ -24,13 +24,16 @@
 
 package org.photonvision;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.wpi.first.math.estimator.DifferentialDrivePoseEstimator;
 import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.geometry.Pose3d;
+import edu.wpi.first.math.geometry.Quaternion;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Rotation3d;
 import edu.wpi.first.math.geometry.Translation3d;
@@ -197,6 +200,49 @@ class PhotonVioTest {
         }
         double x = estimator.getEstimatedPosition().getX();
         assertTrue(x > 0.01 && x < 1, "x = " + x);
+    }
+
+    @Test
+    void tellsVioWhereTheRobotIs() {
+        var table = nt.getTable("/photonvision/vio");
+        try (var received = table.getDoubleArrayTopic("fieldPose").subscribe(new double[0])) {
+            var robot =
+                    new Pose3d(1.5, -2.25, 0.125, new Rotation3d(new Quaternion(0.5, 0.5, -0.5, 0.5)));
+            assertFalse(vio.isFieldPoseApplied());
+            vio.setFieldPose(robot, 0.05, 0.02, 7);
+            var got = received.get();
+            // As photon-core's FieldPoseTopicTest reads it
+            assertArrayEquals(
+                    new double[] {got[0], 7_000_000, 1.5, -2.25, 0.125, 0.5, 0.5, -0.5, 0.5, 0.05, 0.02},
+                    got,
+                    1e-12);
+            double id = got[0];
+            assertTrue(id > 0);
+            assertFalse(vio.isFieldPoseApplied());
+
+            // Repeated until it was applied
+            vio.setFieldPose(robot, 0.05, 0.02, 7.02);
+            assertEquals(id, received.get()[0]);
+            assertEquals(7_020_000, received.get()[1]);
+            var applied = table.getIntegerTopic("fieldPoseId").publish();
+            applied.set((long) id);
+            assertTrue(vio.isFieldPoseApplied());
+
+            // Then it is another one, as a different pose is
+            vio.setFieldPose(robot, 0.05, 0.02, 9);
+            double second = received.get()[0];
+            assertTrue(second > id);
+            assertFalse(vio.isFieldPoseApplied());
+            vio.setFieldPose(new Pose3d(), 0.05, 0.02);
+            assertTrue(received.get()[0] > second);
+
+            // PhotonVision is gone
+            applied.set((long) received.get()[0]);
+            assertTrue(vio.isFieldPoseApplied());
+            applied.close();
+            assertFalse(vio.isFieldPoseApplied());
+            assertThrows(IllegalArgumentException.class, () -> vio.setFieldPose(robot, 0, 0.02));
+        }
     }
 
     @Test

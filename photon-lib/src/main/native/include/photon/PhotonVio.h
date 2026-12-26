@@ -26,7 +26,9 @@
 
 #include <stdint.h>
 
+#include <array>
 #include <deque>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -35,12 +37,15 @@
 #include <frc/geometry/Translation3d.h>
 #include <networktables/BooleanTopic.h>
 #include <networktables/DoubleArrayTopic.h>
+#include <networktables/IntegerTopic.h>
 #include <networktables/NetworkTableInstance.h>
 #include <networktables/RawTopic.h>
 #include <networktables/StringTopic.h>
 #include <networktables/StructTopic.h>
 #include <units/acceleration.h>
+#include <units/angle.h>
 #include <units/angular_velocity.h>
+#include <units/length.h>
 #include <units/time.h>
 #include <units/velocity.h>
 #include <wpi/array.h>
@@ -58,8 +63,8 @@ enum class VioStatus {
   kStarting,
   /** No usable IMU readings yet. */
   kWaitingForImu,
-  /** AprilTags are on and none has been seen yet, so the position on the field
-     is unknown. */
+  /** AprilTags are on, none has been seen yet and SetFieldPose was not used, so
+     the position on the field is unknown. */
   kWaitingForTag,
   /** Giving estimates. */
   kRunning,
@@ -104,8 +109,9 @@ struct VioEstimate {
    * WPILib's pose estimators take them. */
   wpi::array<double, 3> stdDevs;
   VioVelocity velocity;
-  /** Whether the pose is on the field. False without AprilTags. Never give a
-   * pose to a field-relative pose estimator when this is false. */
+  /** Whether the pose is on the field: true once an AprilTag was seen or a pose
+   * from SetFieldPose was applied. Never give a pose to a field-relative pose
+   * estimator when this is false. */
   bool onField;
 };
 
@@ -148,6 +154,41 @@ class PhotonVio {
   void SendImu(const ImuReading& reading) { SendImu(std::span{&reading, 1}); }
 
   /**
+   * Tells VIO where the robot is on the field, so that it does not have to see
+   * an AprilTag first. Tags correct the pose from then on. PhotonVision can
+   * miss this, because it is still starting or starts over, so repeat it until
+   * it was applied, for example in DisabledPeriodic:
+   *
+   * <pre>
+   * if (!vio.IsFieldPoseApplied()) {
+   *   vio.SetFieldPose(startingPose, 5_cm, 2_deg);
+   * }
+   * </pre>
+   *
+   * Repeating a pose that was not applied yet does not apply it twice.
+   *
+   * @param robot The robot's pose on the field, in the blue alliance's
+   * coordinates. With an IMU, VIO knows the roll and pitch better and ignores
+   * these.
+   * @param positionStdDev How far off the position may be: 1 standard deviation
+   * @param headingStdDev How far off the heading may be: 1 standard deviation
+   * @param timestamp When the robot was there, on the clock of
+   * frc::Timer::GetFPGATimestamp(), at most 2 seconds ago. By default now.
+   * @throws std::invalid_argument if a standard deviation is not above zero
+   */
+  void SetFieldPose(const frc::Pose3d& robot, units::meter_t positionStdDev,
+                    units::radian_t headingStdDev,
+                    std::optional<units::second_t> timestamp = std::nullopt);
+
+  /**
+   * Whether VIO's estimates include the pose last given to SetFieldPose.
+   *
+   * @return True if so. False if none was given, and again after VIO starts
+   * over.
+   */
+  bool IsFieldPoseApplied() const;
+
+  /**
    * The estimates received since the last call, oldest first. Calling this
    * function clears the internal queue, so call it exactly ONCE per loop of
    * your robot code. The queue holds 20 estimates; older ones are lost if this
@@ -172,6 +213,8 @@ class PhotonVio {
   nt::StructSubscriber<frc::Translation3d> m_velocitySubscriber;
   nt::BooleanSubscriber m_onFieldSubscriber;
   nt::StringSubscriber m_statusSubscriber;
+  nt::DoubleArrayPublisher m_fieldPosePublisher;
+  nt::IntegerSubscriber m_fieldPoseIdSubscriber;
 
   // Received, but the pose they belong to has not been
   std::deque<nt::TimestampedDoubleArray> m_stdDevs;
@@ -179,6 +222,10 @@ class PhotonVio {
   std::deque<nt::TimestampedBoolean> m_onFields;
 
   uint16_t m_imuSequence = 0;
+
+  // The last SetFieldPose: its id, and what it said without the time
+  int64_t m_fieldPoseId = 0;
+  std::array<double, 9> m_fieldPose{};
 };
 
 }  // namespace photon

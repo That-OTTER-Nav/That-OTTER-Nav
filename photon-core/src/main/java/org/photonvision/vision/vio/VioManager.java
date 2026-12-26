@@ -123,7 +123,9 @@ public class VioManager {
     private String unavailable = null;
     private boolean loaded = false;
     private int settingsRevision = 0;
-    private ImuTopic imuTopic;
+    private ImuInput imuInput;
+    private FieldPoseTopic fieldPoses;
+    private FieldPose fieldPose; // for the next pair
     private VioPublisher publisher;
     private StereoCalibrator stereoCalibrator;
     private StereoCalibrator.View boardView;
@@ -190,7 +192,7 @@ public class VioManager {
      * @throws IllegalArgumentException with a message for the user
      */
     public void updateSettings(VioSettings s) {
-        if (s.robotToCamera == null || s.imuToCamera == null || s.mode == null) {
+        if (s.robotToCamera == null || s.imuToCamera == null || s.mode == null || s.imuSource == null) {
             throw new IllegalArgumentException("The settings are incomplete.");
         }
         if (!s.leftCamera.isEmpty() && s.leftCamera.equals(s.rightCamera)) {
@@ -341,7 +343,7 @@ public class VioManager {
                                     leftLens,
                                     rightLens,
                                     estimatorConfig(s),
-                                    imuTopic != null,
+                                    imuInput != null,
                                     pairRate.perSecond(),
                                     imuRate.perSecond()));
             synchronized (recentImu) {
@@ -497,13 +499,20 @@ public class VioManager {
     }
 
     private void pollImu() {
-        ImuTopic.Batch batch;
+        ImuInput.Batch batch;
         synchronized (lock) {
-            if (imuTopic == null) return;
-            batch = imuTopic.poll();
+            if (imuInput == null) return;
+            batch = imuInput.poll();
             unusableImu += batch.unusable();
         }
         onImu(batch.timesNanos(), batch.values());
+    }
+
+    /** Where robot code says the robot is. */
+    void onFieldPose(FieldPose pose) {
+        synchronized (lock) {
+            if (activity == Activity.RUNNING) fieldPose = pose;
+        }
     }
 
     /** Robot clock less ours (us), once the time synchronization has heard from the robot. */
@@ -551,8 +560,11 @@ public class VioManager {
         lastPairNanos = 0;
         unusableImu = 0;
         for (var r : List.of(leftRate, rightRate, pairRate, imuRate)) r.clear();
-        if (imuTopic != null) imuTopic.close();
-        imuTopic = null;
+        if (imuInput != null) imuInput.close();
+        imuInput = null;
+        if (fieldPoses != null) fieldPoses.close();
+        fieldPoses = null;
+        fieldPose = null;
 
         var s = settings();
         leftCamera = s.leftCamera;
@@ -560,6 +572,9 @@ public class VioManager {
         var nt = NetworkTablesManager.getInstance();
         if (next == Activity.RUNNING && publisher == null) {
             publisher = new VioPublisher(nt.kRootTable.getSubTable("vio"));
+        }
+        if (next == Activity.RUNNING) {
+            fieldPoses = new FieldPoseTopic(nt.kRootTable.getSubTable("vio"), VioManager::timeSyncOffset);
         }
         if (publisher != null) {
             publisher.notOnField();
@@ -571,7 +586,10 @@ public class VioManager {
                             new StereoSyncConfig(Math.round(s.maxSkewMs * 1e6), 8),
                             f -> f.payload().gray.release());
             if (s.mode == VioSettings.Mode.CAMERAS_AND_IMU || next == Activity.IMU_CALIBRATION) {
-                imuTopic = new ImuTopic(nt.getNTInst(), s.imuTopic, VioManager::timeSyncOffset);
+                imuInput =
+                        s.imuSource == VioSettings.ImuSource.THIS_DEVICE
+                                ? new IioImu()
+                                : new ImuTopic(nt.getNTInst(), s.imuTopic, VioManager::timeSyncOffset);
             }
         }
         activity = next;
@@ -656,6 +674,16 @@ public class VioManager {
         switch (activity) {
             case RUNNING -> {
                 if (vio == null) vio = createEstimator();
+                if (fieldPoses != null) {
+                    var newest = fieldPoses.poll();
+                    if (newest != null) fieldPose = newest;
+                }
+                if (fieldPose != null) {
+                    var p = fieldPose;
+                    fieldPose = null;
+                    vio.setFieldPose(p.id(), p.timeNanos(), p.pose(), p.positionSigma(), p.yawSigma());
+                    if (recorder != null) recorder.fieldPose(stamp, p);
+                }
                 lastFrame =
                         VioConfigJson.read(vio.process(stamp, left.gray.nativeObj, right.gray.nativeObj));
                 latencyMs = (MathUtils.wpiNanoTime() - stamp) * 1e-6;
@@ -663,7 +691,7 @@ public class VioManager {
                 var state = lastFrame.get("status").asText();
                 boolean running = state.equals("running");
                 if (running && lastFrame.has("pose")) {
-                    publisher.frame(lastFrame, settings().useTags);
+                    publisher.frame(lastFrame);
                 } else {
                     publisher.notOnField();
                 }
@@ -834,12 +862,9 @@ public class VioManager {
                             + " ms of each other. Trigger them together, or allow more time between them.");
         }
         if (error != null) out.add(error);
-        if (imuTopic != null) {
+        if (imuInput != null) {
             if (imuRate.perSecond() == 0) {
-                out.add(
-                        unusableImu > 0
-                                ? "The values on " + settings().imuTopic + " are not IMU readings VIO can use."
-                                : "No IMU readings on " + settings().imuTopic + ".");
+                out.add(imuInput.nothingComes(unusableImu > 0));
             } else if (imuRate.perSecond() < 45) {
                 out.add("The IMU readings come too slowly: send at least 50 a second, better 100 or more.");
             }

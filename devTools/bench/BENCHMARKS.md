@@ -200,7 +200,15 @@ These runs exposed a fault in the replay of da5dbc2b: with no tag in the first 5
 familiar view marked the filter as placed on the field, up to 16 m from its true position. As shipped,
 that lost 3 runs and gave a 90th percentile of 0.175 m, with the same median. Only a tag now places the
 filter (`ReplayTest.OnlyATagPlacesTheRobotOnTheField`). The run still over 1 m, `auto_trace_2024/v00`,
-first sees tags 11 s in, from about 10 m away.
+first sees tags 11 s in, from about 10 m away. A robot's code would know where it starts. Told its pose
+before the first frame (`vioReplay --placed-start M,YAW_DEG`), VIO + tags gets on that run:
+
+| Error of the told pose | Error on the field, RMSE (m) |
+|---|---:|
+| not told | 2.571 |
+| none | 0.053 |
+| 5 cm, +1.5° / -1.5° | 0.078 / 0.064 |
+| 20 cm, 3° (more than the 5 cm and 2° it claims) | 0.203 |
 
 **VIO without tags**, 112 runs. ATE after SE(3) alignment. A run is lost when the error passes 1 m or
 less than half of it is tracked, and counts as worst in the median and percentile:
