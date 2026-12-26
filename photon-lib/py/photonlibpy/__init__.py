@@ -26,10 +26,15 @@ from .estimatedRobotPose import EstimatedRobotPose
 from .packet import Packet
 from .photonCamera import PhotonCamera
 from .photonPoseEstimator import PhotonPoseEstimator
+from .photonVio import ImuReading, PhotonVio, VioEstimate, VioStatus
 
 __all__ = (
     "EstimatedRobotPose",
+    "ImuReading",
     "Packet",
     "PhotonCamera",
     "PhotonPoseEstimator",
+    "PhotonVio",
+    "VioEstimate",
+    "VioStatus",
 )

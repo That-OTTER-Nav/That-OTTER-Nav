@@ -1,0 +1,282 @@
+/*
+ * MIT License
+ *
+ * Copyright (c) PhotonVision
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package org.photonvision;
+
+import edu.wpi.first.math.Matrix;
+import edu.wpi.first.math.VecBuilder;
+import edu.wpi.first.math.geometry.Pose3d;
+import edu.wpi.first.math.geometry.Translation3d;
+import edu.wpi.first.math.numbers.N1;
+import edu.wpi.first.math.numbers.N3;
+import edu.wpi.first.networktables.BooleanSubscriber;
+import edu.wpi.first.networktables.DoubleArraySubscriber;
+import edu.wpi.first.networktables.NetworkTableInstance;
+import edu.wpi.first.networktables.PubSubOption;
+import edu.wpi.first.networktables.RawPublisher;
+import edu.wpi.first.networktables.StringSubscriber;
+import edu.wpi.first.networktables.StructSubscriber;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import org.photonvision.timesync.TimeSyncSingleton;
+
+/**
+ * Visual-inertial odometry running in PhotonVision: sends it the robot's IMU readings and receives
+ * its estimates. Set it up on the VIO page of the web UI.
+ */
+public class PhotonVio implements AutoCloseable {
+    /** The topic PhotonVision reads IMU readings from, unless changed on the VIO page. */
+    public static final String kDefaultImuTopic = "/photonvision/vio/imu";
+
+    private static final int IMU_READING_BYTES = 44;
+    private static final byte IMU_WIRE_VERSION = 1;
+    private static final byte HAS_GYRO_AND_ACCEL = 3;
+
+    private static final int QUEUE_LENGTH = 20;
+
+    // The parts of an estimate are sent with the same timestamp, but each is converted to the
+    // robot's clock by itself. Estimates are at least several milliseconds apart.
+    private static final long SAME_TIME_MICROS = 1000;
+
+    /** What VIO is doing. */
+    public enum VioStatus {
+        /** PhotonVision is not connected, or VIO has not been switched on since it started. */
+        UNAVAILABLE(""),
+        /** Switched off, or calibrating. */
+        OFF("off"),
+        /** Switched on, no camera images used yet. */
+        STARTING("starting"),
+        /** No usable IMU readings yet. */
+        WAITING_FOR_IMU("waitingForImu"),
+        /** AprilTags are on and none has been seen yet, so the position on the field is unknown. */
+        WAITING_FOR_TAG("waitingForTag"),
+        /** Giving estimates. */
+        RUNNING("running"),
+        /** Something is wrong. The VIO page says what. */
+        ERROR("error");
+
+        private final String name;
+
+        VioStatus(String name) {
+            this.name = name;
+        }
+
+        private static VioStatus of(String name) {
+            for (var s : values()) {
+                if (s.name.equals(name)) return s;
+            }
+            return UNAVAILABLE;
+        }
+    }
+
+    /**
+     * One reading of the IMU's gyro and accelerometer, in the IMU's own axes: not turned into the
+     * robot's or the field's.
+     *
+     * @param timestampSeconds When it was measured, on the clock of {@link
+     *     edu.wpi.first.wpilibj.Timer#getFPGATimestamp()}. The time the IMU gives for the reading is
+     *     better than the time it was read, but must first be converted to this clock.
+     * @param gyroX The angular rate about x, in radians per second
+     * @param gyroY The angular rate about y, in radians per second
+     * @param gyroZ The angular rate about z, in radians per second
+     * @param accelX The acceleration along x, in meters per second squared. Includes gravity: when
+     *     still, the axis pointing up reads +9.8.
+     * @param accelY The acceleration along y, in meters per second squared
+     * @param accelZ The acceleration along z, in meters per second squared
+     */
+    public record ImuReading(
+            double timestampSeconds,
+            double gyroX,
+            double gyroY,
+            double gyroZ,
+            double accelX,
+            double accelY,
+            double accelZ) {}
+
+    /**
+     * One estimate of where the robot is.
+     *
+     * @param estimatedPose The robot's pose: on the field if onField, else relative to where VIO
+     *     started
+     * @param timestampSeconds When the images were taken, on the clock WPILib's pose estimators use
+     * @param stdDevs Standard deviations of x (meters), y (meters) and heading (radians), as WPILib's
+     *     pose estimators take them
+     * @param velocity The robot's velocity in the pose's frame, in meters per second
+     * @param onField Whether the pose is on the field. False without AprilTags. Never give a pose to
+     *     a field-relative pose estimator when this is false.
+     */
+    public record VioEstimate(
+            Pose3d estimatedPose,
+            double timestampSeconds,
+            Matrix<N3, N1> stdDevs,
+            Translation3d velocity,
+            boolean onField) {}
+
+    private record Timed<T>(long timestamp, T value) {}
+
+    private final NetworkTableInstance instance;
+    private final RawPublisher imuPublisher;
+    private final StructSubscriber<Pose3d> poseSubscriber;
+    private final DoubleArraySubscriber stdDevsSubscriber;
+    private final StructSubscriber<Translation3d> velocitySubscriber;
+    private final BooleanSubscriber onFieldSubscriber;
+    private final StringSubscriber statusSubscriber;
+
+    // Received, but the pose they belong to has not been
+    private final ArrayDeque<Timed<double[]>> stdDevs = new ArrayDeque<>();
+    private final ArrayDeque<Timed<Translation3d>> velocities = new ArrayDeque<>();
+    private final ArrayDeque<Timed<Boolean>> onFields = new ArrayDeque<>();
+
+    private int imuSequence = 0;
+
+    /** Constructs a PhotonVio on the default NetworkTables instance and IMU topic. */
+    public PhotonVio() {
+        this(NetworkTableInstance.getDefault(), kDefaultImuTopic);
+    }
+
+    /**
+     * Constructs a PhotonVio.
+     *
+     * @param instance The NetworkTableInstance to use. This can be a custom instance in simulation,
+     *     but should *usually* be the default NTInstance from NetworkTableInstance::getDefault
+     * @param imuTopic The topic for the IMU readings, as set on the VIO page
+     */
+    public PhotonVio(NetworkTableInstance instance, String imuTopic) {
+        this.instance = instance;
+        PubSubOption[] everyValue = {
+            PubSubOption.sendAll(true),
+            PubSubOption.keepDuplicates(true),
+            PubSubOption.periodic(0.01),
+            PubSubOption.pollStorage(QUEUE_LENGTH)
+        };
+        imuPublisher =
+                instance
+                        .getRawTopic(imuTopic)
+                        .publish("raw", PubSubOption.sendAll(true), PubSubOption.keepDuplicates(true));
+        var table = instance.getTable(PhotonCamera.kTableName).getSubTable("vio");
+        poseSubscriber =
+                table.getStructTopic("pose", Pose3d.struct).subscribe(new Pose3d(), everyValue);
+        stdDevsSubscriber = table.getDoubleArrayTopic("stdDevs").subscribe(new double[0], everyValue);
+        velocitySubscriber =
+                table
+                        .getStructTopic("velocity", Translation3d.struct)
+                        .subscribe(new Translation3d(), everyValue);
+        onFieldSubscriber = table.getBooleanTopic("onField").subscribe(false, everyValue);
+        statusSubscriber = table.getStringTopic("status").subscribe("");
+
+        // PhotonVision needs the robot's clock to place the IMU readings in time
+        TimeSyncSingleton.load();
+    }
+
+    /**
+     * Sends IMU readings to PhotonVision, right away. Call this 100 times a second or more, for
+     * example from {@code TimedRobot.addPeriodic}. If the IMU collects readings between calls, give
+     * all of them, oldest first.
+     *
+     * @param readings The readings since the last call
+     */
+    public void sendImu(ImuReading... readings) {
+        if (readings.length == 0) return;
+        var buf =
+                ByteBuffer.allocate(IMU_READING_BYTES * readings.length).order(ByteOrder.LITTLE_ENDIAN);
+        for (var r : readings) {
+            buf.put(IMU_WIRE_VERSION).put(HAS_GYRO_AND_ACCEL).putShort((short) imuSequence++);
+            buf.putLong(Math.round(r.timestampSeconds * 1e6));
+            buf.putFloat((float) r.gyroX).putFloat((float) r.gyroY).putFloat((float) r.gyroZ);
+            buf.putFloat((float) r.accelX).putFloat((float) r.accelY).putFloat((float) r.accelZ);
+            buf.putFloat(0).putInt(0); // no yaw; reserved
+        }
+        imuPublisher.set(buf.array());
+        instance.flush();
+    }
+
+    /**
+     * The estimates received since the last call, oldest first. Calling this function clears the
+     * internal queue, so call it exactly ONCE per loop of your robot code. The queue holds 20
+     * estimates; older ones are lost if this is not called often enough.
+     *
+     * @return The estimates, possibly none
+     */
+    public List<VioEstimate> getAllUnreadEstimates() {
+        // The pose is sent after the values that belong to it, so read it before them
+        var poses = poseSubscriber.readQueue();
+        for (var v : stdDevsSubscriber.readQueue()) stdDevs.add(new Timed<>(v.timestamp, v.value));
+        for (var v : velocitySubscriber.readQueue()) velocities.add(new Timed<>(v.timestamp, v.value));
+        for (var v : onFieldSubscriber.readQueue()) onFields.add(new Timed<>(v.timestamp, v.value));
+
+        var out = new ArrayList<VioEstimate>(poses.length);
+        for (var pose : poses) {
+            var s = take(stdDevs, pose.timestamp);
+            var velocity = take(velocities, pose.timestamp);
+            var onField = take(onFields, pose.timestamp);
+            if (s == null || s.length != 3 || velocity == null) continue;
+            out.add(
+                    new VioEstimate(
+                            pose.value,
+                            pose.timestamp * 1e-6,
+                            VecBuilder.fill(s[0], s[1], s[2]),
+                            velocity,
+                            onField != null && onField));
+        }
+        trim(stdDevs);
+        trim(velocities);
+        trim(onFields);
+        return out;
+    }
+
+    /**
+     * What VIO is doing.
+     *
+     * @return The status
+     */
+    public VioStatus getStatus() {
+        // The last value stays readable after PhotonVision disconnects
+        if (!statusSubscriber.getTopic().exists()) return VioStatus.UNAVAILABLE;
+        return VioStatus.of(statusSubscriber.get());
+    }
+
+    /** Removes everything up to a time. Returns the value from that time, or null without one. */
+    private static <T> T take(ArrayDeque<Timed<T>> from, long timestamp) {
+        while (!from.isEmpty() && from.peek().timestamp < timestamp - SAME_TIME_MICROS) from.remove();
+        if (from.isEmpty() || from.peek().timestamp > timestamp + SAME_TIME_MICROS) return null;
+        return from.remove().value;
+    }
+
+    private static void trim(ArrayDeque<?> values) {
+        while (values.size() > QUEUE_LENGTH) values.remove();
+    }
+
+    @Override
+    public void close() {
+        imuPublisher.close();
+        poseSubscriber.close();
+        stdDevsSubscriber.close();
+        velocitySubscriber.close();
+        onFieldSubscriber.close();
+        statusSubscriber.close();
+    }
+}

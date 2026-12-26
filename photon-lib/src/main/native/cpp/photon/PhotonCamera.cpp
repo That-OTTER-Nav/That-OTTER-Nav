@@ -39,6 +39,7 @@
 #include <wpi/json.h>
 
 #include "PhotonVersion.h"
+#include "TimeSync.h"
 #include "photon/dataflow/structures/Packet.h"
 
 static constexpr units::second_t WARN_DEBOUNCE_SEC = 5_s;
@@ -91,7 +92,7 @@ inline void verifyDependencies() {
 
 // bit of a hack -- start a TimeSync server on port 5810 (hard-coded). We want
 // to avoid calling this from static initialization
-static void InitTspServer() {
+void photon::detail::InitTspServer() {
   // We dont impose requirements about not calling the PhotonCamera constructor
   // from different threads, so i guess we need this?
   static std::mutex g_timeSyncServerMutex;
@@ -172,7 +173,7 @@ PhotonCamera::PhotonCamera(nt::NetworkTableInstance instance,
   // The Robot class is actually created here:
   // https://github.com/wpilibsuite/allwpilib/blob/811b1309683e930a1ce69fae818f943ff161b7a5/wpilibc/src/main/native/include/frc/RobotBase.h#L33
   // so we should be fine to call this from the ctor
-  InitTspServer();
+  detail::InitTspServer();
 }
 
 PhotonCamera::PhotonCamera(const std::string_view cameraName)

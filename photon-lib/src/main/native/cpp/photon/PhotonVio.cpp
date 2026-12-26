@@ -1,0 +1,179 @@
+/*
+ * MIT License
+ *
+ * Copyright (c) PhotonVision
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+#include "photon/PhotonVio.h"
+
+#include <bit>
+#include <cmath>
+#include <optional>
+#include <string>
+#include <utility>
+
+#include <networktables/NetworkTable.h>
+#include <wpi/Endian.h>
+
+#include "TimeSync.h"
+
+static constexpr size_t IMU_READING_BYTES = 44;
+static constexpr uint8_t IMU_WIRE_VERSION = 1;
+static constexpr uint8_t HAS_GYRO_AND_ACCEL = 3;
+
+static constexpr size_t QUEUE_LENGTH = 20;
+static constexpr nt::PubSubOptions EVERY_VALUE{.pollStorage = QUEUE_LENGTH,
+                                               .periodic = 0.01,
+                                               .sendAll = true,
+                                               .keepDuplicates = true};
+
+// The parts of an estimate are sent with the same timestamp, but each is
+// converted to the robot's clock by itself. Estimates are at least several
+// milliseconds apart.
+static constexpr int64_t SAME_TIME_MICROS = 1000;
+
+static void WriteFloat(uint8_t* to, double value) {
+  wpi::support::endian::write32le(
+      to, std::bit_cast<uint32_t>(static_cast<float>(value)));
+}
+
+/** Removes everything up to a time, and returns the value from that time. */
+template <typename T>
+static auto Take(std::deque<T>& from, int64_t time)
+    -> std::optional<decltype(T::value)> {
+  while (!from.empty() && from.front().time < time - SAME_TIME_MICROS) {
+    from.pop_front();
+  }
+  if (from.empty() || from.front().time > time + SAME_TIME_MICROS) {
+    return std::nullopt;
+  }
+  auto value = std::move(from.front().value);
+  from.pop_front();
+  return value;
+}
+
+template <typename T>
+static void AddAll(std::deque<T>& to, const std::vector<T>& values) {
+  to.insert(to.end(), values.begin(), values.end());
+}
+
+template <typename T>
+static void Trim(std::deque<T>& values) {
+  while (values.size() > QUEUE_LENGTH) {
+    values.pop_front();
+  }
+}
+
+namespace photon {
+
+PhotonVio::PhotonVio(nt::NetworkTableInstance instance,
+                     std::string_view imuTopic)
+    : m_instance(instance),
+      m_imuPublisher(instance.GetRawTopic(imuTopic).Publish(
+          "raw", {.sendAll = true, .keepDuplicates = true})) {
+  auto table = instance.GetTable("photonvision")->GetSubTable("vio");
+  m_poseSubscriber =
+      table->GetStructTopic<frc::Pose3d>("pose").Subscribe({}, EVERY_VALUE);
+  m_stdDevsSubscriber =
+      table->GetDoubleArrayTopic("stdDevs").Subscribe({}, EVERY_VALUE);
+  m_velocitySubscriber = table->GetStructTopic<frc::Translation3d>("velocity")
+                             .Subscribe({}, EVERY_VALUE);
+  m_onFieldSubscriber =
+      table->GetBooleanTopic("onField").Subscribe(false, EVERY_VALUE);
+  m_statusSubscriber = table->GetStringTopic("status").Subscribe("");
+
+  // PhotonVision needs the robot's clock to place the IMU readings in time
+  detail::InitTspServer();
+}
+
+void PhotonVio::SendImu(std::span<const ImuReading> readings) {
+  if (readings.empty()) {
+    return;
+  }
+  std::vector<uint8_t> bytes(IMU_READING_BYTES * readings.size());
+  uint8_t* p = bytes.data();
+  for (const ImuReading& r : readings) {
+    p[0] = IMU_WIRE_VERSION;
+    p[1] = HAS_GYRO_AND_ACCEL;
+    wpi::support::endian::write16le(p + 2, m_imuSequence++);
+    wpi::support::endian::write64le(
+        p + 4, std::llround(units::microsecond_t{r.timestamp}.value()));
+    WriteFloat(p + 12, r.gyroX.value());
+    WriteFloat(p + 16, r.gyroY.value());
+    WriteFloat(p + 20, r.gyroZ.value());
+    WriteFloat(p + 24, r.accelX.value());
+    WriteFloat(p + 28, r.accelY.value());
+    WriteFloat(p + 32, r.accelZ.value());
+    // The rest stays 0: no yaw; reserved
+    p += IMU_READING_BYTES;
+  }
+  m_imuPublisher.Set(bytes);
+  m_instance.Flush();
+}
+
+std::vector<VioEstimate> PhotonVio::GetAllUnreadEstimates() {
+  // The pose is sent after the values that belong to it, so read it before them
+  const auto poses = m_poseSubscriber.ReadQueue();
+  AddAll(m_stdDevs, m_stdDevsSubscriber.ReadQueue());
+  AddAll(m_velocities, m_velocitySubscriber.ReadQueue());
+  AddAll(m_onFields, m_onFieldSubscriber.ReadQueue());
+
+  std::vector<VioEstimate> out;
+  out.reserve(poses.size());
+  for (const auto& pose : poses) {
+    const auto s = Take(m_stdDevs, pose.time);
+    const auto v = Take(m_velocities, pose.time);
+    const auto onField = Take(m_onFields, pose.time);
+    if (!s || s->size() != 3 || !v) {
+      continue;
+    }
+    out.push_back(
+        {.estimatedPose = pose.value,
+         .timestamp = units::microsecond_t{static_cast<double>(pose.time)},
+         .stdDevs = {(*s)[0], (*s)[1], (*s)[2]},
+         // Sent as a translation, meaning meters per second
+         .velocity = {units::meters_per_second_t{v->X().value()},
+                      units::meters_per_second_t{v->Y().value()},
+                      units::meters_per_second_t{v->Z().value()}},
+         .onField = onField.value_or(false)});
+  }
+  Trim(m_stdDevs);
+  Trim(m_velocities);
+  Trim(m_onFields);
+  return out;
+}
+
+VioStatus PhotonVio::GetStatus() const {
+  // The last value stays readable after PhotonVision disconnects
+  if (!m_statusSubscriber.GetTopic().Exists()) {
+    return VioStatus::kUnavailable;
+  }
+  const std::string name = m_statusSubscriber.Get();
+  if (name == "off") return VioStatus::kOff;
+  if (name == "starting") return VioStatus::kStarting;
+  if (name == "waitingForImu") return VioStatus::kWaitingForImu;
+  if (name == "waitingForTag") return VioStatus::kWaitingForTag;
+  if (name == "running") return VioStatus::kRunning;
+  if (name == "error") return VioStatus::kError;
+  return VioStatus::kUnavailable;
+}
+
+}  // namespace photon
