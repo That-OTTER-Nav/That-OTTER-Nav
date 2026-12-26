@@ -491,11 +491,14 @@ public class RequestHandler {
             CommonCameraUniqueName request =
                     kObjectMapper.readValue(ctx.body(), CommonCameraUniqueName.class);
 
-            var calData =
-                    VisionSourceManager.getInstance()
-                            .vmm
-                            .getModule(request.cameraUniqueName)
-                            .endCalibration();
+            var module = VisionSourceManager.getInstance().vmm.getModule(request.cameraUniqueName);
+            boolean canceled = !module.hasEnoughCalibrationSnapshots();
+            var calData = module.endCalibration();
+            if (calData == null && canceled) {
+                ctx.result("Calibration canceled: there weren't enough snapshots");
+                ctx.status(200);
+                return;
+            }
             if (calData == null) {
                 ctx.result("The calibration process failed");
                 ctx.status(500);

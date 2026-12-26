@@ -4,10 +4,16 @@ import { useCameraSettingsStore } from "@/stores/settings/CameraSettingsStore";
 import PvSwitch from "@/components/common/pv-switch.vue";
 import PvSelect from "@/components/common/pv-select.vue";
 import { computed } from "vue";
+import { type ActivePipelineSettings, PipelineType } from "@/types/PipelineTypes";
 import { useSettingsStore } from "@/stores/settings/GeneralSettingsStore";
 import { useStateStore } from "@/stores/StateStore";
 import { getResolutionString } from "@/lib/PhotonUtils";
 import { useDisplay } from "vuetify";
+
+// Defer reference to store access method, so that checking the pipeline type narrows the settings
+const currentPipelineSettings = computed<ActivePipelineSettings>(
+  () => useCameraSettingsStore().currentPipelineSettings
+);
 
 // Due to something with libcamera or something else IDK much about, the 90° rotations need to be disabled if the libcamera drivers are being used.
 const cameraRotations = computed(() =>
@@ -195,8 +201,8 @@ const interactiveCols = computed(() =>
       @update:modelValue="(args) => handleStreamResolutionChange(args)"
     />
     <pv-switch
-      v-if="useCameraSettingsStore().isDriverMode"
-      v-model="useCameraSettingsStore().currentPipelineSettings.crosshair"
+      v-if="useCameraSettingsStore().isDriverMode && currentPipelineSettings.pipelineType === PipelineType.DriverMode"
+      v-model="currentPipelineSettings.crosshair"
       label="Crosshair"
       :switch-cols="interactiveCols"
       tooltip="Enables or disables a crosshair overlay on the camera stream"

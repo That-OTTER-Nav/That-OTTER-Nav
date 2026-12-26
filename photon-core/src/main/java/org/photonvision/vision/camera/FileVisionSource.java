@@ -103,8 +103,6 @@ public class FileVisionSource extends VisionSource {
     public static class FileSourceSettables extends VisionSourceSettables {
         private final VideoMode videoMode;
 
-        private final HashMap<Integer, VideoMode> videoModes = new HashMap<>();
-
         FileSourceSettables(
                 CameraConfiguration cameraConfiguration, FrameStaticProperties frameStaticProperties) {
             super(cameraConfiguration);

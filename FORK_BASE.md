@@ -46,7 +46,11 @@ git cherry-pick -x <commit>
 | `.github/workflows/python.yml`, `dependency-submission.yml` | CI in a private fork: `python.yml` grants `contents: read` (checkout failed with only `id-token`); dependency submission runs only in `PhotonVision/photonvision`. `build.yml`'s macOS photonlib job runs on `macos-15` (macos-26's Xcode rejects a flag WPILib 2026 passes). |
 | `.github/workflows/build.yml` | `build-gradle` job: coverage-gate self-test and gate (`devTools/testing/coverage_gate.py` against `coverage_baseline.json`), and the measured coverage uploaded as the `coverage-measured` artifact. New `test-linux-arm64-emulated` job: the Java, C++ and Python suites and the smoketest in an arm64 container under QEMU (`devTools/testing/linux/run.sh`). |
 | `.github/workflows/lint-format.yml` | `client-lint-format` job: runs the Vitest unit tests (`pnpm run test-unit`). |
-| `photon-client/package.json`, `pnpm-lock.yaml` | `vitest` dev dependency and the `test-unit` script. |
+| `photon-client/package.json`, `pnpm-lock.yaml`, `tsconfig.config.json` | `vitest`, `@vue/test-utils`, `happy-dom` and `vue-tsc` dev dependencies and the `test-unit` and `type-check` scripts. The referenced TypeScript project may emit declarations, which `vue-tsc --noEmit` requires of it. |
+| `photon-client/src/`: `common/pv-select.vue`, `common/pv-slider.vue`, `app/photon-calibration-visualizer.vue`, `cameras/CameraCalibrationCard.vue`, `settings/ApriltagControlCard.vue`, `dashboard/ConfigOptions.vue`, `dashboard/tabs/InputTab.vue`, `types/PipelineTypes.ts` | Fixes for upstream's 67 type errors, so that `pnpm run type-check` passes. `pv-select` is generic in its value's type, and the 3D calibration and driver mode settings have their own `pipelineType`. |
+| `photon-client/src/components/app/photon-camera-stream.vue` | **Bug fix.** The retry after a stream error threw if the stream had been removed meanwhile. |
+| `photon-server/.../RequestHandler.java`, `photon-core/.../processes/VisionModule.java` | **Bug fix.** Canceling a calibration before it has enough snapshots answers 200 instead of 500, and isn't logged as an error. |
+| `photon-core/.../camera/FileVisionSource.java` | **Bug fix.** Starting a calibration on a file camera threw a `NullPointerException`, because its settings hid the base class's list of video modes. |
 
 ## Upstream commits cherry-picked since the fork
 

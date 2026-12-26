@@ -12,6 +12,7 @@
     "format": "prettier --write src/ tests/",
     "lint-ci": "eslint . --max-warnings 0 --ext .vue,.js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts",
     "format-ci": "prettier --check src/",
+    "type-check": "vue-tsc --noEmit",
     "test": "playwright test",
     "test-unit": "vitest run",
     "test-ui": "playwright test --ui",
@@ -39,14 +40,17 @@
     "@vitejs/plugin-vue": "^6.0.0",
     "@vue/eslint-config-prettier": "^10.2.0",
     "@vue/eslint-config-typescript": "^14.5.0",
+    "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.7.0",
     "eslint": "^9.31.0",
     "eslint-plugin-vue": "^10.7.0",
+    "happy-dom": "^21.0.4",
     "prettier": "^3.6.2",
     "sass": "^1.89.2",
     "typescript": "^5.8.3",
     "vite": "^8.0.2",
     "vite-plugin-vuetify": "^2.1.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "vue-tsc": "^2.2.12"
   }
 }

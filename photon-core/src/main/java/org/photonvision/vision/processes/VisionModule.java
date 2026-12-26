@@ -434,7 +434,13 @@ public class VisionModule {
         pipelineManager.calibration3dPipeline.takeSnapshot();
     }
 
+    /** Whether ending calibration now would calibrate. With too few snapshots, it only cancels. */
+    public boolean hasEnoughCalibrationSnapshots() {
+        return pipelineManager.calibration3dPipeline.hasEnough();
+    }
+
     public CameraCalibrationCoefficients endCalibration() {
+        boolean canceled = !hasEnoughCalibrationSnapshots();
         var ret =
                 pipelineManager.calibration3dPipeline.tryCalibration(
                         ConfigManager.getInstance()
@@ -448,6 +454,8 @@ public class VisionModule {
         if (ret != null) {
             logger.debug("Saving calibration...");
             visionSource.getSettables().addCalibration(ret);
+        } else if (canceled) {
+            logger.info("Calibration canceled");
         } else {
             logger.error("Calibration failed...");
         }
