@@ -82,6 +82,7 @@ DEFAULTS = {
         "vibration": {"preset": "auto", "scale": 1.0},
         "impacts": [],
         "random_impacts": None,
+        "hand_tilt": None,  # {deg, lift_m}: someone tips the robot while recording (calibration runs)
         "terrain": False,  # wheels follow the field's bumps, and hits rock the robot (terrain.py)
         "wheel_slip": {},
         "occluders": {"robots": [], "random_robots": 0, "trace_robots": [], "knot_robots": []},
@@ -259,6 +260,9 @@ def build(cfg: dict) -> Sim:
                 ri.get("hop_range"),
             )
         )
+    ht = dc.get("hand_tilt")
+    if ht and ht.get("deg", 0) > 0:
+        disturbances.append(dist.HandTilt(float(ht["deg"]), float(ht.get("lift_m", 0.0)), t0, t1, rng_for(seed, "hand_tilt")))
     if dc.get("terrain"):
         hits = [d for d in disturbances if isinstance(d, dist.Impact)]
 

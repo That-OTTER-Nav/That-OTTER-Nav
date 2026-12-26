@@ -196,6 +196,31 @@ class Impact:
         return st
 
 
+class HandTilt:
+    """Someone tips the robot (or holds the camera rig) while recording: slow roll and pitch swings up
+    to about `deg`, and a lift of up to `lift_m`, starting and ending level over `ease_s`."""
+
+    def __init__(self, deg, lift_m, t0, t1, rng, ease_s=1.5):
+        t = np.arange(t0, t1 + 0.02, 0.02)
+        u = np.clip(np.minimum(t - t0, t1 - t) / ease_s, 0, 1)
+        env = u**3 * (10 - 15 * u + 6 * u**2)
+        f, ph = rng.uniform([0.18, 0.31, 0.15, 0.27, 0.12], [0.24, 0.39, 0.21, 0.35, 0.18]), rng.uniform(0, 2 * np.pi, 5)
+        w = np.sin(2 * np.pi * f * (t - t0)[:, None] + ph)
+        a = np.radians(deg)
+        cols = [a * (0.65 * w[:, 0] + 0.35 * w[:, 1]), a * (0.65 * w[:, 2] + 0.35 * w[:, 3]), lift_m * 0.5 * (1 + w[:, 4])]
+        self.t0, self.t1 = t[0], t[-1]
+        self.spline = make_interp_spline(t, env[:, None] * np.stack(cols, 1), k=5)
+
+    def eval(self, t) -> DisturbanceState:
+        tc = np.clip(t, self.t0, self.t1)
+        st = DisturbanceState.zeros(len(t))
+        for k, (pos, eul) in enumerate(((st.dpos, st.deul), (st.dvel, st.deul_d1), (st.dacc, st.deul_d2))):
+            v = self.spline(tc, k)
+            eul[:, :2] = v[:, :2]
+            pos[:, 2] = v[:, 2]
+        return st
+
+
 def random_impacts(rng, t0, t1, rate_hz, dv_range=(0.2, 1.0), peak_g_range=(3.0, 12.0), kick_dps=60.0,
                    return_s=0.0, hop_range=None):
     """Poisson impacts over [t0, t1) with random direction and strength. With hop_range, a hit rocks
