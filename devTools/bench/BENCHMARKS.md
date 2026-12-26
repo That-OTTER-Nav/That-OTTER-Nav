@@ -72,8 +72,8 @@ itself with accelerometer readings from after its start, which a robot can't hav
 
 | System | Mean | as | af | bs | bf |
 |---|---:|---:|---:|---:|---:|
-| Ours (VIO) + AprilTag map | 0.148 | 0.113 | 0.138 | 0.103 | 0.238 |
-| Ours (VO) + AprilTag map | 0.277 | 0.150 | 0.204 | 0.178 | 0.575 |
+| Ours (VIO) + AprilTag map | 0.139 | 0.110 | 0.133 | 0.107 | 0.206 |
+| Ours (VO) + AprilTag map | 0.297 | 0.145 | 0.213 | 0.167 | 0.664 |
 | Ours, previous settings (VIO) | 0.641 | 0.695 | 0.563 | 0.768 | 0.538 |
 | Ours (VIO) | 0.950 | 0.666 | 0.548 | 1.922 | 0.665 |
 | Ours (VIO), no place recognition | 0.966 | 0.634 | 0.575 | 2.028 | 0.628 |
@@ -81,14 +81,19 @@ itself with accelerometer readings from after its start, which a robot can't hav
 | Google Tango (proprietary VIO) | – | – | 2.497 | – | – |
 
 The AprilTag rows use the site's surveyed tag map, so they are localization rather than odometry.
-They start without a field position and are scored from the first tag, 0.6 to 5 s in. They were run before the
-place-recognition fix described under [Simulated FRC matches](#simulated-frc-matches), and need a rerun
-to show whether it changes them. An earlier
+They start without a field position and are scored from the first tag, 0.6 to 5 s in. An earlier
 version of this table (0.250 m with VIO, 0.361 m with VO) started at the ground-truth pose.
 
+These rows include the place-recognition fix described under
+[Simulated FRC matches](#simulated-frc-matches). That fault never occurred here: every run gets its
+first fix at the same moment with and without the fix. The figures still moved (VIO mean 0.148 to
+0.139 m, VO 0.277 to 0.297 m) because the map now starts at the first fix, which slightly changes the
+learned stereo alignment. Starting it 1, 3 or 6 frames later still moves `bf` between 0.205 and
+0.212 m with VIO and between 0.589 and 0.664 m with VO, so small differences here mean little.
+
 With VIO, a lone tag whose pose is ambiguous corrects only the position, with the rotation from the
-gyro. Dropping those tags instead (`--tag-gyro-yaw 0`) averages 0.255 m. Each tag is also allowed to
-be 1 cm and 1° out of place; assuming a perfect map (`--tag-sigma 0,0`) averages 0.276 m. Both
+gyro. Dropping those tags instead (`--tag-gyro-yaw 0`) averages 0.243 m. Each tag is also allowed to
+be 1 cm and 1° out of place; assuming a perfect map (`--tag-sigma 0,0`) averages 0.269 m. Both
 defaults were chosen on data that includes these sequences, so the gains still need confirming on
 other footage.
 

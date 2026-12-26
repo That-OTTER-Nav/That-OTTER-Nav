@@ -217,24 +217,24 @@ PennCOSYVIO,as,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.666,"vi
 PennCOSYVIO,as,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.6337,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
 PennCOSYVIO,as,Ours (VO),Ours (VO),stereo,place recognition,1.9606,"vioReplay --mode vo, one run",
 PennCOSYVIO,as,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.695,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
-PennCOSYVIO,as,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.1505,"vioReplay --mode vo --tags, one run",uses the site's surveyed tag map: not odometry
-PennCOSYVIO,as,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.1126,"vioReplay --mode vio --imu-noise-scale 10 --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,as,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.145,"vioReplay --mode vo --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,as,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.1095,"vioReplay --mode vio --imu-noise-scale 10 --tags, one run",uses the site's surveyed tag map: not odometry
 PennCOSYVIO,af,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.548,"vioReplay --mode vio --imu-noise-scale 10, one run",
 PennCOSYVIO,af,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.5745,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
 PennCOSYVIO,af,Ours (VO),Ours (VO),stereo,place recognition,4.1692,"vioReplay --mode vo, one run",
 PennCOSYVIO,af,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.5631,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
-PennCOSYVIO,af,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.2042,"vioReplay --mode vo --tags, one run",uses the site's surveyed tag map: not odometry
-PennCOSYVIO,af,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.138,"vioReplay --mode vio --imu-noise-scale 10 --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,af,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.2132,"vioReplay --mode vo --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,af,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.1328,"vioReplay --mode vio --imu-noise-scale 10 --tags, one run",uses the site's surveyed tag map: not odometry
 PennCOSYVIO,bs,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,1.9216,"vioReplay --mode vio --imu-noise-scale 10, one run",
 PennCOSYVIO,bs,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,2.0277,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
 PennCOSYVIO,bs,Ours (VO),Ours (VO),stereo,place recognition,3.3122,"vioReplay --mode vo, one run",
 PennCOSYVIO,bs,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.7676,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
-PennCOSYVIO,bs,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.1776,"vioReplay --mode vo --tags, one run",uses the site's surveyed tag map: not odometry
-PennCOSYVIO,bs,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.1033,"vioReplay --mode vio --imu-noise-scale 10 --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,bs,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.1666,"vioReplay --mode vo --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,bs,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.1074,"vioReplay --mode vio --imu-noise-scale 10 --tags, one run",uses the site's surveyed tag map: not odometry
 PennCOSYVIO,bf,Ours (VIO),Ours (VIO),stereo-inertial,place recognition,0.6651,"vioReplay --mode vio --imu-noise-scale 10, one run",
 PennCOSYVIO,bf,"Ours (VIO), no place recognition","Ours (VIO), no place recognition",stereo-inertial,no,0.6276,"vioReplay --mode vio --imu-noise-scale 10 --no-map-reuse, one run",
 PennCOSYVIO,bf,Ours (VO),Ours (VO),stereo,place recognition,5.6328,"vioReplay --mode vo, one run",
 PennCOSYVIO,bf,"Ours, previous settings (VIO)","Ours, previous settings (VIO)",stereo-inertial,no,0.5382,"previous version of this report: --baseline settings, started at the ground-truth pose",not like-for-like: ground-truth start
-PennCOSYVIO,bf,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.5745,"vioReplay --mode vo --tags, one run",uses the site's surveyed tag map: not odometry
-PennCOSYVIO,bf,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.2379,"vioReplay --mode vio --imu-noise-scale 10 --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,bf,Ours (VO) + AprilTag map,Ours (VO) + AprilTag map,stereo + tag map,tag map,0.6641,"vioReplay --mode vo --tags, one run",uses the site's surveyed tag map: not odometry
+PennCOSYVIO,bf,Ours (VIO) + AprilTag map,Ours (VIO) + AprilTag map,stereo + tag map,tag map,0.2061,"vioReplay --mode vio --imu-noise-scale 10 --tags, one run",uses the site's surveyed tag map: not odometry
 PennCOSYVIO,af,Google Tango (proprietary VIO),Google Tango (proprietary VIO),"mono-inertial, rolling shutter",unknown,2.497,"PennCOSYVIO benchmarking page, example output of its test_trajectory tool","time-weighted ATE, scale not applied; a different sensor"
