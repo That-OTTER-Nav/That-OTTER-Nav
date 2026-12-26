@@ -23,6 +23,16 @@ export const numbersComplete = (value: unknown): boolean => {
   return true;
 };
 
+/** A size as people read it: 512 MB, 3.4 GB. */
+export const formatBytes = (bytes: number): string =>
+  bytes < 999.5e6 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
+
+/** A duration as minutes and seconds: 2:05. */
+export const formatDuration = (seconds: number): string => {
+  const s = Math.floor(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
 /** Adds a point to a path, thinning the older part once it is long. */
 export const appendToPath = (path: [number, number][], x: number, y: number, maxPoints = 600): [number, number][] => {
   const last = path[path.length - 1];

@@ -420,6 +420,31 @@ TEST(ReplayTest, ReplaysASyntheticEurocDataset) {
   EXPECT_EQ(ReadTum(tum).size(), vio.trajectory.size());
 }
 
+// A recording that ended with the robot's power: the last image files exist
+// but are empty.
+TEST(ReplayTest, SkipsEmptyImagesAndSurvivesABlackout) {
+  TempDir dir("vio-cut");
+  WriteSyntheticDataset(dir.path().string(), 3.0, true);
+  const EurocDataset whole(dir.path().string());
+  const auto& last = whole.frames().back();
+  std::ofstream(last.right_path, std::ios::trunc).close();
+  const EurocDataset cut(dir.path().string());
+  ASSERT_EQ(cut.frames().size(), whole.frames().size() - 1);
+  EXPECT_LT(cut.frames().back().timestamp_ns, last.timestamp_ns);
+
+  ReplayOptions options;
+  options.vo.pixel_sigma = 0.15;
+  options.presets_path = kPresets;
+  options.mode = ReplayOptions::Mode::kVio;
+  EXPECT_EQ(RunReplay(cut, options).pnp_failures, 0);
+  options.blackout_start_s = 1.0;
+  options.blackout_length_s = 0.5;
+  const ReplayResult black = RunReplay(cut, options);
+  // Half a second without a measurement, and on again
+  EXPECT_NEAR(black.pnp_failures, 0.5 * kFps, 2.0);
+  EXPECT_LT(black.ate.max, 0.3);
+}
+
 // What a robot would have: cutting off the rest of the recording, and taking
 // away the ground truth, changes nothing about the poses up to there.
 TEST(ReplayTest, UsesNeitherTheFutureNorTheGroundTruth) {

@@ -24,15 +24,23 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.opencv.core.Core;
 import org.opencv.core.Mat;
 import org.opencv.core.Size;
+import org.opencv.imgcodecs.Imgcodecs;
 import org.photonvision.common.LoadJNI;
 import org.photonvision.common.configuration.ConfigManager;
 import org.photonvision.common.util.math.MathUtils;
@@ -43,6 +51,8 @@ import org.photonvision.vision.frame.Frame;
 import org.photonvision.vision.frame.FrameStaticProperties;
 import org.photonvision.vision.frame.FrameThresholdType;
 import org.photonvision.vision.opencv.CVMat;
+import org.photonvision.vision.stereo.EurocStereoReplay;
+import org.photonvision.vision.stereo.TimingPerturbation;
 
 /**
  * From the cameras' frames to a saved calibration and a running estimator, as the web UI does it.
@@ -163,6 +173,81 @@ public class VioManagerTest {
         // Saving the form keeps the calibration, whatever the browser sends for it
         manager.updateSettings(settings(true));
         assertNotNull(ConfigManager.getInstance().getConfig().getVioSettings().stereo);
+    }
+
+    @Test
+    void recordsWhatItRunsOn(@TempDir Path root) throws Exception {
+        assertThrows(IllegalStateException.class, manager::startRecording); // Off
+
+        // Straight to the recorder, so that nothing lands in the working folder
+        var s = settings(true);
+        s.mode = VioSettings.Mode.CAMERAS_AND_IMU;
+        s.imuToCamera.x = 0.1;
+        s.stereo = new VioSettings.StereoCalibration();
+        s.stereo.width = (int) StereoCalibratorTest.SIZE.width;
+        s.stereo.height = (int) StereoCalibratorTest.SIZE.height;
+        s.stereo.leftFromRight = new double[] {1, 0, 0, 0.12, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        var config =
+                VioConfigJson.estimator(s, StereoCalibratorTest.LEFT, StereoCalibratorTest.RIGHT, null);
+        var recorder =
+                new VioRecorder(
+                        root,
+                        new VioRecorder.Setup(
+                                s, StereoCalibratorTest.LEFT, StereoCalibratorTest.RIGHT, config, true, 30, 200));
+        var pair = StereoCalibratorTest.pictures().get(0);
+        recorder.imu(new long[] {900, 950}, new double[] {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12.5});
+        for (long t = 1000; t < 1005; t++) recorder.pair(t, pair[0], t - 1, t, pair[1], t + 1, t);
+        recorder.result(1000, VioConfigJson.read("{\"status\":\"running\",\"timestampNs\":1007}"), 12);
+        recorder.stop();
+        recorder.pair(2000, pair[0], 2000, 9, pair[1], 2000, 9); // Too late
+        assertTrue(recorder.join(20_000));
+        assertNull(recorder.problem());
+        assertEquals(5, recorder.status().get("pairs"));
+
+        var dir = root.resolve(recorder.name());
+        // As any other dataset, with the images unchanged
+        var replay = EurocStereoReplay.load(dir.resolve("mav0"), TimingPerturbation.NONE);
+        assertEquals(5, replay.left().size());
+        assertEquals(1000, replay.right().get(0).captureNanos());
+        var image =
+                Imgcodecs.imread(replay.right().get(4).payload().toString(), Imgcodecs.IMREAD_UNCHANGED);
+        assertEquals(0, Core.norm(image, pair[1], Core.NORM_INF));
+        image.release();
+        var imu = Files.readAllLines(dir.resolve("mav0/imu0/data.csv"));
+        assertEquals("950,7.0,8.0,9.0,10.0,11.0,12.5", imu.get(2));
+        assertTrue(
+                Files.readString(dir.resolve("mav0/imu0/sensor.yaml"))
+                        .contains("gyroscope_noise_density: "));
+        // The left camera looks along the IMU's x, 0.1 m ahead; the right one is 0.12 m to its right
+        var yaml = Files.readString(dir.resolve("mav0/cam1/sensor.yaml"));
+        assertTrue(
+                yaml.contains(
+                        "[0.0, 0.0, 1.0, 0.1, -1.0, 0.0, 0.0, -0.12, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]"),
+                yaml);
+        var result = VioConfigJson.read(Files.readAllLines(dir.resolve("live/results.jsonl")).get(0));
+        assertEquals(1000, result.get("pairNs").asLong());
+        assertEquals(config, VioConfigJson.read(Files.readString(dir.resolve("live/config.json"))));
+
+        // Listed, packed, deleted
+        var listed = VioRecordings.list(root);
+        assertEquals(1, listed.size());
+        assertTrue(listed.get(0).complete());
+        assertEquals(5, listed.get(0).pairs());
+        var zip = new ByteArrayOutputStream();
+        VioRecordings.zip(VioRecordings.find(root, recorder.name()), zip);
+        int files = 0;
+        try (var in = new ZipInputStream(new ByteArrayInputStream(zip.toByteArray()))) {
+            for (var e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+                assertTrue(e.getName().startsWith(recorder.name() + "/"), e.getName());
+                files++;
+            }
+        }
+        assertEquals(20, files); // 10 images, 3 sensors with a table each, 3 live, the description
+        for (String name : new String[] {"..", "vio_1/../..", "vio_9", null}) {
+            assertThrows(IllegalArgumentException.class, () -> VioRecordings.find(root, name));
+        }
+        VioRecordings.delete(dir);
+        assertFalse(Files.exists(dir));
     }
 
     @Test

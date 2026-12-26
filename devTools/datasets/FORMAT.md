@@ -83,6 +83,27 @@ linear), `resolution`, and `lens` (`projection`, `hfov_deg`, `vignetting_power`,
 [center, corner], `lateral_ca_px`, and `fit_error_px`, how far the calibration in sensor.yaml is
 from the lens's ideal projection).
 
+## Recordings made by the server
+
+The VIO page's recordings (`VioRecorder`) are in this layout, with `imu_model` and `tag_size_m` from
+the page, `field.json` when AprilTags were on, no ground truth, and these additions:
+
+```
+  live/config.json           the estimator's configuration (vio-core's LiveVio.h)
+  live/results.jsonl         what it answered, one object per processed pair: LiveVio.h's, with
+                             pairNs (the pair's timestamp in data.csv; its own timestampNs has the
+                             learned time offset in it) and latencyMs (from capture to result)
+  live/pairs.csv             "#timestamp [ns],left captured [ns],right captured [ns],left sequence,right sequence"
+```
+
+- Both images of a pair are filed under one timestamp, halfway between their capture times.
+- The body is the IMU, or the robot when VIO ran on cameras only.
+- `imu0` starts up to 1 s before the first pair, so that a replay can level itself in time.
+- `imu0/sensor.yaml` has the noise of the IMU model chosen on the page, not of the actual device.
+- `photonvision.json` has a `recording` object. It gets `seconds`, `pairs`, `dropped_pairs` and
+  `imu_readings` at the end, so without them the recording was cut off. The last image files may then
+  be empty; vio-core skips those.
+
 `seed` (and the scenario files it refers to) must reproduce the dataset exactly. Dataset files are
 git-ignored (`devTools/datasets/data/`); only converters, scenario definitions and small test
 fixtures are committed.

@@ -107,4 +107,42 @@ public class VioRequestHandler {
     public static void onCalibrationCancel(Context ctx) {
         handle(ctx, null, () -> VioManager.getInstance().cancelCalibration());
     }
+
+    public static void onRecordingStart(Context ctx) {
+        handle(ctx, "Recording started.", () -> VioManager.getInstance().startRecording());
+    }
+
+    public static void onRecordingStop(Context ctx) {
+        handle(ctx, "Recording stopped.", () -> VioManager.getInstance().stopRecording());
+    }
+
+    public static void onRecordings(Context ctx) {
+        handle(
+                ctx,
+                null,
+                () -> ctx.json(mapper.writeValueAsString(VioManager.getInstance().recordings())));
+    }
+
+    public static void onRecordingDelete(Context ctx) {
+        handle(
+                ctx,
+                "Recording deleted.",
+                () ->
+                        VioManager.getInstance()
+                                .deleteRecording(mapper.readTree(ctx.body()).path("name").asText()));
+    }
+
+    /** Streamed: a recording can be larger than the memory. */
+    public static void onRecordingDownload(Context ctx) {
+        handle(
+                ctx,
+                null,
+                () -> {
+                    var name = ctx.queryParam("name");
+                    var zip = VioManager.getInstance().zipRecording(name);
+                    ctx.contentType("application/zip");
+                    ctx.header("Content-Disposition", "attachment; filename=\"" + name + ".zip\"");
+                    zip.write(ctx.outputStream());
+                });
+    }
 }

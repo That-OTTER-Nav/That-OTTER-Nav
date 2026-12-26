@@ -25,15 +25,20 @@
 #include <cstdlib>
 #include <exception>
 #include <fstream>
+#include <map>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Geometry>
 #include <opencv2/core/utility.hpp>
+#include <wpi/json.h>
 
 #include "vio/Estimator.h"
 #include "vio/calib/CameraImuCalibration.h"
+#include "vio/live/LiveVio.h"
 #include "vio/replay/Kitti.h"
 #include "vio/replay/Replay.h"
 
@@ -80,6 +85,8 @@ void Usage() {
       "  --camera-delay-ms N  stamp images N ms late\n"
       "  --camera-jitter-ms N stamp each image late by a random time, mean N\n"
       "  --camera-delay-step-ms N  N ms later still in the second half\n"
+      "  --blackout START,LEN both cameras black for LEN s, START s after the\n"
+      "                       first frame\n"
       "  --fusion KEY=VALUE   set one filter field (field_sigma_m, "
       "time_offset_sigma\n"
       "                       ...)\n"
@@ -103,6 +110,10 @@ void Usage() {
       "  --map-reuse          correct drift against remembered views "
       "(default)\n"
       "  --no-map-reuse       do not\n"
+      "  --live               a recording made by the server: run it as the\n"
+      "                       server did, with live/config.json, and compare\n"
+      "                       with its results (only --max-frames, --out-dir\n"
+      "                       and --threads apply)\n"
       "  --threads N          OpenCV threads (default: all cores)\n");
 }
 
@@ -267,6 +278,110 @@ void CalibrateImu(const vio::EurocDataset& dataset,
               vio::LogSO3(truth.transpose() * c.R_imu_camera).norm() * kDeg);
 }
 
+// The server's own way through a recording it made (VioRecorder): LiveVio with
+// the configuration of the day. Pairs the live estimator was too busy for are
+// processed here, so the two agree closely, not exactly.
+void ReplayLive(const std::string& dir, const vio::EurocDataset& dataset,
+                int max_frames, const std::string& out_dir) {
+  std::ifstream config_file(dir + "/live/config.json");
+  if (!config_file) {
+    throw std::runtime_error(dir +
+                             "/live/config.json is missing: --live is "
+                             "for recordings made by the server");
+  }
+  std::stringstream config;
+  config << config_file.rdbuf();
+  vio::LiveVio live(config.str());
+
+  // What the server answered, by pair
+  std::map<int64_t, vio::Pose> recorded;
+  auto pose = [](const wpi::json& j) {
+    const auto v = j.at("pose").get<std::vector<double>>();
+    vio::Pose T = vio::Pose::Identity();
+    T.translation() = vio::Vec3(v.at(0), v.at(1), v.at(2));
+    T.linear() = Eigen::Quaterniond(v.at(3), v.at(4), v.at(5), v.at(6))
+                     .normalized()
+                     .toRotationMatrix();
+    return T;
+  };
+  std::ifstream results(dir + "/live/results.jsonl");
+  for (std::string line; std::getline(results, line);) {
+    const auto j = wpi::json::parse(line, nullptr, false);
+    if (j.is_discarded()) continue;  // cut short when the power went
+    if (j.value("status", "") == "running" && j.contains("pose")) {
+      recorded[j.at("pairNs").get<int64_t>()] = pose(j);
+    }
+  }
+
+  std::ofstream est, ms;
+  if (!out_dir.empty()) {
+    est.open(out_dir + "/estimate.csv");
+    ms.open(out_dir + "/timing.csv");
+    if (!est || !ms) throw std::runtime_error("cannot write to " + out_dir);
+    est << "#timestamp [ns],p_x,p_y,p_z,q_w,q_x,q_y,q_z\n";
+    ms << "#timestamp [ns],latency_ms\n";
+  }
+  const auto& frames = dataset.frames();
+  const auto& imu = dataset.imu();
+  const size_t n = max_frames > 0 ? std::min<size_t>(max_frames, frames.size())
+                                  : frames.size();
+  size_t next_imu = 0;
+  int running = 0, restarts = 0;
+  std::vector<std::pair<vio::Pose, vio::Pose>> both;  // recorded, now
+  for (size_t k = 0; k < n; ++k) {
+    const int64_t stamp = frames[k].timestamp_ns;
+    while (next_imu < imu.size() &&
+           (imu[next_imu].timestamp_ns <= stamp || !live.Ready(stamp))) {
+      live.AddImu(imu[next_imu++]);
+    }
+    const auto j = wpi::json::parse(
+        live.Process(stamp, dataset.Left(frames[k]), dataset.Right(frames[k])));
+    restarts = j.value("restarts", 0);
+    if (j.value("status", "") != "running" || !j.contains("pose")) continue;
+    ++running;
+    const vio::Pose now = pose(j);
+    if (est.is_open()) {
+      char buf[256];
+      const Eigen::Quaterniond q(now.linear());
+      const vio::Vec3 p = now.translation();
+      std::snprintf(buf, sizeof(buf),
+                    "%lld,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f\n",
+                    j.at("timestampNs").get<long long>(), p.x(), p.y(), p.z(),
+                    q.w(), q.x(), q.y(), q.z());
+      est << buf;
+      ms << j.at("timestampNs").get<long long>() << ','
+         << j.value("computeMs", 0.0) << '\n';
+    }
+    const auto it = recorded.find(stamp);
+    if (it != recorded.end()) both.emplace_back(it->second, now);
+  }
+  std::printf("LIVE %zu pairs, %d with a pose, %d restarts\n", n, running,
+              restarts);
+  if (both.empty()) {
+    std::printf("LIVE the server had no pose to compare with\n");
+    return;
+  }
+  // Without tags a pose is relative to where VIO started, which may have been
+  // before the recording did: take both from their first common pair
+  const bool tags = wpi::json::parse(config.str()).contains("tags");
+  const vio::Pose T = tags ? vio::Pose::Identity()
+                           : both.front().first * both.front().second.inverse();
+  std::vector<double> metres, degrees;
+  for (const auto& [then, now] : both) {
+    const vio::Pose d = then.inverse() * T * now;
+    metres.push_back(d.translation().norm());
+    degrees.push_back(vio::LogSO3(d.linear()).norm() * 57.29577951308232);
+  }
+  const double last_m = metres.back(), last_deg = degrees.back();
+  std::sort(metres.begin(), metres.end());
+  std::sort(degrees.begin(), degrees.end());
+  std::printf(
+      "LIVE against the server's %zu poses: median %.4f m, %.3f deg; max %.4f "
+      "m, %.3f deg; at the end %.4f m, %.3f deg\n",
+      both.size(), metres[metres.size() / 2], degrees[degrees.size() / 2],
+      metres.back(), degrees.back(), last_m, last_deg);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -276,7 +391,7 @@ int main(int argc, char** argv) {
   }
   std::string dataset_dir, out_path, out_dir;
   bool bundle_adjustment = false, has_config = false;
-  bool calibrate_imu = false;
+  bool calibrate_imu = false, live = false;
   std::vector<std::string> vo_fields;
   vio::ReplayOptions options;
   if (const char* env = std::getenv("VIO_PRESETS")) options.presets_path = env;
@@ -316,6 +431,8 @@ int main(int argc, char** argv) {
       bundle_adjustment = true;
     } else if (a == "--imu-noise-scale") {
       options.imu_noise_scale = std::atof(next().c_str());
+    } else if (a == "--live") {
+      live = true;
     } else if (a == "--calibrate-imu") {
       calibrate_imu = true;
     } else if (a == "--degrade-imu") {
@@ -373,6 +490,12 @@ int main(int argc, char** argv) {
       options.camera_jitter_ms = std::atof(next().c_str());
     } else if (a == "--camera-delay-step-ms") {
       options.camera_delay_step_ms = std::atof(next().c_str());
+    } else if (a == "--blackout") {
+      if (std::sscanf(next().c_str(), "%lf,%lf", &options.blackout_start_s,
+                      &options.blackout_length_s) != 2) {
+        std::fprintf(stderr, "--blackout needs START,LENGTH\n");
+        return 2;
+      }
     } else if (a == "--fusion") {
       const std::string field = next();
       const size_t eq = field.find('=');
@@ -425,6 +548,10 @@ int main(int argc, char** argv) {
       return 0;
     }
     const vio::EurocDataset dataset(dataset_dir);
+    if (live) {
+      ReplayLive(dataset_dir, dataset, options.max_frames, out_dir);
+      return 0;
+    }
     if (calibrate_imu) {
       CalibrateImu(dataset, options);
       return 0;

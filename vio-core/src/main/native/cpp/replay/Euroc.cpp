@@ -26,6 +26,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -143,7 +144,11 @@ std::map<int64_t, std::string> ReadImageList(const stdfs::path& dir) {
   std::map<int64_t, std::string> out;
   for (const auto& row : ReadCsv(dir / "data.csv")) {
     if (row.size() < 2) continue;
-    out[std::stoll(row[0])] = (dir / "data" / row[1]).string();
+    const stdfs::path image = dir / "data" / row[1];
+    // The last ones of a recording that ended with the power
+    std::error_code missing;
+    if (stdfs::file_size(image, missing) == 0) continue;
+    out[std::stoll(row[0])] = image.string();
   }
   return out;
 }

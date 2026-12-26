@@ -2,7 +2,7 @@ import { defineStore } from "pinia";
 import axios from "axios";
 import { useStateStore } from "@/stores/StateStore";
 import { appendToPath } from "@/lib/VioUtils";
-import type { VioDescription, VioImuPreset, VioSettings, VioStatus } from "@/types/VioTypes";
+import type { VioDescription, VioImuPreset, VioRecording, VioSettings, VioStatus } from "@/types/VioTypes";
 import type { CalibrationBoardTypes, CalibrationTagFamilies } from "@/types/SettingTypes";
 
 export interface VioCalibrationBoard {
@@ -23,6 +23,8 @@ interface VioStore {
   status?: VioStatus;
   /** Where the robot has been, seen from above (m) */
   path: [number, number][];
+  /** Finished recordings on the device, newest first */
+  recordings: VioRecording[];
 }
 
 export const useVioStore = defineStore("vio", {
@@ -31,7 +33,8 @@ export const useVioStore = defineStore("vio", {
     imuPresets: [],
     unavailable: null,
     status: undefined,
-    path: []
+    path: [],
+    recordings: []
   }),
   getters: {
     calibrating(): boolean {
@@ -56,6 +59,13 @@ export const useVioStore = defineStore("vio", {
         this.settings = data.settings;
         this.imuPresets = data.imuPresets;
         this.unavailable = data.unavailable;
+      } catch (error) {
+        this.showError(error);
+      }
+    },
+    async loadRecordings() {
+      try {
+        this.recordings = (await axios.get<VioRecording[]>("/vio/recordings")).data;
       } catch (error) {
         this.showError(error);
       }

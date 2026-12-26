@@ -18,9 +18,13 @@
 package org.photonvision.vision.vio;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.wpi.first.math.geometry.Quaternion;
 import edu.wpi.first.math.geometry.Rotation3d;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -83,6 +87,15 @@ public class VioManager {
         IMU_CALIBRATION
     }
 
+    /** Readings from before a recording that go into it: the estimator levels itself on 0.2 s. */
+    private static final long RECENT_IMU_NANOS = 1_000_000_000L;
+
+    private record ImuReadings(long[] timesNanos, double[] values) {
+        long last() {
+            return timesNanos[timesNanos.length - 1];
+        }
+    }
+
     private record Image(Mat gray, CameraCalibrationCoefficients calibration) {}
 
     private static class Singleton {
@@ -99,6 +112,9 @@ public class VioManager {
     private volatile StereoSynchronizer<Image> sync;
     private volatile LiveVio vio;
     private volatile LiveImuCalibration imuCalibration;
+    // The latest recording; it stays here after it has ended
+    private volatile VioRecorder recorder;
+    private final ArrayDeque<ImuReadings> recentImu = new ArrayDeque<>();
     private final ArrayBlockingQueue<StereoPair<Image>> pairs = new ArrayBlockingQueue<>(2);
 
     // Held while a pair is processed and while anything below changes
@@ -295,6 +311,90 @@ public class VioManager {
         }
     }
 
+    /**
+     * Starts saving images, IMU readings and results ({@link VioRecorder}). It ends with {@link
+     * #stopRecording}, or when the settings change or VIO starts over.
+     *
+     * @throws IllegalStateException with a message for the user
+     */
+    public void startRecording() throws IOException {
+        synchronized (lock) {
+            if (activity != Activity.RUNNING && activity != Activity.IMU_CALIBRATION) {
+                throw new IllegalStateException("Turn VIO on first.");
+            }
+            if (recorder != null && recorder.writing()) {
+                throw new IllegalStateException(
+                        recorder.stopped()
+                                ? "The last recording is still being written. Try again in a moment."
+                                : "A recording is running already.");
+            }
+            if (leftLens == null) {
+                throw new IllegalStateException(error != null ? error : "No images have arrived yet.");
+            }
+            var s = settings();
+            checkStereo(s);
+            var next =
+                    new VioRecorder(
+                            VioRecordings.root(),
+                            new VioRecorder.Setup(
+                                    s,
+                                    leftLens,
+                                    rightLens,
+                                    estimatorConfig(s),
+                                    imuTopic != null,
+                                    pairRate.perSecond(),
+                                    imuRate.perSecond()));
+            synchronized (recentImu) {
+                for (var x : recentImu) next.imu(x.timesNanos, x.values);
+                recorder = next;
+            }
+            publishStatus();
+        }
+    }
+
+    public void stopRecording() {
+        synchronized (lock) {
+            if (recorder != null) recorder.stop();
+            publishStatus();
+        }
+    }
+
+    /** Without the one that is being written. */
+    public List<VioRecordings.Recording> recordings() throws IOException {
+        var r = recorder;
+        String busy = r != null && r.writing() ? r.name() : "";
+        var out = new ArrayList<>(VioRecordings.list(VioRecordings.root()));
+        out.removeIf(x -> x.name().equals(busy));
+        return out;
+    }
+
+    /** Where a finished recording is, for reading or deleting it. */
+    private Path finished(String name) {
+        var r = recorder;
+        if (r != null && r.writing() && r.name().equals(name)) {
+            throw new IllegalStateException("That recording is still being written.");
+        }
+        return VioRecordings.find(VioRecordings.root(), name);
+    }
+
+    public void deleteRecording(String name) throws IOException {
+        VioRecordings.delete(finished(name));
+    }
+
+    /**
+     * Something that writes the recording as a zip file.
+     *
+     * @throws IllegalArgumentException if there is none of that name, before anything is written
+     */
+    public RecordingZip zipRecording(String name) {
+        var dir = finished(name);
+        return to -> VioRecordings.zip(dir, to);
+    }
+
+    public interface RecordingZip {
+        void write(OutputStream to) throws IOException;
+    }
+
     private static Rotation3d rotation(JsonNode q) {
         return new Rotation3d(
                 new Quaternion(
@@ -346,12 +446,28 @@ public class VioManager {
                     release(pair);
                     continue;
                 }
+                // Every pair, also those the estimator is too busy for
+                var rec = recorder;
+                if (rec != null) record(rec, pair);
                 while (!pairs.offer(pair)) {
                     var oldest = pairs.poll();
                     if (oldest != null) release(oldest);
                 }
             }
         }
+    }
+
+    private static void record(VioRecorder to, StereoPair<Image> p) {
+        var l = p.left();
+        var r = p.right();
+        to.pair(
+                p.captureNanos(),
+                l.payload().gray,
+                l.captureNanos(),
+                l.sequence(),
+                r.payload().gray,
+                r.captureNanos(),
+                r.sequence());
     }
 
     private static void release(StereoPair<Image> p) {
@@ -371,6 +487,13 @@ public class VioManager {
         if (v != null) v.addImu(timesNanos, values);
         var c = imuCalibration;
         if (c != null) c.addImu(timesNanos, values);
+        synchronized (recentImu) {
+            recentImu.add(new ImuReadings(timesNanos, values));
+            long old = timesNanos[timesNanos.length - 1] - RECENT_IMU_NANOS;
+            while (recentImu.peek().last() < old) recentImu.poll();
+            var r = recorder;
+            if (r != null) r.imu(timesNanos, values);
+        }
     }
 
     private void pollImu() {
@@ -403,6 +526,11 @@ public class VioManager {
     private void setActivity(Activity next, FindCornersPipeParams board) {
         if (unavailable != null) next = Activity.OFF;
         activity = Activity.OFF;
+        synchronized (recentImu) {
+            recentImu.clear(); // The next ones may come from another IMU
+        }
+        // What follows may have other settings than the recording says
+        if (recorder != null) recorder.stop();
         synchronized (pairs) {
             var oldSync = sync;
             sync = null;
@@ -531,6 +659,7 @@ public class VioManager {
                 lastFrame =
                         VioConfigJson.read(vio.process(stamp, left.gray.nativeObj, right.gray.nativeObj));
                 latencyMs = (MathUtils.wpiNanoTime() - stamp) * 1e-6;
+                if (recorder != null) recorder.result(stamp, lastFrame, latencyMs);
                 var state = lastFrame.get("status").asText();
                 boolean running = state.equals("running");
                 if (running && lastFrame.has("pose")) {
@@ -574,9 +703,12 @@ public class VioManager {
     private LiveVio createEstimator() throws IOException {
         var s = settings();
         checkStereo(s);
+        return new LiveVio(VioConfigJson.write(estimatorConfig(s)));
+    }
+
+    private ObjectNode estimatorConfig(VioSettings s) throws IOException {
         var layout = ConfigManager.getInstance().getConfig().getApriltagFieldLayout();
-        return new LiveVio(
-                VioConfigJson.write(VioConfigJson.estimator(s, leftLens, rightLens, layout)));
+        return VioConfigJson.estimator(s, leftLens, rightLens, layout);
     }
 
     private static StereoCalibrator.Lens lens(Image image, String side) {
@@ -646,6 +778,7 @@ public class VioManager {
             out.put("activity", activity.name());
             out.put("settingsRevision", settingsRevision);
             out.put("warnings", warnings());
+            if (recorder != null && !recorder.stopped()) out.put("recording", recorder.status());
             if (activity == Activity.OFF) return out;
             out.put("leftFps", leftRate.perSecond());
             out.put("rightFps", rightRate.perSecond());
@@ -685,6 +818,7 @@ public class VioManager {
     private List<String> warnings() {
         var out = new ArrayList<String>();
         if (unavailable != null) out.add(unavailable);
+        if (recorder != null && recorder.problem() != null) out.add(recorder.problem());
         if (activity == Activity.OFF) return out;
         if (leftCamera.isEmpty() || rightCamera.isEmpty()) {
             out.add("Choose the left and right camera.");

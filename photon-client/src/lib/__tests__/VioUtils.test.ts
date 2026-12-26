@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { appendToPath, mergeServerChanges, numbersComplete, quaternionYawDeg } from "@/lib/VioUtils";
+import {
+  appendToPath,
+  formatBytes,
+  formatDuration,
+  mergeServerChanges,
+  numbersComplete,
+  quaternionYawDeg
+} from "@/lib/VioUtils";
 
 describe("VioUtils", () => {
   it("reads the heading off a quaternion", () => {
@@ -27,5 +34,15 @@ describe("VioUtils", () => {
     expect(path[0]).toEqual([0, 0]);
     expect(path[path.length - 1]).toEqual([4999, 0]);
     expect(appendToPath(path, 4999.001, 0)).toBe(path);
+  });
+});
+
+describe("sizes and times", () => {
+  it("reads like a person would write them", () => {
+    expect(formatBytes(512.4e6)).toBe("512 MB");
+    expect(formatBytes(999.9e6)).toBe("1.0 GB");
+    expect(formatBytes(3.44e9)).toBe("3.4 GB");
+    expect(formatDuration(125.9)).toBe("2:05");
+    expect(formatDuration(0)).toBe("0:00");
   });
 });

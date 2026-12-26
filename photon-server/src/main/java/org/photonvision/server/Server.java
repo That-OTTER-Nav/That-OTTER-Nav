@@ -162,6 +162,11 @@ public class Server {
         app.post("/api/vio/calibration/imu/start", VioRequestHandler::onImuStart);
         app.post("/api/vio/calibration/imu/finish", VioRequestHandler::onImuFinish);
         app.post("/api/vio/calibration/cancel", VioRequestHandler::onCalibrationCancel);
+        app.get("/api/vio/recordings", VioRequestHandler::onRecordings);
+        app.post("/api/vio/recordings/start", VioRequestHandler::onRecordingStart);
+        app.post("/api/vio/recordings/stop", VioRequestHandler::onRecordingStop);
+        app.post("/api/vio/recordings/delete", VioRequestHandler::onRecordingDelete);
+        app.get("/api/vio/recordings/download", VioRequestHandler::onRecordingDownload);
 
         // Object detection
         app.post("/api/objectdetection/import", RequestHandler::onImportObjectDetectionModelRequest);

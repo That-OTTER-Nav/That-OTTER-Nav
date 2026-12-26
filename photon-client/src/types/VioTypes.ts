@@ -100,6 +100,28 @@ export interface VioImuProgress {
   mount: VioMount;
 }
 
+/** The recording that is running */
+export interface VioRecordingProgress {
+  name: string;
+  seconds: number;
+  pairs: number;
+  /** Pairs left out because compressing or writing them took too long */
+  dropped: number;
+  imuReadings: number;
+  bytes: number;
+  freeBytes: number;
+}
+
+/** GET /api/vio/recordings, newest first */
+export interface VioRecording {
+  name: string;
+  seconds: number;
+  pairs: number;
+  bytes: number;
+  /** False if it was cut off, by the power for instance */
+  complete: boolean;
+}
+
 export type VioActivity = "OFF" | "RUNNING" | "STEREO_CALIBRATION" | "IMU_CALIBRATION";
 
 /** "vio" on the websocket */
@@ -117,4 +139,5 @@ export interface VioStatus {
   frame?: VioFrame;
   stereo?: VioStereoProgress;
   imu?: VioImuProgress;
+  recording?: VioRecordingProgress;
 }

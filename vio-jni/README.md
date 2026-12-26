@@ -115,6 +115,24 @@ The results are under `/photonvision/vio`. The values of one estimate have the s
 | `onField` | boolean | whether the pose with the same timestamp is on the field. Also set to false, without a pose, when VIO stops or starts over |
 | `status` | string | `off`, `starting`, `waitingForImu`, `waitingForTag`, `running`, or `error` |
 
+## Recording on the robot
+
+**Start Recording** on the VIO page saves the raw stereo images, the IMU readings and VIO's results until you stop it, until the settings change or VIO starts over, or until less than 1 GB is free. The recordings are listed on the page, to download as a zip file or delete. On the device they are in `vio_recordings`, beside `photonvision_config`.
+
+To replay one on a desk, unpack it and run the server's own code on it, with the settings it had:
+
+```
+vioReplay vio_2026-12-26_14-03-22 --live
+```
+
+This prints how far the poses are from the ones the robot got. To try other settings instead, use the usual options, such as `--mode vio --imu-noise-scale 10` (10 is the page's default) and `--tags`. The server also plays a recording back, as below.
+
+- **A replay starts fresh.** If VIO had already been running when the recording began, it had learned the IMU's biases and the replay has not, so the two differ: by up to 7 cm and 3 degrees in a test on EuRoC V1_01. A recording begun as VIO started gave the same poses exactly.
+- **Space:** a pair of 752x480 images takes 0.4 MB. At 1280x800 and 30 pairs a second, expect about 2 GB a minute, which is a lot for a microSD card. An M.2 drive is the better place.
+- **Pairs left out:** if the device cannot keep up, whole pairs are left out and the page says how many. VIO itself never waits for the recording. How fast an Orange Pi 5 can record has not been measured yet.
+- **Power loss:** at most the last seconds are missing. The page lists such a recording as cut off; it still replays.
+- **What is in it:** [FORMAT.md](../devTools/datasets/FORMAT.md#recordings-made-by-the-server).
+
 ## Trying it without hardware
 
 In test mode the server plays a recording in the EuRoC layout as two calibrated cameras and an IMU, over and over at its own pace, and sets up the VIO page for it:

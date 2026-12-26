@@ -72,6 +72,10 @@ struct ReplayOptions {
   // replaced by a newer one meanwhile are never seen, as with a live camera.
   // 0: every frame, however long it takes.
   double compute_ms = 0.0;
+  // Both cameras see nothing (black images) for blackout_length_s from
+  // blackout_start_s after the first frame. Length 0: never.
+  double blackout_start_s = 0.0;
+  double blackout_length_s = 0.0;
   // Stamp the images this much later than they were taken (ms), to test
   // fusion.time_offset_sigma
   double camera_delay_ms = 0.0;

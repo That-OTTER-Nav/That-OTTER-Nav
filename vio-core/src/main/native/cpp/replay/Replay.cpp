@@ -304,7 +304,13 @@ ReplayResult RunReplay(const EurocDataset& dataset,
       stamp = std::max(stamp, last_stamp + 1'000'000);
     }
     last_stamp = stamp;
-    const cv::Mat left = dataset.Left(f), right = dataset.Right(f);
+    cv::Mat left = dataset.Left(f), right = dataset.Right(f);
+    const double since_start = (f.timestamp_ns - frames[0].timestamp_ns) * 1e-9;
+    if (since_start >= options.blackout_start_s &&
+        since_start < options.blackout_start_s + options.blackout_length_s) {
+      left.setTo(0);
+      right.setTo(0);
+    }
     feed_imu(estimator.ImageTime(stamp));
     const EstimatorFrame e = estimator.Process(stamp, left, right);
     const VoFrame& r = e.vo;

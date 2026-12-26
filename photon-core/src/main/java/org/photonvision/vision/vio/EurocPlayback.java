@@ -120,6 +120,13 @@ public final class EurocPlayback {
         // PhotonVision's calibrations have at least five numbers
         double[] d = numbers(yaml, "distortion_coefficients");
         d = Arrays.copyOf(d, Math.max(5, d.length));
+        // FORMAT.md's extra terms, which our own recordings have
+        var k3 = Pattern.compile("(?m)^distortion_k3:\\s*(\\S+)").matcher(yaml);
+        if (k3.find()) d[4] = Double.parseDouble(k3.group(1));
+        if (yaml.contains("distortion_rational:")) {
+            d = Arrays.copyOf(d, 8);
+            System.arraycopy(numbers(yaml, "distortion_rational"), 0, d, 5, 3);
+        }
         return new JsonMatOfDouble(1, d.length, d);
     }
 
@@ -131,7 +138,7 @@ public final class EurocPlayback {
         s = new VioSettings();
         s.leftCamera = left.uniqueName;
         s.rightCamera = right.uniqueName;
-        s.imuPreset = "adis16448"; // EuRoC's
+        s.imuPreset = imuModel();
         s.useTags = false;
         var stereo = new VioSettings.StereoCalibration();
         stereo.leftCamera = left.uniqueName;
@@ -157,6 +164,16 @@ public final class EurocPlayback {
         s.stereo = stereo;
         s.imuToCamera = mount(a);
         config.setVioSettings(s);
+    }
+
+    /** The recording's IMU if it names one we know, otherwise EuRoC's. */
+    private String imuModel() throws IOException {
+        var meta = root.resolveSibling("photonvision.json");
+        if (Files.exists(meta)) {
+            var name = VioConfigJson.read(Files.readString(meta)).path("imu_model").asText();
+            if (VioConfigJson.imuPresets().stream().anyMatch(p -> p.name().equals(name))) return name;
+        }
+        return "adis16448";
     }
 
     private double[] pose(String cam) throws IOException {
