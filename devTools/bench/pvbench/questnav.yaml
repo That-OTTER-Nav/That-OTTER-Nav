@@ -1,0 +1,34 @@
+# What is known about QuestNav's pose errors, for pvbench/questnav.py. Read 2026-12-26.
+# kind: measured (against a reference), reported (a team's or the project's observation, no
+# reference), claimed (no method given), assumed (nobody has published it; our choice).
+# Nothing here was measured by us.
+sources:
+  site: https://questnav.gg/
+  about: https://questnav.gg/docs/getting-started/about
+  quickstart: https://questnav.gg/docs/getting-started/quick-start
+  pr194: https://github.com/QuestNav/QuestNav/pull/194
+  pr197: https://github.com/QuestNav/QuestNav/pull/197
+  cd_main: https://www.chiefdelphi.com/t/questnav-the-best-robot-pose-tracking-system-in-frc/476083
+  cd_feedback: https://www.chiefdelphi.com/t/questnav-request-for-feedback-how-did-it-go/493969
+  cd_worth: https://www.chiefdelphi.com/t/is-it-worth-the-time-price-to-invest-in-questnav/498951
+  sensors2026: https://pmc.ncbi.nlm.nih.gov/articles/PMC13119968/
+  arxiv2412: https://arxiv.org/html/2412.06116v1
+  androidcentral: https://www.androidcentral.com/gaming/virtual-reality/meta-quest-3s
+
+parameters:
+  rate_hz: {value: 90, kind: claimed, source: cd_main, note: "tied to the headset's frame rate; 72, 90 or 120"}
+  # Slowly varying error of the headset's own tracking
+  slow_m: {value: 0.005, kind: measured, source: arxiv2412, note: "Quest 2 2.3-3.2 mm, Quest Pro 3.1-5.3 mm RMSE in 3D, moving within 0.13 m^3; Quest 3 0.6 mm at 40 mm/s (sensors2026)"}
+  slow_deg: {value: 0.26, kind: measured, source: sensors2026, note: "Quest 3 yaw RMSE at 11 deg/s, one axis at a time"}
+  slow_time_s: {value: 1.0, kind: assumed, source: null, note: "correlation time of the two above"}
+  jitter_m: {value: 0.005, kind: reported, source: cd_feedback, note: "a team saw +/- 0.01 m, read as 2 sigma per axis"}
+  drift_m: {value: 0.03, kind: reported, source: cd_worth, note: "the project saw 2-4 cm while trying AprilTag anchors; no distance given"}
+  drift_over_m: {value: 100, kind: assumed, source: null, note: "distance over which drift_m builds up, as a random walk"}
+  outage_extra_s: {value: 0.5, kind: assumed, source: null, note: "from seeing again to tracking again; the project says only that it recovers quickly (cd_main)"}
+  outage: {value: position held, kind: assumed, source: null, note: "a headset may coast on its IMU for a moment, which would be better"}
+  impact_mps: {value: 1.0, kind: assumed, source: null, note: "speed change within 0.1 s that makes it lose track; the project says high-speed impacts do (cd_main)"}
+
+# The cases. Which one a team will see isn't known, so none of them is "the" QuestNav.
+cases:
+  claimed: {uses: [slow], about: "as accurate over a field as in the small-volume studies"}
+  reported: {uses: [slow, jitter, drift], about: "with the jitter and drift that users report"}

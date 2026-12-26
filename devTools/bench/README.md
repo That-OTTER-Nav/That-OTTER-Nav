@@ -1,7 +1,7 @@
 # devTools/bench (development only)
 
 Evaluation harness (plan Phase 4, step 5): ATE, RPE, drift per metre, tag-reacquisition time, CPU
-and latency, per run as JSON plus an HTML summary. Later the modeled QuestNav comparison (Phase 7).
+and latency, per run as JSON plus an HTML summary.
 See [PLAN.md](../../PLAN.md).
 
 ```
@@ -22,6 +22,7 @@ Accuracy and cost of vio-core's options, with board picks: [ABLATION.md](ABLATIO
 (`ablation.py`, `ablation_cost.py`).
 Results against published VIO systems, and PhotonVision's tag detector against NAPA:
 [BENCHMARKS.md](BENCHMARKS.md).
+QuestNav, modeled from published reports, against our VIO: [QUESTNAV.md](QUESTNAV.md).
 
 ## Modes
 

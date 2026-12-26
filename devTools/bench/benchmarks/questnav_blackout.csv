@@ -1,0 +1,397 @@
+benchmark,sequence,black_s,at,system,kind,worst_m,left_m,driven_m
+EuRoC,MH_01_easy,0.5,0.3,Ours (VIO),measured,0.01669,0.02899,0.3573
+EuRoC,MH_01_easy,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.009207,0.02126,0.3574
+EuRoC,MH_01_easy,0.5,0.3,"QuestNav, finds its place again",modeled,0.3977,0.0146,0.3912
+EuRoC,MH_01_easy,0.5,0.3,"QuestNav, goes on from where it stood",modeled,0.3977,0.857,0.3912
+EuRoC,MH_01_easy,1,0.3,Ours (VIO),measured,0.04206,0.0314,0.82
+EuRoC,MH_01_easy,1,0.3,"Ours (VIO), cameras not covered",measured,0.01494,0.02522,0.8201
+EuRoC,MH_01_easy,1,0.3,"QuestNav, finds its place again",modeled,0.8586,0.01313,0.8576
+EuRoC,MH_01_easy,1,0.3,"QuestNav, goes on from where it stood",modeled,0.8586,1.231,0.8576
+EuRoC,MH_01_easy,2,0.3,Ours (VIO),measured,0.1146,0.09849,1.458
+EuRoC,MH_01_easy,2,0.3,"Ours (VIO), cameras not covered",measured,0.02652,0.05013,1.458
+EuRoC,MH_01_easy,2,0.3,"QuestNav, finds its place again",modeled,1.442,0.01328,1.477
+EuRoC,MH_01_easy,2,0.3,"QuestNav, goes on from where it stood",modeled,1.442,1.675,1.477
+EuRoC,MH_01_easy,0.5,0.5,Ours (VIO),measured,0.02045,0.03067,0.6656
+EuRoC,MH_01_easy,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.03587,0.03989,0.6656
+EuRoC,MH_01_easy,0.5,0.5,"QuestNav, finds its place again",modeled,0.7336,0.0132,0.7223
+EuRoC,MH_01_easy,0.5,0.5,"QuestNav, goes on from where it stood",modeled,0.7336,1.047,0.7223
+EuRoC,MH_01_easy,1,0.5,Ours (VIO),measured,0.03572,0.04101,1.024
+EuRoC,MH_01_easy,1,0.5,"Ours (VIO), cameras not covered",measured,0.03863,0.03929,1.024
+EuRoC,MH_01_easy,1,0.5,"QuestNav, finds its place again",modeled,1.046,0.01173,1.069
+EuRoC,MH_01_easy,1,0.5,"QuestNav, goes on from where it stood",modeled,1.046,1.152,1.069
+EuRoC,MH_01_easy,2,0.5,Ours (VIO),measured,0.0785,0.04539,1.309
+EuRoC,MH_01_easy,2,0.5,"Ours (VIO), cameras not covered",measured,0.04231,0.04205,1.309
+EuRoC,MH_01_easy,2,0.5,"QuestNav, finds its place again",modeled,1.155,0.01057,1.353
+EuRoC,MH_01_easy,2,0.5,"QuestNav, goes on from where it stood",modeled,1.155,0.8382,1.353
+EuRoC,MH_01_easy,0.5,0.7,Ours (VIO),measured,0.01428,0.02224,0.4636
+EuRoC,MH_01_easy,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.01118,0.01831,0.4636
+EuRoC,MH_01_easy,0.5,0.7,"QuestNav, finds its place again",modeled,0.5174,0.01457,0.5058
+EuRoC,MH_01_easy,0.5,0.7,"QuestNav, goes on from where it stood",modeled,0.5174,0.9428,0.5058
+EuRoC,MH_01_easy,1,0.7,Ours (VIO),measured,0.04583,0.0259,0.895
+EuRoC,MH_01_easy,1,0.7,"Ours (VIO), cameras not covered",measured,0.01614,0.02694,0.895
+EuRoC,MH_01_easy,1,0.7,"QuestNav, finds its place again",modeled,0.9462,0.01277,0.9373
+EuRoC,MH_01_easy,1,0.7,"QuestNav, goes on from where it stood",modeled,0.9462,1.268,0.9373
+EuRoC,MH_01_easy,2,0.7,Ours (VIO),measured,0.1021,0.01794,1.588
+EuRoC,MH_01_easy,2,0.7,"Ours (VIO), cameras not covered",measured,0.02694,0.03886,1.588
+EuRoC,MH_01_easy,2,0.7,"QuestNav, finds its place again",modeled,1.591,0.01301,1.63
+EuRoC,MH_01_easy,2,0.7,"QuestNav, goes on from where it stood",modeled,1.591,1.927,1.63
+EuRoC,MH_02_easy,0.5,0.3,Ours (VIO),measured,0.02382,0.009004,0.264
+EuRoC,MH_02_easy,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.003677,0.00207,0.264
+EuRoC,MH_02_easy,0.5,0.3,"QuestNav, finds its place again",modeled,0.2924,0.01411,0.2866
+EuRoC,MH_02_easy,0.5,0.3,"QuestNav, goes on from where it stood",modeled,0.2924,0.552,0.2866
+EuRoC,MH_02_easy,1,0.3,Ours (VIO),measured,0.05164,0.01575,0.5316
+EuRoC,MH_02_easy,1,0.3,"Ours (VIO), cameras not covered",measured,0.004617,0.003111,0.5316
+EuRoC,MH_02_easy,1,0.3,"QuestNav, finds its place again",modeled,0.5553,0.01196,0.5535
+EuRoC,MH_02_easy,1,0.3,"QuestNav, goes on from where it stood",modeled,0.5553,0.7616,0.5535
+EuRoC,MH_02_easy,2,0.3,Ours (VIO),measured,0.1324,0.01316,0.9927
+EuRoC,MH_02_easy,2,0.3,"Ours (VIO), cameras not covered",measured,0.004617,0.009062,0.9927
+EuRoC,MH_02_easy,2,0.3,"QuestNav, finds its place again",modeled,0.9654,0.01228,1.014
+EuRoC,MH_02_easy,2,0.3,"QuestNav, goes on from where it stood",modeled,0.9654,1.194,1.014
+EuRoC,MH_02_easy,0.5,0.5,Ours (VIO),measured,0.0368,0.05242,0.2668
+EuRoC,MH_02_easy,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.01666,0.04755,0.2668
+EuRoC,MH_02_easy,0.5,0.5,"QuestNav, finds its place again",modeled,0.2876,0.01235,0.2893
+EuRoC,MH_02_easy,0.5,0.5,"QuestNav, goes on from where it stood",modeled,0.2876,0.5683,0.2893
+EuRoC,MH_02_easy,1,0.5,Ours (VIO),measured,0.1088,0.09837,0.5557
+EuRoC,MH_02_easy,1,0.5,"Ours (VIO), cameras not covered",measured,0.03378,0.07098,0.5557
+EuRoC,MH_02_easy,1,0.5,"QuestNav, finds its place again",modeled,0.5643,0.01119,0.5776
+EuRoC,MH_02_easy,1,0.5,"QuestNav, goes on from where it stood",modeled,0.5643,0.8208,0.5776
+EuRoC,MH_02_easy,2,0.5,Ours (VIO),measured,0.3918,0.1366,1.075
+EuRoC,MH_02_easy,2,0.5,"Ours (VIO), cameras not covered",measured,0.07098,0.09314,1.075
+EuRoC,MH_02_easy,2,0.5,"QuestNav, finds its place again",modeled,1.017,0.01076,1.096
+EuRoC,MH_02_easy,2,0.5,"QuestNav, goes on from where it stood",modeled,1.017,1.184,1.096
+EuRoC,MH_02_easy,0.5,0.7,Ours (VIO),measured,0.003643,0.01506,0.3515
+EuRoC,MH_02_easy,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.004333,0.01531,0.3515
+EuRoC,MH_02_easy,0.5,0.7,"QuestNav, finds its place again",modeled,0.3825,0.01315,0.3769
+EuRoC,MH_02_easy,0.5,0.7,"QuestNav, goes on from where it stood",modeled,0.3825,0.8993,0.3769
+EuRoC,MH_02_easy,1,0.7,Ours (VIO),measured,0.01626,0.0472,0.8714
+EuRoC,MH_02_easy,1,0.7,"Ours (VIO), cameras not covered",measured,0.009132,0.02632,0.8714
+EuRoC,MH_02_easy,1,0.7,"QuestNav, finds its place again",modeled,0.8961,0.0139,0.8968
+EuRoC,MH_02_easy,1,0.7,"QuestNav, goes on from where it stood",modeled,0.8961,1.428,0.8968
+EuRoC,MH_02_easy,2,0.7,Ours (VIO),measured,0.1382,0.08427,1.908
+EuRoC,MH_02_easy,2,0.7,"Ours (VIO), cameras not covered",measured,0.02632,0.04044,1.908
+EuRoC,MH_02_easy,2,0.7,"QuestNav, finds its place again",modeled,1.908,0.01392,1.933
+EuRoC,MH_02_easy,2,0.7,"QuestNav, goes on from where it stood",modeled,1.908,2.295,1.933
+EuRoC,MH_03_medium,0.5,0.3,Ours (VIO),measured,0.02315,0.05695,0.7927
+EuRoC,MH_03_medium,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.01384,0.05003,0.7927
+EuRoC,MH_03_medium,0.5,0.3,"QuestNav, finds its place again",modeled,0.887,0.01246,0.8677
+EuRoC,MH_03_medium,0.5,0.3,"QuestNav, goes on from where it stood",modeled,0.887,1.475,0.8677
+EuRoC,MH_03_medium,1,0.3,Ours (VIO),measured,0.05056,0.06299,1.39
+EuRoC,MH_03_medium,1,0.3,"Ours (VIO), cameras not covered",measured,0.02991,0.0503,1.39
+EuRoC,MH_03_medium,1,0.3,"QuestNav, finds its place again",modeled,1.474,0.01389,1.469
+EuRoC,MH_03_medium,1,0.3,"QuestNav, goes on from where it stood",modeled,1.474,1.663,1.469
+EuRoC,MH_03_medium,2,0.3,Ours (VIO),measured,0.1657,0.07567,2.013
+EuRoC,MH_03_medium,2,0.3,"Ours (VIO), cameras not covered",measured,0.05336,0.04096,2.013
+EuRoC,MH_03_medium,2,0.3,"QuestNav, finds its place again",modeled,1.667,0.01285,2.093
+EuRoC,MH_03_medium,2,0.3,"QuestNav, goes on from where it stood",modeled,1.667,1.3,2.093
+EuRoC,MH_03_medium,0.5,0.5,Ours (VIO),measured,0.08413,0.07115,1.197
+EuRoC,MH_03_medium,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.03513,0.0861,1.197
+EuRoC,MH_03_medium,0.5,0.5,"QuestNav, finds its place again",modeled,1.335,0.01793,1.309
+EuRoC,MH_03_medium,0.5,0.5,"QuestNav, goes on from where it stood",modeled,1.335,2.654,1.309
+EuRoC,MH_03_medium,1,0.5,Ours (VIO),measured,0.1126,0.06821,2.548
+EuRoC,MH_03_medium,1,0.5,"Ours (VIO), cameras not covered",measured,0.04785,0.09058,2.548
+EuRoC,MH_03_medium,1,0.5,"QuestNav, finds its place again",modeled,2.655,0.02098,2.651
+EuRoC,MH_03_medium,1,0.5,"QuestNav, goes on from where it stood",modeled,2.655,3.93,2.651
+EuRoC,MH_03_medium,2,0.5,Ours (VIO),measured,0.2874,0.08943,4.936
+EuRoC,MH_03_medium,2,0.5,"Ours (VIO), cameras not covered",measured,0.09924,0.0824,4.936
+EuRoC,MH_03_medium,2,0.5,"QuestNav, finds its place again",modeled,4.818,0.02196,5.045
+EuRoC,MH_03_medium,2,0.5,"QuestNav, goes on from where it stood",modeled,4.818,5.46,5.045
+EuRoC,MH_03_medium,0.5,0.7,Ours (VIO),measured,0.01757,0.03212,0.09709
+EuRoC,MH_03_medium,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.00931,0.0326,0.09709
+EuRoC,MH_03_medium,0.5,0.7,"QuestNav, finds its place again",modeled,0.1033,0.01175,0.1008
+EuRoC,MH_03_medium,0.5,0.7,"QuestNav, goes on from where it stood",modeled,0.1033,0.1645,0.1008
+EuRoC,MH_03_medium,1,0.7,Ours (VIO),measured,0.03824,0.03886,0.2189
+EuRoC,MH_03_medium,1,0.7,"Ours (VIO), cameras not covered",measured,0.01668,0.03609,0.2189
+EuRoC,MH_03_medium,1,0.7,"QuestNav, finds its place again",modeled,0.1642,0.01083,0.222
+EuRoC,MH_03_medium,1,0.7,"QuestNav, goes on from where it stood",modeled,0.1642,0.2906,0.222
+EuRoC,MH_03_medium,2,0.7,Ours (VIO),measured,0.08175,0.01326,0.5848
+EuRoC,MH_03_medium,2,0.7,"Ours (VIO), cameras not covered",measured,0.03706,0.02165,0.5848
+EuRoC,MH_03_medium,2,0.7,"QuestNav, finds its place again",modeled,0.4642,0.01122,0.5879
+EuRoC,MH_03_medium,2,0.7,"QuestNav, goes on from where it stood",modeled,0.4642,0.5939,0.5879
+EuRoC,MH_04_difficult,0.5,0.3,Ours (VIO),measured,0.008457,0.04189,0.4974
+EuRoC,MH_04_difficult,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.01097,0.04479,0.4974
+EuRoC,MH_04_difficult,0.5,0.3,"QuestNav, finds its place again",modeled,0.5534,0.01493,0.541
+EuRoC,MH_04_difficult,0.5,0.3,"QuestNav, goes on from where it stood",modeled,0.5534,1.16,0.541
+EuRoC,MH_04_difficult,1,0.3,Ours (VIO),measured,0.02718,0.06553,1.106
+EuRoC,MH_04_difficult,1,0.3,"Ours (VIO), cameras not covered",measured,0.026,0.05292,1.106
+EuRoC,MH_04_difficult,1,0.3,"QuestNav, finds its place again",modeled,1.161,0.01339,1.151
+EuRoC,MH_04_difficult,1,0.3,"QuestNav, goes on from where it stood",modeled,1.161,1.673,1.151
+EuRoC,MH_04_difficult,2,0.3,Ours (VIO),measured,0.1274,0.08381,2.146
+EuRoC,MH_04_difficult,2,0.3,"Ours (VIO), cameras not covered",measured,0.05365,0.06779,2.146
+EuRoC,MH_04_difficult,2,0.3,"QuestNav, finds its place again",modeled,2.055,0.01315,2.188
+EuRoC,MH_04_difficult,2,0.3,"QuestNav, goes on from where it stood",modeled,2.055,2.477,2.188
+EuRoC,MH_04_difficult,0.5,0.5,Ours (VIO),measured,0.02386,0.02429,0.2014
+EuRoC,MH_04_difficult,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.01233,0.01627,0.2014
+EuRoC,MH_04_difficult,0.5,0.5,"QuestNav, finds its place again",modeled,0.2202,0.01007,0.2207
+EuRoC,MH_04_difficult,0.5,0.5,"QuestNav, goes on from where it stood",modeled,0.2202,0.5278,0.2207
+EuRoC,MH_04_difficult,1,0.5,Ours (VIO),measured,0.05408,0.02391,0.5126
+EuRoC,MH_04_difficult,1,0.5,"Ours (VIO), cameras not covered",measured,0.01776,0.01788,0.5126
+EuRoC,MH_04_difficult,1,0.5,"QuestNav, finds its place again",modeled,0.5271,0.01281,0.5376
+EuRoC,MH_04_difficult,1,0.5,"QuestNav, goes on from where it stood",modeled,0.5271,0.927,0.5376
+EuRoC,MH_04_difficult,2,0.5,Ours (VIO),measured,0.1319,0.04702,1.321
+EuRoC,MH_04_difficult,2,0.5,"Ours (VIO), cameras not covered",measured,0.02006,0.03493,1.321
+EuRoC,MH_04_difficult,2,0.5,"QuestNav, finds its place again",modeled,1.331,0.01591,1.349
+EuRoC,MH_04_difficult,2,0.5,"QuestNav, goes on from where it stood",modeled,1.331,1.802,1.349
+EuRoC,MH_04_difficult,0.5,0.7,Ours (VIO),measured,0.03002,0.03144,0.2666
+EuRoC,MH_04_difficult,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.01605,0.03708,0.2666
+EuRoC,MH_04_difficult,0.5,0.7,"QuestNav, finds its place again",modeled,0.2899,0.01504,0.2896
+EuRoC,MH_04_difficult,0.5,0.7,"QuestNav, goes on from where it stood",modeled,0.2899,0.6912,0.2896
+EuRoC,MH_04_difficult,1,0.7,Ours (VIO),measured,0.07093,0.03535,0.6778
+EuRoC,MH_04_difficult,1,0.7,"Ours (VIO), cameras not covered",measured,0.03285,0.05033,0.6778
+EuRoC,MH_04_difficult,1,0.7,"QuestNav, finds its place again",modeled,0.6943,0.01361,0.7115
+EuRoC,MH_04_difficult,1,0.7,"QuestNav, goes on from where it stood",modeled,0.6943,1.335,0.7115
+EuRoC,MH_04_difficult,2,0.7,Ours (VIO),measured,0.1531,0.0879,2.313
+EuRoC,MH_04_difficult,2,0.7,"Ours (VIO), cameras not covered",measured,0.05033,0.08655,2.313
+EuRoC,MH_04_difficult,2,0.7,"QuestNav, finds its place again",modeled,2.253,0.01473,2.364
+EuRoC,MH_04_difficult,2,0.7,"QuestNav, goes on from where it stood",modeled,2.253,3.265,2.364
+EuRoC,MH_05_difficult,0.5,0.3,Ours (VIO),measured,0.03697,0.04248,0.447
+EuRoC,MH_05_difficult,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.01236,0.04267,0.447
+EuRoC,MH_05_difficult,0.5,0.3,"QuestNav, finds its place again",modeled,0.492,0.01528,0.4859
+EuRoC,MH_05_difficult,0.5,0.3,"QuestNav, goes on from where it stood",modeled,0.492,0.9741,0.4859
+EuRoC,MH_05_difficult,1,0.3,Ours (VIO),measured,0.09929,0.04781,0.9614
+EuRoC,MH_05_difficult,1,0.3,"Ours (VIO), cameras not covered",measured,0.03384,0.03901,0.9614
+EuRoC,MH_05_difficult,1,0.3,"QuestNav, finds its place again",modeled,0.9752,0.01254,1.002
+EuRoC,MH_05_difficult,1,0.3,"QuestNav, goes on from where it stood",modeled,0.9752,1.444,1.002
+EuRoC,MH_05_difficult,2,0.3,Ours (VIO),measured,0.3168,0.1162,2.025
+EuRoC,MH_05_difficult,2,0.3,"Ours (VIO), cameras not covered",measured,0.04466,0.04318,2.025
+EuRoC,MH_05_difficult,2,0.3,"QuestNav, finds its place again",modeled,1.894,0.01162,2.064
+EuRoC,MH_05_difficult,2,0.3,"QuestNav, goes on from where it stood",modeled,1.894,2.38,2.064
+EuRoC,MH_05_difficult,0.5,0.5,Ours (VIO),measured,0.01255,0.03544,0.5356
+EuRoC,MH_05_difficult,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.007174,0.01558,0.5356
+EuRoC,MH_05_difficult,0.5,0.5,"QuestNav, finds its place again",modeled,0.5964,0.01343,0.5841
+EuRoC,MH_05_difficult,0.5,0.5,"QuestNav, goes on from where it stood",modeled,0.5964,1.273,0.5841
+EuRoC,MH_05_difficult,1,0.5,Ours (VIO),measured,0.03673,0.05668,1.208
+EuRoC,MH_05_difficult,1,0.5,"Ours (VIO), cameras not covered",measured,0.01391,0.04488,1.208
+EuRoC,MH_05_difficult,1,0.5,"QuestNav, finds its place again",modeled,1.271,0.01439,1.263
+EuRoC,MH_05_difficult,1,0.5,"QuestNav, goes on from where it stood",modeled,1.271,2.012,1.263
+EuRoC,MH_05_difficult,2,0.5,Ours (VIO),measured,0.07837,0.04931,2.729
+EuRoC,MH_05_difficult,2,0.5,"Ours (VIO), cameras not covered",measured,0.04488,0.053,2.729
+EuRoC,MH_05_difficult,2,0.5,"QuestNav, finds its place again",modeled,2.761,0.01629,2.787
+EuRoC,MH_05_difficult,2,0.5,"QuestNav, goes on from where it stood",modeled,2.761,3.507,2.787
+EuRoC,MH_05_difficult,0.5,0.7,Ours (VIO),measured,0.03807,0.09993,0.9958
+EuRoC,MH_05_difficult,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.02802,0.0854,0.9958
+EuRoC,MH_05_difficult,0.5,0.7,"QuestNav, finds its place again",modeled,1.087,0.01992,1.067
+EuRoC,MH_05_difficult,0.5,0.7,"QuestNav, goes on from where it stood",modeled,1.087,2.398,1.067
+EuRoC,MH_05_difficult,1,0.7,Ours (VIO),measured,0.07804,0.07698,2.313
+EuRoC,MH_05_difficult,1,0.7,"Ours (VIO), cameras not covered",measured,0.05789,0.06793,2.313
+EuRoC,MH_05_difficult,1,0.7,"QuestNav, finds its place again",modeled,2.4,0.02017,2.382
+EuRoC,MH_05_difficult,1,0.7,"QuestNav, goes on from where it stood",modeled,2.4,3.814,2.382
+EuRoC,MH_05_difficult,2,0.7,Ours (VIO),measured,0.1343,0.1136,5.159
+EuRoC,MH_05_difficult,2,0.7,"Ours (VIO), cameras not covered",measured,0.09155,0.1091,5.159
+EuRoC,MH_05_difficult,2,0.7,"QuestNav, finds its place again",modeled,5.234,0.02518,5.231
+EuRoC,MH_05_difficult,2,0.7,"QuestNav, goes on from where it stood",modeled,5.234,6.575,5.231
+EuRoC,V1_01_easy,0.5,0.3,Ours (VIO),measured,0.0232,0.03742,0.1618
+EuRoC,V1_01_easy,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.03488,0.04576,0.1618
+EuRoC,V1_01_easy,0.5,0.3,"QuestNav, finds its place again",modeled,0.1782,0.01275,0.1767
+EuRoC,V1_01_easy,0.5,0.3,"QuestNav, goes on from where it stood",modeled,0.1782,0.2775,0.1767
+EuRoC,V1_01_easy,1,0.3,Ours (VIO),measured,0.03801,0.04072,0.269
+EuRoC,V1_01_easy,1,0.3,"Ours (VIO), cameras not covered",measured,0.04557,0.04376,0.269
+EuRoC,V1_01_easy,1,0.3,"QuestNav, finds its place again",modeled,0.2771,0.01067,0.2841
+EuRoC,V1_01_easy,1,0.3,"QuestNav, goes on from where it stood",modeled,0.2771,0.3,0.2841
+EuRoC,V1_01_easy,2,0.3,Ours (VIO),measured,0.1136,0.0812,0.5266
+EuRoC,V1_01_easy,2,0.3,"Ours (VIO), cameras not covered",measured,0.046,0.07943,0.5266
+EuRoC,V1_01_easy,2,0.3,"QuestNav, finds its place again",modeled,0.295,0.01152,0.5416
+EuRoC,V1_01_easy,2,0.3,"QuestNav, goes on from where it stood",modeled,0.295,0.2941,0.5416
+EuRoC,V1_01_easy,0.5,0.5,Ours (VIO),measured,0.04285,0.1056,0.3465
+EuRoC,V1_01_easy,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.04274,0.1038,0.3465
+EuRoC,V1_01_easy,0.5,0.5,"QuestNav, finds its place again",modeled,0.3833,0.01459,0.3769
+EuRoC,V1_01_easy,0.5,0.5,"QuestNav, goes on from where it stood",modeled,0.3833,0.6999,0.3769
+EuRoC,V1_01_easy,1,0.5,Ours (VIO),measured,0.07148,0.1299,0.6662
+EuRoC,V1_01_easy,1,0.5,"Ours (VIO), cameras not covered",measured,0.08526,0.129,0.6662
+EuRoC,V1_01_easy,1,0.5,"QuestNav, finds its place again",modeled,0.7008,0.01176,0.6948
+EuRoC,V1_01_easy,1,0.5,"QuestNav, goes on from where it stood",modeled,0.7008,0.9593,0.6948
+EuRoC,V1_01_easy,2,0.5,Ours (VIO),measured,0.1006,0.1295,1.21
+EuRoC,V1_01_easy,2,0.5,"Ours (VIO), cameras not covered",measured,0.129,0.134,1.21
+EuRoC,V1_01_easy,2,0.5,"QuestNav, finds its place again",modeled,1.24,0.01172,1.239
+EuRoC,V1_01_easy,2,0.5,"QuestNav, goes on from where it stood",modeled,1.24,1.426,1.239
+EuRoC,V1_01_easy,0.5,0.7,Ours (VIO),measured,0.02233,0.06895,0.215
+EuRoC,V1_01_easy,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.02067,0.06542,0.215
+EuRoC,V1_01_easy,0.5,0.7,"QuestNav, finds its place again",modeled,0.233,0.01379,0.2329
+EuRoC,V1_01_easy,0.5,0.7,"QuestNav, goes on from where it stood",modeled,0.233,0.4844,0.2329
+EuRoC,V1_01_easy,1,0.7,Ours (VIO),measured,0.05441,0.08067,0.4745
+EuRoC,V1_01_easy,1,0.7,"Ours (VIO), cameras not covered",measured,0.04567,0.08354,0.4745
+EuRoC,V1_01_easy,1,0.7,"QuestNav, finds its place again",modeled,0.4831,0.01094,0.4934
+EuRoC,V1_01_easy,1,0.7,"QuestNav, goes on from where it stood",modeled,0.4831,0.7461,0.4934
+EuRoC,V1_01_easy,2,0.7,Ours (VIO),measured,0.1567,0.08042,0.9729
+EuRoC,V1_01_easy,2,0.7,"Ours (VIO), cameras not covered",measured,0.08354,0.09499,0.9729
+EuRoC,V1_01_easy,2,0.7,"QuestNav, finds its place again",modeled,0.942,0.01118,0.9892
+EuRoC,V1_01_easy,2,0.7,"QuestNav, goes on from where it stood",modeled,0.942,1.066,0.9892
+EuRoC,V1_02_medium,0.5,0.3,Ours (VIO),measured,0.01093,0.04437,0.3544
+EuRoC,V1_02_medium,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.01379,0.04624,0.3544
+EuRoC,V1_02_medium,0.5,0.3,"QuestNav, finds its place again",modeled,0.3695,0.01353,0.3917
+EuRoC,V1_02_medium,0.5,0.3,"QuestNav, goes on from where it stood",modeled,0.3695,0.8197,0.3917
+EuRoC,V1_02_medium,1,0.3,Ours (VIO),measured,0.04492,0.07,0.8487
+EuRoC,V1_02_medium,1,0.3,"Ours (VIO), cameras not covered",measured,0.03933,0.04566,0.8487
+EuRoC,V1_02_medium,1,0.3,"QuestNav, finds its place again",modeled,0.8183,0.0143,0.8904
+EuRoC,V1_02_medium,1,0.3,"QuestNav, goes on from where it stood",modeled,0.8183,1.345,0.8904
+EuRoC,V1_02_medium,2,0.3,Ours (VIO),measured,0.1727,0.06341,2.256
+EuRoC,V1_02_medium,2,0.3,"Ours (VIO), cameras not covered",measured,0.05586,0.06108,2.256
+EuRoC,V1_02_medium,2,0.3,"QuestNav, finds its place again",modeled,1.943,0.01363,2.317
+EuRoC,V1_02_medium,2,0.3,"QuestNav, goes on from where it stood",modeled,1.943,2.367,2.317
+EuRoC,V1_02_medium,0.5,0.5,Ours (VIO),measured,0.0443,0.01551,0.3351
+EuRoC,V1_02_medium,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.01434,0.01447,0.3351
+EuRoC,V1_02_medium,0.5,0.5,"QuestNav, finds its place again",modeled,0.3716,0.01275,0.3684
+EuRoC,V1_02_medium,0.5,0.5,"QuestNav, goes on from where it stood",modeled,0.3716,0.799,0.3684
+EuRoC,V1_02_medium,1,0.5,Ours (VIO),measured,0.1393,0.03852,0.7822
+EuRoC,V1_02_medium,1,0.5,"Ours (VIO), cameras not covered",measured,0.01434,0.03052,0.7822
+EuRoC,V1_02_medium,1,0.5,"QuestNav, finds its place again",modeled,0.7987,0.01388,0.8204
+EuRoC,V1_02_medium,1,0.5,"QuestNav, goes on from where it stood",modeled,0.7987,1.261,0.8204
+EuRoC,V1_02_medium,2,0.5,Ours (VIO),measured,0.3895,0.05908,1.75
+EuRoC,V1_02_medium,2,0.5,"Ours (VIO), cameras not covered",measured,0.03052,0.04732,1.75
+EuRoC,V1_02_medium,2,0.5,"QuestNav, finds its place again",modeled,1.641,0.01292,1.783
+EuRoC,V1_02_medium,2,0.5,"QuestNav, goes on from where it stood",modeled,1.641,1.87,1.783
+EuRoC,V1_02_medium,0.5,0.7,Ours (VIO),measured,0.02834,0.05628,0.273
+EuRoC,V1_02_medium,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.01264,0.05029,0.273
+EuRoC,V1_02_medium,0.5,0.7,"QuestNav, finds its place again",modeled,0.2729,0.01317,0.2873
+EuRoC,V1_02_medium,0.5,0.7,"QuestNav, goes on from where it stood",modeled,0.2729,0.4777,0.2873
+EuRoC,V1_02_medium,1,0.7,Ours (VIO),measured,0.07501,0.08445,0.8841
+EuRoC,V1_02_medium,1,0.7,"Ours (VIO), cameras not covered",measured,0.0248,0.06586,0.8842
+EuRoC,V1_02_medium,1,0.7,"QuestNav, finds its place again",modeled,0.4755,0.01408,0.9601
+EuRoC,V1_02_medium,1,0.7,"QuestNav, goes on from where it stood",modeled,0.4755,1.314,0.9601
+EuRoC,V1_02_medium,2,0.7,Ours (VIO),measured,0.1763,0.04366,2.369
+EuRoC,V1_02_medium,2,0.7,"Ours (VIO), cameras not covered",measured,0.06586,0.0452,2.369
+EuRoC,V1_02_medium,2,0.7,"QuestNav, finds its place again",modeled,1.827,0.01305,2.393
+EuRoC,V1_02_medium,2,0.7,"QuestNav, goes on from where it stood",modeled,1.827,1.895,2.393
+EuRoC,V1_03_difficult,0.5,0.3,Ours (VIO),measured,0.01403,0.03443,0.1969
+EuRoC,V1_03_difficult,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.00924,0.02522,0.1969
+EuRoC,V1_03_difficult,0.5,0.3,"QuestNav, finds its place again",modeled,0.1986,0.01366,0.2155
+EuRoC,V1_03_difficult,0.5,0.3,"QuestNav, goes on from where it stood",modeled,0.1986,0.4057,0.2155
+EuRoC,V1_03_difficult,1,0.3,Ours (VIO),measured,0.02722,0.0517,0.4759
+EuRoC,V1_03_difficult,1,0.3,"Ours (VIO), cameras not covered",measured,0.0176,0.02771,0.4759
+EuRoC,V1_03_difficult,1,0.3,"QuestNav, finds its place again",modeled,0.4077,0.01135,0.4973
+EuRoC,V1_03_difficult,1,0.3,"QuestNav, goes on from where it stood",modeled,0.4077,0.5866,0.4973
+EuRoC,V1_03_difficult,2,0.3,Ours (VIO),measured,0.07927,0.04777,1.102
+EuRoC,V1_03_difficult,2,0.3,"Ours (VIO), cameras not covered",measured,0.02771,0.0329,1.102
+EuRoC,V1_03_difficult,2,0.3,"QuestNav, finds its place again",modeled,0.8384,0.01196,1.133
+EuRoC,V1_03_difficult,2,0.3,"QuestNav, goes on from where it stood",modeled,0.8384,1.177,1.133
+EuRoC,V1_03_difficult,0.5,0.5,Ours (VIO),measured,0.02388,0.03423,0.5706
+EuRoC,V1_03_difficult,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.03086,0.03492,0.5706
+EuRoC,V1_03_difficult,0.5,0.5,"QuestNav, finds its place again",modeled,0.5871,0.01389,0.6087
+EuRoC,V1_03_difficult,0.5,0.5,"QuestNav, goes on from where it stood",modeled,0.5871,1.165,0.6087
+EuRoC,V1_03_difficult,1,0.5,Ours (VIO),measured,0.05932,0.03384,1.179
+EuRoC,V1_03_difficult,1,0.5,"Ours (VIO), cameras not covered",measured,0.04963,0.01393,1.179
+EuRoC,V1_03_difficult,1,0.5,"QuestNav, finds its place again",modeled,1.163,0.01236,1.197
+EuRoC,V1_03_difficult,1,0.5,"QuestNav, goes on from where it stood",modeled,1.163,0.7424,1.197
+EuRoC,V1_03_difficult,2,0.5,Ours (VIO),measured,0.07427,0.05074,2.563
+EuRoC,V1_03_difficult,2,0.5,"Ours (VIO), cameras not covered",measured,0.05082,0.03209,2.563
+EuRoC,V1_03_difficult,2,0.5,"QuestNav, finds its place again",modeled,1.172,0.01147,2.598
+EuRoC,V1_03_difficult,2,0.5,"QuestNav, goes on from where it stood",modeled,1.172,0.5997,2.598
+EuRoC,V1_03_difficult,0.5,0.7,Ours (VIO),measured,0.03163,0.01566,0.3768
+EuRoC,V1_03_difficult,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.02329,0.01464,0.3768
+EuRoC,V1_03_difficult,0.5,0.7,"QuestNav, finds its place again",modeled,0.4428,0.01399,0.4302
+EuRoC,V1_03_difficult,0.5,0.7,"QuestNav, goes on from where it stood",modeled,0.4428,0.06723,0.4302
+EuRoC,V1_03_difficult,1,0.7,Ours (VIO),measured,0.0926,0.06306,0.785
+EuRoC,V1_03_difficult,1,0.7,"Ours (VIO), cameras not covered",measured,0.0236,0.03619,0.7851
+EuRoC,V1_03_difficult,1,0.7,"QuestNav, finds its place again",modeled,0.4484,0.01288,0.8315
+EuRoC,V1_03_difficult,1,0.7,"QuestNav, goes on from where it stood",modeled,0.4484,0.7568,0.8315
+EuRoC,V1_03_difficult,2,0.7,Ours (VIO),measured,0.2071,0.1423,2.212
+EuRoC,V1_03_difficult,2,0.7,"Ours (VIO), cameras not covered",measured,0.03619,0.0341,2.212
+EuRoC,V1_03_difficult,2,0.7,"QuestNav, finds its place again",modeled,1.203,0.01165,2.263
+EuRoC,V1_03_difficult,2,0.7,"QuestNav, goes on from where it stood",modeled,1.203,1.369,2.263
+EuRoC,V2_01_easy,0.5,0.3,Ours (VIO),measured,0.007179,0.01624,0.1434
+EuRoC,V2_01_easy,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.002878,0.02453,0.1434
+EuRoC,V2_01_easy,0.5,0.3,"QuestNav, finds its place again",modeled,0.1556,0.009506,0.1536
+EuRoC,V2_01_easy,0.5,0.3,"QuestNav, goes on from where it stood",modeled,0.1556,0.2178,0.1536
+EuRoC,V2_01_easy,1,0.3,Ours (VIO),measured,0.01308,0.03667,0.2835
+EuRoC,V2_01_easy,1,0.3,"Ours (VIO), cameras not covered",measured,0.006748,0.02447,0.2835
+EuRoC,V2_01_easy,1,0.3,"QuestNav, finds its place again",modeled,0.2172,0.01244,0.2955
+EuRoC,V2_01_easy,1,0.3,"QuestNav, goes on from where it stood",modeled,0.2172,0.2291,0.2955
+EuRoC,V2_01_easy,2,0.3,Ours (VIO),measured,0.2126,0.288,0.5984
+EuRoC,V2_01_easy,2,0.3,"Ours (VIO), cameras not covered",measured,0.02613,0.02719,0.5985
+EuRoC,V2_01_easy,2,0.3,"QuestNav, finds its place again",modeled,0.2367,0.01444,0.6102
+EuRoC,V2_01_easy,2,0.3,"QuestNav, goes on from where it stood",modeled,0.2367,0.3189,0.6102
+EuRoC,V2_01_easy,0.5,0.5,Ours (VIO),measured,0.01639,0.01708,0.1438
+EuRoC,V2_01_easy,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.004763,0.009023,0.1438
+EuRoC,V2_01_easy,0.5,0.5,"QuestNav, finds its place again",modeled,0.1528,0.01202,0.1534
+EuRoC,V2_01_easy,0.5,0.5,"QuestNav, goes on from where it stood",modeled,0.1528,0.2808,0.1534
+EuRoC,V2_01_easy,1,0.5,Ours (VIO),measured,0.03961,0.06345,0.279
+EuRoC,V2_01_easy,1,0.5,"Ours (VIO), cameras not covered",measured,0.004763,0.004985,0.279
+EuRoC,V2_01_easy,1,0.5,"QuestNav, finds its place again",modeled,0.2807,0.0112,0.2856
+EuRoC,V2_01_easy,1,0.5,"QuestNav, goes on from where it stood",modeled,0.2807,0.2921,0.2856
+EuRoC,V2_01_easy,2,0.5,Ours (VIO),measured,0.1005,0.04981,0.4658
+EuRoC,V2_01_easy,2,0.5,"Ours (VIO), cameras not covered",measured,0.009662,0.007618,0.4658
+EuRoC,V2_01_easy,2,0.5,"QuestNav, finds its place again",modeled,0.3207,0.01146,0.4743
+EuRoC,V2_01_easy,2,0.5,"QuestNav, goes on from where it stood",modeled,0.3207,0.3417,0.4743
+EuRoC,V2_01_easy,0.5,0.7,Ours (VIO),measured,0.004114,0.01387,0.1219
+EuRoC,V2_01_easy,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.004505,0.0108,0.1219
+EuRoC,V2_01_easy,0.5,0.7,"QuestNav, finds its place again",modeled,0.1297,0.01198,0.1306
+EuRoC,V2_01_easy,0.5,0.7,"QuestNav, goes on from where it stood",modeled,0.1297,0.2047,0.1306
+EuRoC,V2_01_easy,1,0.7,Ours (VIO),measured,0.04195,0.01853,0.2302
+EuRoC,V2_01_easy,1,0.7,"Ours (VIO), cameras not covered",measured,0.009843,0.01209,0.2302
+EuRoC,V2_01_easy,1,0.7,"QuestNav, finds its place again",modeled,0.2028,0.01069,0.2409
+EuRoC,V2_01_easy,1,0.7,"QuestNav, goes on from where it stood",modeled,0.2028,0.3267,0.2409
+EuRoC,V2_01_easy,2,0.7,Ours (VIO),measured,0.1503,0.07446,0.6117
+EuRoC,V2_01_easy,2,0.7,"Ours (VIO), cameras not covered",measured,0.01229,0.02014,0.6117
+EuRoC,V2_01_easy,2,0.7,"QuestNav, finds its place again",modeled,0.4256,0.01136,0.625
+EuRoC,V2_01_easy,2,0.7,"QuestNav, goes on from where it stood",modeled,0.4256,0.6475,0.625
+EuRoC,V2_02_medium,0.5,0.3,Ours (VIO),measured,0.01131,0.007868,0.2581
+EuRoC,V2_02_medium,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.004014,0.009198,0.2581
+EuRoC,V2_02_medium,0.5,0.3,"QuestNav, finds its place again",modeled,0.2859,0.01379,0.2792
+EuRoC,V2_02_medium,0.5,0.3,"QuestNav, goes on from where it stood",modeled,0.2859,0.5387,0.2792
+EuRoC,V2_02_medium,1,0.3,Ours (VIO),measured,0.02826,0.009664,0.5634
+EuRoC,V2_02_medium,1,0.3,"Ours (VIO), cameras not covered",measured,0.008759,0.01739,0.5634
+EuRoC,V2_02_medium,1,0.3,"QuestNav, finds its place again",modeled,0.5405,0.01264,0.5846
+EuRoC,V2_02_medium,1,0.3,"QuestNav, goes on from where it stood",modeled,0.5405,0.8359,0.5846
+EuRoC,V2_02_medium,2,0.3,Ours (VIO),measured,0.08421,0.04272,1.726
+EuRoC,V2_02_medium,2,0.3,"Ours (VIO), cameras not covered",measured,0.01825,0.02666,1.726
+EuRoC,V2_02_medium,2,0.3,"QuestNav, finds its place again",modeled,1.411,0.01187,1.747
+EuRoC,V2_02_medium,2,0.3,"QuestNav, goes on from where it stood",modeled,1.411,2.09,1.747
+EuRoC,V2_02_medium,0.5,0.5,Ours (VIO),measured,0.007135,0.03802,0.1824
+EuRoC,V2_02_medium,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.007363,0.03692,0.1824
+EuRoC,V2_02_medium,0.5,0.5,"QuestNav, finds its place again",modeled,0.1777,0.009497,0.1892
+EuRoC,V2_02_medium,0.5,0.5,"QuestNav, goes on from where it stood",modeled,0.1777,0.1099,0.1892
+EuRoC,V2_02_medium,1,0.5,Ours (VIO),measured,0.02281,0.04983,0.3301
+EuRoC,V2_02_medium,1,0.5,"Ours (VIO), cameras not covered",measured,0.02163,0.04228,0.3301
+EuRoC,V2_02_medium,1,0.5,"QuestNav, finds its place again",modeled,0.1777,0.01276,0.3359
+EuRoC,V2_02_medium,1,0.5,"QuestNav, goes on from where it stood",modeled,0.1777,0.08875,0.3359
+EuRoC,V2_02_medium,2,0.5,Ours (VIO),measured,0.08751,0.09684,0.5513
+EuRoC,V2_02_medium,2,0.5,"Ours (VIO), cameras not covered",measured,0.0456,0.05827,0.5513
+EuRoC,V2_02_medium,2,0.5,"QuestNav, finds its place again",modeled,0.1777,0.01469,0.5576
+EuRoC,V2_02_medium,2,0.5,"QuestNav, goes on from where it stood",modeled,0.1777,0.1796,0.5576
+EuRoC,V2_02_medium,0.5,0.7,Ours (VIO),measured,0.0109,0.02577,0.2401
+EuRoC,V2_02_medium,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.01961,0.03059,0.2401
+EuRoC,V2_02_medium,0.5,0.7,"QuestNav, finds its place again",modeled,0.2581,0.01072,0.2546
+EuRoC,V2_02_medium,0.5,0.7,"QuestNav, goes on from where it stood",modeled,0.2581,0.3685,0.2546
+EuRoC,V2_02_medium,1,0.7,Ours (VIO),measured,0.04,0.01635,0.4469
+EuRoC,V2_02_medium,1,0.7,"Ours (VIO), cameras not covered",measured,0.02787,0.03445,0.4469
+EuRoC,V2_02_medium,1,0.7,"QuestNav, finds its place again",modeled,0.3657,0.0118,0.4699
+EuRoC,V2_02_medium,1,0.7,"QuestNav, goes on from where it stood",modeled,0.3657,0.5468,0.4699
+EuRoC,V2_02_medium,2,0.7,Ours (VIO),measured,0.1299,0.08355,0.8908
+EuRoC,V2_02_medium,2,0.7,"Ours (VIO), cameras not covered",measured,0.03445,0.04705,0.8908
+EuRoC,V2_02_medium,2,0.7,"QuestNav, finds its place again",modeled,0.6192,0.01375,0.9152
+EuRoC,V2_02_medium,2,0.7,"QuestNav, goes on from where it stood",modeled,0.6192,0.5215,0.9152
+EuRoC,V2_03_difficult,0.5,0.3,Ours (VIO),measured,0.05454,0.0607,0.3529
+EuRoC,V2_03_difficult,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.02041,0.01046,0.3529
+EuRoC,V2_03_difficult,0.5,0.3,"QuestNav, finds its place again",modeled,0.4346,0.01616,0.4377
+EuRoC,V2_03_difficult,0.5,0.3,"QuestNav, goes on from where it stood",modeled,0.4346,0.8615,0.4377
+EuRoC,V2_03_difficult,1,0.3,Ours (VIO),measured,0.117,0.29,0.8607
+EuRoC,V2_03_difficult,1,0.3,"Ours (VIO), cameras not covered",measured,0.02391,0.01528,0.8608
+EuRoC,V2_03_difficult,1,0.3,"QuestNav, finds its place again",modeled,0.8612,0.01284,0.9658
+EuRoC,V2_03_difficult,1,0.3,"QuestNav, goes on from where it stood",modeled,0.8612,1.458,0.9658
+EuRoC,V2_03_difficult,2,0.3,Ours (VIO),measured,0.29,0.558,2.173
+EuRoC,V2_03_difficult,2,0.3,"Ours (VIO), cameras not covered",measured,0.02391,0.0632,2.173
+EuRoC,V2_03_difficult,2,0.3,"QuestNav, finds its place again",modeled,2.053,0.01244,2.277
+EuRoC,V2_03_difficult,2,0.3,"QuestNav, goes on from where it stood",modeled,2.053,2.307,2.277
+EuRoC,V2_03_difficult,0.5,0.5,Ours (VIO),measured,0.02126,0.01644,0.4448
+EuRoC,V2_03_difficult,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.01921,0.01908,0.4448
+EuRoC,V2_03_difficult,0.5,0.5,"QuestNav, finds its place again",modeled,0.5496,0.015,0.5414
+EuRoC,V2_03_difficult,0.5,0.5,"QuestNav, goes on from where it stood",modeled,0.5496,1.111,0.5414
+EuRoC,V2_03_difficult,1,0.5,Ours (VIO),measured,0.06901,0.03803,1.075
+EuRoC,V2_03_difficult,1,0.5,"Ours (VIO), cameras not covered",measured,0.03218,0.02149,1.075
+EuRoC,V2_03_difficult,1,0.5,"QuestNav, finds its place again",modeled,1.111,0.01368,1.117
+EuRoC,V2_03_difficult,1,0.5,"QuestNav, goes on from where it stood",modeled,1.111,1.742,1.117
+EuRoC,V2_03_difficult,2,0.5,Ours (VIO),measured,0.1749,0.1175,2.542
+EuRoC,V2_03_difficult,2,0.5,"Ours (VIO), cameras not covered",measured,0.03218,0.0718,2.542
+EuRoC,V2_03_difficult,2,0.5,"QuestNav, finds its place again",modeled,2.503,0.0136,2.584
+EuRoC,V2_03_difficult,2,0.5,"QuestNav, goes on from where it stood",modeled,2.503,3.14,2.584
+EuRoC,V2_03_difficult,0.5,0.7,Ours (VIO),measured,0.02316,0.01686,0.4339
+EuRoC,V2_03_difficult,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.01263,0.02757,0.4339
+EuRoC,V2_03_difficult,0.5,0.7,"QuestNav, finds its place again",modeled,0.468,0.01473,0.4651
+EuRoC,V2_03_difficult,0.5,0.7,"QuestNav, goes on from where it stood",modeled,0.468,0.9239,0.4651
+EuRoC,V2_03_difficult,1,0.7,Ours (VIO),measured,0.0513,0.02079,0.8927
+EuRoC,V2_03_difficult,1,0.7,"Ours (VIO), cameras not covered",measured,0.02362,0.02979,0.8927
+EuRoC,V2_03_difficult,1,0.7,"QuestNav, finds its place again",modeled,0.9232,0.01153,0.9251
+EuRoC,V2_03_difficult,1,0.7,"QuestNav, goes on from where it stood",modeled,0.9232,1.297,0.9251
+EuRoC,V2_03_difficult,2,0.7,Ours (VIO),measured,0.1154,0.02807,1.57
+EuRoC,V2_03_difficult,2,0.7,"Ours (VIO), cameras not covered",measured,0.03498,0.04265,1.57
+EuRoC,V2_03_difficult,2,0.7,"QuestNav, finds its place again",modeled,1.479,0.0107,1.595
+EuRoC,V2_03_difficult,2,0.7,"QuestNav, goes on from where it stood",modeled,1.479,1.467,1.595
