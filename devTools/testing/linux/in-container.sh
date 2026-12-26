@@ -19,11 +19,13 @@ status=0
 log "== photonvision-vio Linux tests: $ARCH, suites: ${SUITES[*]}"
 log "   $(java -version 2>&1 | head -1); $(gcc --version | head -1); $(python3 --version)"
 
-# 1. Sync the working tree (uncommitted changes included). Build outputs stay in the volume.
+# 1. Sync the working tree (uncommitted changes included). Build outputs stay in the volume, and
+#    the downloaded and generated data, which no test needs, stays on the host.
 mkdir -p "$REPO"
 rsync -a --delete \
     --exclude '/build/' --exclude '*/build/' --exclude '.gradle/' --exclude 'node_modules/' \
     --exclude '.venv/' --exclude 'photonvision_config/' \
+    --exclude '/devTools/datasets/data/' --exclude '/devTools/bench/results/' \
     /src/ "$REPO/"
 cd "$REPO"
 
@@ -107,6 +109,9 @@ fi
 if has python; then
     VENV=/work/venv
     [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"
+    # photonlibpy's setup.py takes its version from the newest v* tag, which a clone may not have.
+    # This tags the volume's copy of the repo, not the host's.
+    git describe --tags --match='v*' > /dev/null 2>&1 || git tag v2026.0.0
     run python-setup "$VENV/bin/pip" install -q -e photon-lib/py pytest scipy pyyaml
     run python env PYTHONPATH=devTools/datasets "$VENV/bin/python" -m pytest --import-mode=importlib -q -p no:cacheprovider \
         photon-lib/py/test/ devTools/testing/test_coverage_gate.py devTools/datasets/

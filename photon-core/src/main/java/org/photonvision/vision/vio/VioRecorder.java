@@ -111,7 +111,7 @@ class VioRecorder {
 
     private final Path dir;
     private final ObjectNode meta;
-    private final Table left, right, pairTable, imu, results;
+    private final Table left, right, pairTable, imu, fieldPoses, results;
     private final LinkedBlockingQueue<Step> steps = new LinkedBlockingQueue<>();
     private final ExecutorService encoders;
     private final Thread writer;
@@ -150,6 +150,11 @@ class VioRecorder {
                         live.resolve("pairs.csv"),
                         "#timestamp [ns],left captured [ns],right captured [ns],left sequence,"
                                 + "right sequence\n");
+        fieldPoses =
+                new Table(
+                        live.resolve("field_poses.csv"),
+                        "#given with pair [ns],timestamp [ns],id,x [m],y [m],z [m],q_w,q_x,q_y,q_z,"
+                                + "position sigma [m],yaw sigma [rad]\n");
         results = new Table(live.resolve("results.jsonl"), "");
         imu =
                 setup.withImu
@@ -290,6 +295,18 @@ class VioRecorder {
                 });
     }
 
+    /** What robot code said about where the robot is, as the estimator got it before a pair. */
+    void fieldPose(long pairStamp, FieldPose p) {
+        if (stopping) return;
+        steps.add(
+                () -> {
+                    var row = fieldPoses.rows;
+                    row.append(pairStamp).append(',').append(p.timeNanos()).append(',').append(p.id());
+                    for (double v : p.pose()) row.append(',').append(v);
+                    row.append(',').append(p.positionSigma()).append(',').append(p.yawSigma()).append('\n');
+                });
+    }
+
     /** One frame's result, and how old the images were by then. */
     void result(long pairStamp, JsonNode frame, double latencyMs) {
         if (stopping) return;
@@ -395,6 +412,7 @@ class VioRecorder {
         left.flush();
         right.flush();
         pairTable.flush();
+        fieldPoses.flush();
         results.flush();
         if (imu != null) imu.flush();
     }

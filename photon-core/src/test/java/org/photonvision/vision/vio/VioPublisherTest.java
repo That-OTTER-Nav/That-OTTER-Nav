@@ -50,7 +50,9 @@ public class VioPublisherTest {
                                 .getStructTopic("velocity", Translation3d.struct)
                                 .subscribe(new Translation3d(), all);
                 var onField = table.getBooleanTopic("onField").subscribe(true, all);
+                var fieldPoseId = table.getIntegerTopic("fieldPoseId").subscribe(-1);
                 var publisher = new VioPublisher(table)) {
+            assertEquals(0, fieldPoseId.get());
             assertFalse(onField.get());
             double h = Math.sqrt(0.5);
             long micros = NetworkTablesJNI.now();
@@ -61,8 +63,8 @@ public class VioPublisherTest {
                             + h
                             + ", 0, 0, "
                             + h
-                            + "], \"stdDevs\": [0.1, 0.2, 0.03], \"velocity\": [1, 0, -1]}";
-            publisher.frame(VioConfigJson.read(json), true);
+                            + "], \"onField\": true, \"fieldPoseId\": 123, \"stdDevs\": [0.1, 0.2, 0.03], \"velocity\": [1, 0, -1]}";
+            publisher.frame(VioConfigJson.read(json));
 
             var got = pose.getAtomic();
             assertEquals(micros, got.timestamp);
@@ -71,15 +73,17 @@ public class VioPublisherTest {
             assertArrayEquals(new double[] {0.1, 0.2, 0.03}, stdDevs.get());
             assertEquals(new Translation3d(1, 0, -1), velocity.get());
             assertTrue(onField.get());
+            assertEquals(123, fieldPoseId.get());
             publisher.notOnField();
             assertFalse(onField.get());
+            assertEquals(0, fieldPoseId.get());
 
             // photon-lib needs every value with the pose's timestamp, also when nothing changed
             pose.readQueue();
             stdDevs.readQueue();
             velocity.readQueue();
             onField.readQueue();
-            publisher.frame(VioConfigJson.read(json.replace("" + micros, "" + (micros + 20_000))), true);
+            publisher.frame(VioConfigJson.read(json.replace("" + micros, "" + (micros + 20_000))));
             assertEquals(micros + 20_000, pose.readQueue()[0].timestamp);
             assertEquals(micros + 20_000, stdDevs.readQueue()[0].timestamp);
             assertEquals(micros + 20_000, velocity.readQueue()[0].timestamp);

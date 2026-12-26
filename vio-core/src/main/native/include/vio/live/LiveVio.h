@@ -24,6 +24,7 @@
 #include <opencv2/core.hpp>
 
 #include "vio/imu/Imu.h"
+#include "vio/math/Se3.h"
 
 // The estimator as a server uses it: configured by JSON, fed live, and
 // reporting JSON. This is all that vio-jni wraps.
@@ -58,6 +59,17 @@ class LiveVio {
   // for "vo"). Waiting for it gives the best result, but is not required.
   bool Ready(int64_t stamp_ns) const;
 
+  // Where robot code says the robot was at a time on the images' clock, on the
+  // field; 1 sigma in m and rad. It is applied once, with the first estimate
+  // from that time or later, moved along by the motion measured since. Nothing
+  // happens if the same id was applied already, or if the time is before what
+  // is remembered (2 s, and not before the estimator started or was last
+  // placed on the field).
+  // Robot code repeats a pose, with a new time, until it sees the id applied.
+  // Throws std::exception for values that are not a pose.
+  void SetFieldPose(int64_t id, int64_t stamp_ns, const Pose& T_field_robot,
+                    double position_sigma, double yaw_sigma);
+
   // Grayscale, raw images taken together. Returns the frame's status:
   //   {"status": "waitingForImu" | "waitingForTag" | "running",
   //    "timestampNs", "pose": [x, y, z, qw, qx, qy, qz],
@@ -65,9 +77,10 @@ class LiveVio {
   //    "features", "withDepth", "inliers", "voLost", "stationary",
   //    "tagsSeen", "tagsUsed", "tagOutcome", "mapViews", "gyroBias",
   //    "accelBias", "timeOffsetMs", "timeOffsetSigmaMs", "restarts",
-  //    "computeMs"}
-  // The pose is the robot's, on the field with tags; without a tag layout it
-  // is from where the robot started, level, facing x.
+  //    "onField", "fieldPoseId", "computeMs"}
+  // The pose is the robot's, on the field if "onField": after a tag or
+  // SetFieldPose. Without a tag layout it is until then from where the robot
+  // started, level, facing x. "fieldPoseId" is the last one applied, 0 if none.
   // Throws std::exception for images of the wrong size.
   std::string Process(int64_t stamp_ns, const cv::Mat& left,
                       const cv::Mat& right);

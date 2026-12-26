@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from conftest import close_range_scenario
-from frcsim import pipeline, validate
+from frcsim import pipeline, scenario, validate
 
 
 def _digest(root):
@@ -118,6 +118,23 @@ def test_ground_truth_interpolation_agrees_with_exact_poses(tmp_path):
     assert src.startswith("ground")
     assert np.allclose(exact[:, :3, 3], interp[:, :3, 3], atol=1e-4)
     assert np.allclose(exact[:, :3, :3], interp[:, :3, :3], atol=1e-4)
+
+
+def test_camera_poses_between_frame_times(tmp_path):
+    # Simulated datasets list exact poses at frame times only; the ends of an exposure fall between.
+    out = tmp_path / "ds"
+    cfg = close_range_scenario(render={"max_frames": 15})
+    pipeline.generate(cfg, out, log=lambda *_: None)
+    sim = scenario.build(scenario.load(cfg))
+    t = np.array([int(ln.split(",")[0]) for ln in (out / "mav0/cam0/data.csv").read_text().splitlines()[1:]])
+    for cam in (0, 1):
+        assert validate.camera_poses(out, cam, t)[1] == "exact"
+        for dt in (-500_000, 500_000, 7_000_000):
+            got, src = validate.camera_poses(out, cam, t + dt)
+            assert src.startswith("ground")
+            assert np.allclose(got, sim.T_world_cam(cam, (t + dt) * 1e-9), atol=1e-4)
+        mixed, src = validate.camera_poses(out, cam, np.append(t, t[-1] + 500_000))
+        assert src.startswith("ground") and len(mixed) == len(t) + 1
 
 
 @pytest.mark.blender

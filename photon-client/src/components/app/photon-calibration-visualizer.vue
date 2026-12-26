@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch, watchEffect, type Ref } from "vue";
+import type * as THREE from "three";
+import type { TrackballControls as TrackballControlsType } from "three/examples/jsm/controls/TrackballControls";
 const {
   AmbientLight,
   AxesHelper,
@@ -31,12 +33,12 @@ const props = defineProps<{
   title: string;
 }>();
 
-let scene: Scene | undefined;
-let camera: PerspectiveCamera | undefined;
-let renderer: WebGLRenderer | undefined;
-let controls: TrackballControls | undefined;
+let scene: THREE.Scene | undefined;
+let camera: THREE.PerspectiveCamera | undefined;
+let renderer: THREE.WebGLRenderer | undefined;
+let controls: TrackballControlsType | undefined;
 
-const createChessboard = (obs: BoardObservation, cal: CameraCalibrationResult): Group => {
+const createChessboard = (obs: BoardObservation, cal: CameraCalibrationResult): THREE.Group => {
   const group = new Group();
 
   if (obs.locationInImageSpace.length === 0) return group;
@@ -63,7 +65,7 @@ const createChessboard = (obs: BoardObservation, cal: CameraCalibrationResult): 
   return group;
 };
 
-let previousTargets: Object3D[] = [];
+let previousTargets: THREE.Object3D[] = [];
 let baseAspect: number | undefined;
 const drawCalibration = async (cal: CameraCalibrationResult | null) => {
   // Check here, since if we check in watchEffect this never gets called
@@ -224,7 +226,7 @@ onMounted(async () => {
   onWindowResize();
   window.addEventListener("resize", onWindowResize);
 
-  const referenceFrameCues: Object3D[] = [];
+  const referenceFrameCues: THREE.Object3D[] = [];
 
   // Draw the reference frame
   referenceFrameCues.push(new AxesHelper(0.3));

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends string | number | undefined">
 import { computed } from "vue";
 import TooltippedLabel from "@/components/common/pv-tooltipped-label.vue";
 
@@ -7,7 +7,7 @@ export interface SelectItem {
   value: string | number;
   disabled?: boolean;
 }
-const value = defineModel<string | number | undefined>({ required: true });
+const value = defineModel<T>({ required: true });
 
 const props = withDefaults(
   defineProps<{

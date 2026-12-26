@@ -204,6 +204,157 @@ TEST(LiveVioTest, WaitsForTheImuAndForATag) {
   EXPECT_EQ(status(live, 0.2), "waitingForTag");
 }
 
+// Drives a robot, with its IMU, and parses what comes out
+struct Drive {
+  Robot robot;
+  LiveVio live;
+  int imu = 0;
+  int k = 0;
+  static constexpr double kT0 = 0.3;
+
+  explicit Drive(const std::string& mode) : live(Robot{}.Config(mode).dump()) {}
+  double Time() const { return kT0 + (k - 1) / kFps; }  // of the last frame
+  wpi::json Run(int frames) {
+    wpi::json last;
+    for (int i = 0; i < frames; ++i) {
+      const double t = kT0 + k++ / kFps;
+      for (; imu / 400.0 <= t; ++imu) live.AddImu(robot.Imu(imu / 400.0));
+      last = wpi::json::parse(live.Process(
+          Ns(t), robot.rig.Render(robot.room, robot.path.At(t), false),
+          robot.rig.Render(robot.room, robot.path.At(t), true)));
+    }
+    return last;
+  }
+};
+
+Pose PoseOf(const wpi::json& j) {
+  const auto v = j.at("pose").get<std::vector<double>>();
+  Pose T = Pose::Identity();
+  T.translation() = Vec3(v[0], v[1], v[2]);
+  T.linear() = Eigen::Quaterniond(v[3], v[4], v[5], v[6]).toRotationMatrix();
+  return T;
+}
+
+Vec3 VelocityOf(const wpi::json& j) {
+  const auto v = j.at("velocity").get<std::vector<double>>();
+  return Vec3(v[0], v[1], v[2]);
+}
+
+TEST(LiveVioTest, APoseFromRobotCodePlacesItOnTheField) {
+  // The field is not where the path's own frame is
+  Pose T_field_room = Pose::Identity();
+  T_field_room.linear() = ExpSO3(Vec3(0, 0, 2.5));
+  T_field_room.translation() = Vec3(5, 4, 0);
+  for (const std::string mode : {"vo", "vio"}) {
+    for (const bool before_first_frame : {true, false}) {
+      Drive d(mode);
+      auto truth = [&](double t) {
+        return Rigid(T_field_room * d.robot.path.At(t));
+      };
+      double at = Drive::kT0;
+      if (!before_first_frame) {
+        const auto j = d.Run(12);
+        EXPECT_FALSE(j.at("onField").get<bool>());
+        EXPECT_EQ(j.at("fieldPoseId").get<int64_t>(), 0);
+        at = d.Time() - 0.25;  // it arrives late
+      }
+      d.live.SetFieldPose(7, Ns(at), truth(at), 0.02, 0.01);
+      auto j = d.Run(1);
+      EXPECT_TRUE(j.at("onField").get<bool>());
+      EXPECT_EQ(j.at("fieldPoseId").get<int64_t>(), 7);
+      // Given again, it does nothing
+      d.live.SetFieldPose(7, Ns(d.Time()), Pose::Identity(), 0.02, 0.01);
+      j = d.Run(10);
+      EXPECT_EQ(j.at("fieldPoseId").get<int64_t>(), 7);
+      const Pose now = truth(d.Time());
+      EXPECT_LT((PoseOf(j).translation() - now.translation()).norm(), 0.05)
+          << mode << before_first_frame;
+      EXPECT_LT(LogSO3(PoseOf(j).linear().transpose() * now.linear()).norm(),
+                0.04)
+          << mode << before_first_frame;
+      const Vec3 v = (truth(d.Time() + 0.01).translation() -
+                      truth(d.Time() - 0.01).translation()) /
+                     0.02;
+      EXPECT_LT((VelocityOf(j) - v).norm(), 0.25) << mode << before_first_frame;
+      // The uncertainty given is still there: odometry cannot reduce it
+      const auto sigma = j.at("stdDevs").get<std::vector<double>>();
+      EXPECT_GT(sigma[0], 0.015);
+      EXPECT_LT(sigma[0], 0.08);
+    }
+  }
+}
+
+TEST(LiveVioTest, APoseTurnsTheVelocityAndKeepsTheTilt) {
+  for (const std::string mode : {"vo", "vio"}) {
+    Drive a(mode), b(mode);
+    a.Run(8);
+    b.Run(8);
+    Pose flat = Pose::Identity();
+    flat.linear() = ExpSO3(Vec3(0, 0, -1.2));
+    flat.translation() = Vec3(3, 2, 0);
+    // Just before the next frame, whose time the learned offset moves a little
+    b.live.SetFieldPose(1, Ns(b.Time() + 1.0 / kFps - 0.005), flat, 0.05, 0.02);
+    const auto without = a.Run(1), with = b.Run(1);
+    EXPECT_LT((PoseOf(with).translation() - flat.translation()).norm(), 0.03);
+    EXPECT_NEAR(Yaw(PoseOf(with).linear()), -1.2, 0.03);
+    // The same speed, seen from the robot
+    EXPECT_LT((PoseOf(with).linear().transpose() * VelocityOf(with) -
+               PoseOf(without).linear().transpose() * VelocityOf(without))
+                  .norm(),
+              0.02)
+        << mode;
+    if (mode == "vio") {
+      EXPECT_LT((PoseOf(with).linear().transpose() * Vec3::UnitZ() -
+                 PoseOf(without).linear().transpose() * Vec3::UnitZ())
+                    .norm(),
+                1e-6);
+    }
+  }
+}
+
+TEST(LiveVioTest, IgnoresAPoseItCannotPlace) {
+  Drive d("vio");
+  d.Run(5);
+  Pose somewhere = Pose::Identity();
+  somewhere.translation() = Vec3(5, 4, 0);
+  // From before it started
+  d.live.SetFieldPose(1, Ns(Drive::kT0 - 0.2), somewhere, 0.05, 0.02);
+  EXPECT_EQ(d.Run(1).at("fieldPoseId").get<int64_t>(), 0);
+  // Not yet
+  d.live.SetFieldPose(1, Ns(d.Time() + 2.5 / kFps), somewhere, 0.05, 0.02);
+  EXPECT_EQ(d.Run(2).at("fieldPoseId").get<int64_t>(), 0);
+  // A repeat with a later time does not put it off
+  d.live.SetFieldPose(1, Ns(d.Time() + 10), somewhere, 0.05, 0.02);
+  EXPECT_EQ(d.Run(1).at("fieldPoseId").get<int64_t>(), 1);
+  EXPECT_THROW(d.live.SetFieldPose(2, Ns(1), somewhere, 0.0, 0.02),
+               std::exception);
+  somewhere.translation().x() = std::nan("");
+  EXPECT_THROW(d.live.SetFieldPose(2, Ns(1), somewhere, 0.05, 0.02),
+               std::exception);
+}
+
+TEST(LiveVioTest, APoseStandsInForTheFirstTag) {
+  const Robot robot;
+  wpi::json config = robot.Config("vo");
+  config["tags"] = wpi::json::parse(R"({"size_m": 0.1651, "layout": {"tags": [
+    {"ID": 1, "pose": {"translation": {"x": 1, "y": 2, "z": 1},
+     "rotation": {"quaternion": {"W": 1, "X": 0, "Y": 0, "Z": 0}}}}],
+    "field": {"length": 16, "width": 8}}})");
+  LiveVio live(config.dump());
+  auto run = [&](double t) {
+    return wpi::json::parse(live.Process(
+        Ns(t), robot.rig.Render(robot.room, robot.path.At(t), false),
+        robot.rig.Render(robot.room, robot.path.At(t), true)));
+  };
+  auto j = run(0.1);
+  EXPECT_EQ(j.at("status").get<std::string>(), "waitingForTag");
+  EXPECT_FALSE(j.at("onField").get<bool>());
+  live.SetFieldPose(1, Ns(0.12), robot.path.At(0.12), 0.05, 0.02);
+  j = run(0.13);
+  EXPECT_EQ(j.at("status").get<std::string>(), "running");
+  EXPECT_TRUE(j.at("onField").get<bool>());
+}
+
 TEST(LiveVioTest, RefusesWhatCannotWork) {
   const Robot robot;
   wpi::json config = robot.Config("vio");

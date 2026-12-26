@@ -121,6 +121,52 @@ void Estimator::OverrideStart(const Pose& T_world_body) {
   }
 }
 
+void Estimator::SetFieldPose(const Pose& T_field_body, double position_sigma,
+                             double yaw_sigma, EstimatorFrame* frame) {
+  Pose target = Rigid(T_field_body);
+  Mat6 cov = Mat6::Zero();
+  cov.bottomRightCorner<3, 3>() =
+      Mat3::Identity() * position_sigma * position_sigma;
+  const double yaw_variance = yaw_sigma * yaw_sigma;
+  if (vio()) {
+    // Turn the filter's own attitude about the vertical until it faces the
+    // given way: the closest rotation about z to target * current^-1
+    const Mat3 R = eskf_->pose().linear();
+    const Mat3 M = target.linear() * R.transpose();
+    target.linear() =
+        ExpSO3(Vec3(0, 0, std::atan2(M(1, 0) - M(0, 1), M(0, 0) + M(1, 1)))) *
+        R;
+    // Its tilt stays as uncertain as it was; the yaw is the caller's
+    const Vec3 up = target.linear().transpose() * Vec3::UnitZ();
+    const Mat3 tilt = Mat3::Identity() - up * up.transpose();
+    cov.topLeftCorner<3, 3>() =
+        tilt * eskf_->poseCovariance().topLeftCorner<3, 3>() * tilt +
+        yaw_variance * up * up.transpose();
+    eskf_->Place(target, cov);
+  } else {
+    // A robot on the floor: its tilt is known to a degree or so
+    constexpr double kTilt = 0.02;
+    const Vec3 up = target.linear().transpose() * Vec3::UnitZ();
+    cov.topLeftCorner<3, 3>() =
+        kTilt * kTilt * (Mat3::Identity() - up * up.transpose()) +
+        yaw_variance * up * up.transpose();
+    // From here on the pose is no longer VO's own chain
+    if (!pose_filter_) pose_filter_.emplace();
+    pose_filter_->Reset(target, cov);
+    pose_filter_->MarkLocalized();
+  }
+  if (map_) map_->Clear();  // its views are in the frame just left
+  previous_ = target;
+  if (frame) {
+    const FilterState s = state();
+    frame->T_world_body = s.T_world_body;
+    frame->velocity = s.velocity;
+    frame->covariance =
+        vio() ? eskf_->poseCovariance() : pose_filter_->covariance();
+    frame->placed = placed();
+  }
+}
+
 int64_t Estimator::ImageTime(int64_t stamp_ns) const {
   return eskf_ ? eskf_->ImageTime(stamp_ns) : stamp_ns;
 }

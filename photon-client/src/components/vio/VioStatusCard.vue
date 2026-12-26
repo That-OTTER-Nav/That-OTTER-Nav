@@ -149,8 +149,9 @@ const heading = computed(() => (frame.value?.pose ? -quaternionYawDeg(frame.valu
           </tr>
         </tbody>
       </v-table>
-      <div v-if="running && !vio.settings?.useTags" class="pt-2 text-caption">
-        Measured from where the robot was when VIO started. Turn on AprilTags for its position on the field.
+      <div v-if="running && !frame?.onField" class="pt-2 text-caption">
+        Measured from where the robot was when VIO started. For its position on the field, turn on AprilTags or have
+        robot code say where it starts.
       </div>
       <div v-if="map && running" class="mt-3">
         <svg class="map" :viewBox="map.viewBox" role="img" aria-label="The robot's path from above">

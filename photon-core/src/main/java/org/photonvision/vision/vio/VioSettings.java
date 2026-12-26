@@ -26,8 +26,16 @@ public class VioSettings {
     public enum Mode {
         /** Mode a: stereo visual odometry alone. */
         CAMERAS_ONLY,
-        /** Mode b: visual-inertial odometry, with raw IMU readings from the robot. */
+        /** Mode b: visual-inertial odometry, with raw IMU readings. */
         CAMERAS_AND_IMU
+    }
+
+    /** Where the IMU's readings come from. */
+    public enum ImuSource {
+        /** Robot code, over {@link #imuTopic}. */
+        ROBOT,
+        /** An IMU wired to the device PhotonVision runs on ({@link IioImu}). */
+        THIS_DEVICE
     }
 
     /** A transform as people type it: metres and degrees, WPILib axes. */
@@ -82,6 +90,7 @@ public class VioSettings {
     /** Datasheet noise is for a still sensor; a driving robot shakes. */
     public double imuNoiseScale = 10.0;
 
+    public ImuSource imuSource = ImuSource.ROBOT;
     public String imuTopic = ImuTopic.DEFAULT_NAME;
 
     public boolean useTags = true;

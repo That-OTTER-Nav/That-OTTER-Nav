@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "selfcal"
+version = "0"
+description = "Experiment: a stereo pair's lens calibration from ordinary motion"
+requires-python = ">=3.12"
+dependencies = ["numpy", "scipy", "opencv-python", "robotpy-apriltag"]
+
+[tool.setuptools]
+packages = ["selfcal"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

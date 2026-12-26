@@ -4,7 +4,7 @@ ground-truth camera pose, the field layout and the calibration in sensor.yaml.
 
 Works on any dataset in the FORMAT.md layout that has field.json and ground truth, simulated or
 augmented. For simulated data it uses sim/camera_poses.csv (exact pose at each exposure center);
-otherwise it interpolates the ground truth and applies cam T_BS.
+without that file it interpolates the ground truth and applies cam T_BS.
 
 Catches frame-convention, calibration, timestamp and tag-orientation mistakes: any of them shows
 up as pixel error far above detector noise.
@@ -73,17 +73,21 @@ def _slerp_poses(t_query, t, p, q):
     return geo.make_T(geo.quat_to_matrix(qq), pos)
 
 
-def camera_poses(root: Path, cam: int, t_frames_ns: np.ndarray):
+def camera_poses(root: Path, cam: int, t_ns: np.ndarray):
+    """World-from-camera poses (N,4,4) at t_ns, and where they came from. sim/camera_poses.csv has the
+    exact poses, but only at frame times: if any time is not in it (e.g. the ends of an exposure), all
+    of them are interpolated from the ground truth, so one call never mixes the two sources."""
     exact = root / "sim" / "camera_poses.csv"
     if exact.exists():
         a = np.loadtxt(exact, delimiter=",", comments="#", ndmin=2)
         idx = {int(t): i for i, t in enumerate(a[:, 0].astype(np.int64))}
         off = 1 + 7 * cam
-        rows = a[[idx[int(t)] for t in t_frames_ns]]
-        return geo.make_T(geo.quat_to_matrix(rows[:, off + 3:off + 7]), rows[:, off:off + 3]), "exact"
+        if all(int(t) in idx for t in t_ns):
+            rows = a[[idx[int(t)] for t in t_ns]]
+            return geo.make_T(geo.quat_to_matrix(rows[:, off + 3:off + 7]), rows[:, off:off + 3]), "exact"
     gt = np.loadtxt(root / "mav0" / "state_groundtruth_estimate0" / "data.csv", delimiter=",", comments="#", ndmin=2)
     _, T_BS = read_sensor_yaml(root / "mav0" / f"cam{cam}" / "sensor.yaml")
-    T_WS = _slerp_poses(t_frames_ns * 1e-9, gt[:, 0] * 1e-9, gt[:, 1:4], gt[:, 4:8])
+    T_WS = _slerp_poses(t_ns * 1e-9, gt[:, 0] * 1e-9, gt[:, 1:4], gt[:, 4:8])
     return T_WS @ T_BS, "ground-truth interpolation"
 
 

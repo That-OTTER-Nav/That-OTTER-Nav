@@ -16,9 +16,11 @@
  */
 
 #include <exception>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include <Eigen/Geometry>
 #include <opencv2/core/mat.hpp>
 
 #include "org_photonvision_vio_VioJNI.h"
@@ -111,6 +113,26 @@ Java_org_photonvision_vio_VioJNI_ready
   (JNIEnv*, jclass, jlong handle, jlong stamp)
 {
   return Vio(handle)->Ready(stamp);
+}
+
+JNIEXPORT void JNICALL
+Java_org_photonvision_vio_VioJNI_setFieldPose
+  (JNIEnv* env, jclass, jlong handle, jlong id, jlong stamp, jdoubleArray pose,
+   jdouble positionSigma, jdouble yawSigma)
+{
+  Guard(env, [&] {
+    if (env->GetArrayLength(pose) != 7) {
+      throw std::invalid_argument("a pose has seven values");
+    }
+    jdouble v[7];
+    env->GetDoubleArrayRegion(pose, 0, 7, v);
+    vio::Pose T = vio::Pose::Identity();
+    T.translation() = vio::Vec3(v[0], v[1], v[2]);
+    T.linear() = Eigen::Quaterniond(v[3], v[4], v[5], v[6])
+                     .normalized()
+                     .toRotationMatrix();
+    Vio(handle)->SetFieldPose(id, stamp, T, positionSigma, yawSigma);
+  });
 }
 
 JNIEXPORT jstring JNICALL

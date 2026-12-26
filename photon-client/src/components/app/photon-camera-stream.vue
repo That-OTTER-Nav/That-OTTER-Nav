@@ -79,7 +79,8 @@ const handleStreamError = () => {
   if (streamSrc.value && streamSrc.value !== emptyStreamSrc) {
     console.error("Error loading stream:", streamSrc.value, " Trying again.");
     setTimeout(() => {
-      mjpgStream.value.src = streamSrc.value;
+      // Null once the component is unmounted
+      if (mjpgStream.value) mjpgStream.value.src = streamSrc.value;
     }, 100);
   }
 };

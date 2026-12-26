@@ -81,7 +81,8 @@ const calibrationDivisors = computed(() =>
   })
 );
 
-const uniqueVideoResolutionString = ref("");
+// The name of the resolution at first, then the value of the item that was picked
+const uniqueVideoResolutionString = ref<string | number>("");
 
 // Use a watchEffect so the value is populated/reacts when the stores become available or update.
 // This avoids trying to index into an array that may be empty during page reload.

@@ -1,0 +1,20 @@
+# Self-calibration recording: a slow loop near the blue speaker, tipped by hand up to 30 degrees.
+# The six cal_* scenarios differ only in the lens and the tilt.
+name: cal_70_tilt30
+seed: 77
+description: Self-calibration recording, 2024 field, 70 degree lenses, 30 degrees of hand tilt
+field: {year: 2024, cad: true}
+timing: {duration_s: 20}
+robot:
+  drivetrain: swerve
+  motion:
+    max_speed: 1.0
+    max_accel: 2.0
+    max_lateral_accel: 2.0
+    segments:
+      - waypoints: [[6.5, 6.6], [3.0, 6.9], [1.9, 6.0], [1.9, 4.6], [2.6, 2.8], [5.4, 1.8], [7.2, 3.2]]
+    heading: {keyframes: [[1.5, 160], [5.0, 200], [9.0, 130], [13.0, 220], [17.0, 300], [21.0, 200]]}
+  imu: {preset: pigeon2}
+  cameras: {mount: {xyz_m: [0.3, 0.0, 0.45], tilt_up_deg: 12}, sensor: ov9281, lens: standard_70, fps: 30}
+conditions: {lighting: arena}
+disturbances: {hand_tilt: {deg: 30, lift_m: 0.3}}

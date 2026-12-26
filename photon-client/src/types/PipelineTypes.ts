@@ -5,6 +5,7 @@ import type { ObjectDetectionModelProperties } from "@/types/SettingTypes";
  * The on-wire form of PipelineType.java (the enum is serialized with `ordinal()`)
  */
 export enum PipelineType {
+  Calib3d = 1,
   DriverMode = 2,
   Reflective = 3,
   ColoredShape = 4,
@@ -324,13 +325,14 @@ export const DefaultObjectDetectionPipelineSettings: ObjectDetectionPipelineSett
 };
 
 export interface Calibration3dPipelineSettings extends PipelineSettings {
+  pipelineType: PipelineType.Calib3d;
   drawAllSnapshots: boolean;
 }
 export type ConfigurableCalibration3dPipelineSettings = Partial<Omit<Calibration3dPipelineSettings, "pipelineType">> &
   ConfigurablePipelineSettings;
 export const DefaultCalibration3dPipelineSettings: Calibration3dPipelineSettings = {
   ...DefaultPipelineSettings,
-  pipelineType: PipelineType.ObjectDetection,
+  pipelineType: PipelineType.Calib3d,
   cameraGain: 20,
   targetModel: TargetModel.InfiniteRechargeHighGoalOuter,
   ledMode: true,
@@ -339,13 +341,21 @@ export const DefaultCalibration3dPipelineSettings: Calibration3dPipelineSettings
   drawAllSnapshots: false
 };
 
+export interface DriverModePipelineSettings extends PipelineSettings {
+  pipelineType: PipelineType.DriverMode;
+  crosshair: boolean;
+}
+export type ConfigurableDriverModePipelineSettings = Partial<Omit<DriverModePipelineSettings, "pipelineType">> &
+  ConfigurablePipelineSettings;
+
 export type ActivePipelineSettings =
   | ReflectivePipelineSettings
   | ColoredShapePipelineSettings
   | AprilTagPipelineSettings
   | ArucoPipelineSettings
   | ObjectDetectionPipelineSettings
-  | Calibration3dPipelineSettings;
+  | Calibration3dPipelineSettings
+  | DriverModePipelineSettings;
 
 export type ActiveConfigurablePipelineSettings =
   | ConfigurableReflectivePipelineSettings
@@ -353,4 +363,5 @@ export type ActiveConfigurablePipelineSettings =
   | ConfigurableAprilTagPipelineSettings
   | ConfigurableArucoPipelineSettings
   | ConfigurableObjectDetectionPipelineSettings
-  | ConfigurableCalibration3dPipelineSettings;
+  | ConfigurableCalibration3dPipelineSettings
+  | ConfigurableDriverModePipelineSettings;

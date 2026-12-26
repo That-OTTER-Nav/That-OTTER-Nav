@@ -19,7 +19,7 @@ If the library is missing or does not load, the server runs as usual and the VIO
 1. Calibrate each camera by itself on the **Camera** page, both at the same resolution.
 2. On the **VIO** page, choose the left and right camera, enter where the left one sits on the robot, and save.
 3. **Stereo calibration:** take 8 or more snapshots of a calibration board that both cameras see. A row error below 0.5 px is good.
-4. With an IMU: choose its model, enter the distances from the IMU to the left camera, and have robot code send its readings ([below](#robot-code)). Then run the **IMU calibration**, which finds the angles and the time offset while you turn the robot about all three axes.
+4. With an IMU: choose its model, enter the distances from the IMU to the left camera, and have robot code send its readings ([below](#robot-code)), or [connect it to the device](#an-imu-connected-to-the-device). Then run the **IMU calibration**, which finds the angles and the time offset while you turn the robot about all three axes.
 5. Switch on **Estimate the robot's position**. Keep the robot still while it starts.
 
 The two cameras have to take their images at the same moment. Pairs farther apart than the limit on the page are not used.
@@ -86,9 +86,31 @@ for e in self.vio.getAllUnreadEstimates():
 - **Rate:** send 100 readings a second or more. If the IMU collects readings between calls, give `sendImu` all of them, oldest first.
 - **Axes:** give the readings in the IMU's own axes, not turned into the robot's or the field's. When the IMU is still, the axis pointing up reads +9.8 m/s².
 - **Time:** the timestamp has to be on the clock of `Timer.getFPGATimestamp()`. Some vendors' timestamps are on another clock and have to be converted first.
-- **`onField`:** without AprilTags, or before the first one is seen, the pose is relative to where VIO started. Do not give it to a pose estimator that works on the field.
+- **`onField`:** until an AprilTag is seen or robot code gives a [starting pose](#starting-pose), the pose is relative to where VIO started. Do not give it to a pose estimator that works on the field.
 - **Trust:** successive poses share their errors, so the pose estimator will trust them somewhat too much. Raise the standard deviations if it follows VIO too closely.
 - **`getStatus()`** says what VIO is doing. On an error, the VIO page says what is wrong.
+
+### Starting pose
+
+Robot code usually knows where the robot starts. Given that, VIO is on the field without seeing an AprilTag first, or without using them at all. Tags correct the pose from then on.
+
+```java
+@Override
+public void disabledPeriodic() {
+  if (!vio.isFieldPoseApplied()) {
+    // How far off it may be, 1 standard deviation: 5 cm, 2 degrees
+    vio.setFieldPose(startingPose, 0.05, Math.toRadians(2));
+  }
+}
+```
+
+C++ has `SetFieldPose` and `IsFieldPoseApplied`, Python `setFieldPose` and `isFieldPoseApplied`.
+
+- **Repeat it until it was applied**, as above. PhotonVision may still be starting, and it forgets the pose when VIO starts over; `isFieldPoseApplied()` is false again then. A repeated pose is not applied twice.
+- **A later pose** works too, for example from a reset button: give the time the robot was there, at most 2 seconds ago, and VIO adds the motion since. It replaces VIO's position and heading.
+- **Give honest standard deviations.** Tags that disagree with a pose claimed too exactly are rejected at first.
+- **Roll and pitch** are only used without an IMU. With one, VIO knows them better.
+- It needs the time synchronization, which `PhotonVio` starts.
 
 ### The NetworkTables topics
 
@@ -105,15 +127,27 @@ For robot code that cannot use photon-lib. The IMU's readings go to the raw topi
 | 36-39 | f32 | yaw (rad) |
 | 40-43 | u32 | 0 |
 
+The starting pose goes to `/photonvision/vio/fieldPose`, a `double[11]`: an id other than 0, the time (microseconds of `RobotController.getFPGATime()`), x, y, z (m), the rotation as a quaternion w, x, y, z, and the standard deviations of position (m) and heading (rad). Send it with the same id until `fieldPoseId` has that id. A new pose needs a new id.
+
 The results are under `/photonvision/vio`. The values of one estimate have the same timestamp, which is when the images were taken; `pose` is sent last.
 
 | Topic | Type | |
 |---|---|---|
-| `pose` | `Pose3d` struct | the robot, on the field with AprilTags on, else from where it started |
+| `pose` | `Pose3d` struct | the robot, on the field if `onField`, else from where it started |
 | `stdDevs` | `double[3]` | x (m), y (m), heading (rad) |
 | `velocity` | `Translation3d` struct | m/s, in the pose's frame |
 | `onField` | boolean | whether the pose with the same timestamp is on the field. Also set to false, without a pose, when VIO stops or starts over |
+| `fieldPoseId` | integer | the id of the last `fieldPose` that the poses include, 0 if none |
 | `status` | string | `off`, `starting`, `waitingForImu`, `waitingForTag`, `running`, or `error` |
+
+## An IMU connected to the device
+
+Instead of the robot's IMU, VIO can read one wired to the device PhotonVision runs on, over I2C or SPI. Set **IMU Connected To** to **This device** on the VIO page. The kernel stamps the readings, so neither the network nor robot code affects their times.
+
+- It needs a Linux Industrial I/O driver that gives the gyro and accelerometer through a buffer with timestamps, as those for the BMI160, BMI270, ICM-426xx, LSM6DSx and MPU-6050 do. The driver has to be set up in the device tree. `ls /sys/bus/iio/devices` shows the devices Linux knows.
+- The first such IMU is used, at the slowest rate it has of at least 200 readings a second.
+- The page's list of IMU models has none of these chips yet. Choose a similar one, and raise the noise scale if VIO trusts it too much.
+- It has been tested against files laid out like the kernel's, not yet with a real chip.
 
 ## Recording on the robot
 

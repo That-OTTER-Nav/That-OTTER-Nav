@@ -97,12 +97,24 @@ const undo = () => {
         <pv-select
           v-model="draft.imuPreset"
           label="IMU"
-          tooltip="Sets how much noise to expect. Only IMUs that give out raw rotation rates and accelerations are listed."
+          tooltip="Sets how much noise to expect. Only IMUs that give out raw rotation rates and accelerations are listed. If yours is not, choose the most similar one."
           :select-cols="8"
           :items="vio.imuPresets.map((p) => ({ name: p.device, value: p.name }))"
           :disabled="vio.calibrating"
         />
+        <pv-select
+          v-model="draft.imuSource"
+          label="IMU Connected To"
+          tooltip="The robot controller, whose code sends the readings, or the device PhotonVision runs on. The latter needs a Linux driver for the IMU (Industrial I/O)."
+          :select-cols="8"
+          :items="[
+            { name: 'Robot controller', value: 'ROBOT' },
+            { name: 'This device', value: 'THIS_DEVICE' }
+          ]"
+          :disabled="vio.calibrating"
+        />
         <pv-input
+          v-if="draft.imuSource === 'ROBOT'"
           v-model="draft.imuTopic"
           label="NetworkTables Topic"
           tooltip="Where robot code sends the IMU's readings"

@@ -93,6 +93,8 @@ the page, `field.json` when AprilTags were on, no ground truth, and these additi
   live/results.jsonl         what it answered, one object per processed pair: LiveVio.h's, with
                              pairNs (the pair's timestamp in data.csv; its own timestampNs has the
                              learned time offset in it) and latencyMs (from capture to result)
+  live/field_poses.csv       poses from robot code (PhotonVio.setFieldPose), as the estimator got them
+                             before a pair; empty but for its header without any
   live/pairs.csv             "#timestamp [ns],left captured [ns],right captured [ns],left sequence,right sequence"
 ```
 

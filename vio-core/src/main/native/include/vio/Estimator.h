@@ -132,6 +132,13 @@ class Estimator {
   // Move the start (after Start), taking the new pose as the place on the
   // field
   void OverrideStart(const Pose& T_world_body);
+  // Take a pose from outside, such as robot code, as where the body is on the
+  // field now: after Start, between two frames. Tags and remembered views
+  // correct it from then on. In kVio only the heading and position are used:
+  // the filter knows its tilt better. 1 sigma, m and rad.
+  // `frame`: the last frame's result, brought up to date.
+  void SetFieldPose(const Pose& T_field_body, double position_sigma,
+                    double yaw_sigma, EstimatorFrame* frame = nullptr);
   bool started() const { return started_; }
 
   // IMU time at which an image with this stamp was taken: Process uses the
