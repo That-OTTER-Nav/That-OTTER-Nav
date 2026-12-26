@@ -2,6 +2,7 @@
 import { useStateStore } from "@/stores/StateStore";
 import { useSettingsStore } from "@/stores/settings/GeneralSettingsStore";
 import { useCameraSettingsStore } from "@/stores/settings/CameraSettingsStore";
+import { useVioStore } from "@/stores/VioStore";
 import { AutoReconnectingWebsocket } from "@/lib/AutoReconnectingWebsocket";
 import { inject, onBeforeMount } from "vue";
 import PhotonSidebar from "@/components/app/photon-sidebar.vue";
@@ -44,6 +45,9 @@ if (!is_demo) {
       }
       if (data.visionSourceManager !== undefined) {
         useStateStore().updateDiscoveredCameras(data.visionSourceManager);
+      }
+      if (data.vio !== undefined) {
+        useVioStore().updateStatusFromWebsocket(data.vio);
       }
     },
     () => {

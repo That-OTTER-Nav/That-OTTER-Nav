@@ -155,5 +155,6 @@ class TagLocalizer {
 
 // field.json (WPILib AprilTagFieldLayout) -> id -> field-from-tag pose
 std::map<int, Pose> LoadTagLayout(const std::string& path);
+std::map<int, Pose> ParseTagLayout(const std::string& json);
 
 }  // namespace vio

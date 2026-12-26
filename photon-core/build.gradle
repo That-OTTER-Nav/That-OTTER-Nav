@@ -20,6 +20,7 @@ nativeTasks.addToSourceSetResources(sourceSets.main)
 
 dependencies {
     wpilibNatives project(path: ':photon-targeting', configuration: 'wpilibNatives')
+    wpilibNatives project(path: ':vio-jni', configuration: 'wpilibNatives')
     wpilibNatives wpilibTools.deps.wpilib("wpimath")
     wpilibNatives wpilibTools.deps.wpilib("wpinet")
     wpilibNatives wpilibTools.deps.wpilib("wpiutil")
@@ -28,6 +29,8 @@ dependencies {
     wpilibNatives wpilibTools.deps.wpilib("apriltag")
     wpilibNatives wpilibTools.deps.wpilib("hal")
     wpilibNatives wpilibTools.deps.wpilibOpenCv("frc" + openCVYear, wpi.versions.opencvVersion.get())
+
+    implementation project(':vio-jni')
 
     // These stay as implementation dependencies since they don't have native code that gets packaged
     implementation 'org.zeroturnaround:zt-zip:1.14'

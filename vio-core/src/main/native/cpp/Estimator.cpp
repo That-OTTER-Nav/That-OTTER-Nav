@@ -1,0 +1,293 @@
+/*
+ * Copyright (C) Photon Vision.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "vio/Estimator.h"
+
+#include <chrono>
+#include <cmath>
+#include <numbers>
+#include <utility>
+
+namespace vio {
+
+namespace {
+
+// Median feature motion (px per frame) below which the image is still
+constexpr double kStillFlow_px = 0.5;
+
+using Clock = std::chrono::steady_clock;
+
+double MsSince(Clock::time_point start) {
+  return std::chrono::duration<double, std::milli>(Clock::now() - start)
+      .count();
+}
+
+StereoConfig VoSetup(const StereoRectifier& rectifier, const VoConfig& vo) {
+  StereoConfig config;
+  config.camera = rectifier.camera();
+  config.vo = vo;
+  return config;
+}
+
+}  // namespace
+
+Estimator::Estimator(const EurocSensor& cam0, const EurocSensor& cam1,
+                     const EstimatorOptions& options,
+                     std::unique_ptr<TagLocalizer> tags)
+    : options_(options),
+      rectifier_(cam0, cam1),
+      vo_(VoSetup(rectifier_, options.vo)),
+      tags_(std::move(tags)),
+      X_(rectifier_.bodyFromRectifiedLeft()),
+      X_inv_(X_.inverse()),
+      Ad_X_(Adjoint(X_)) {
+  if (vio()) eskf_.emplace(options_.imu);
+  if (options_.map_reuse) {
+    map_.emplace(rectifier_.camera(), KeyframeMap::Options{});
+  }
+  if (!vio() && (tags_ || map_)) pose_filter_.emplace();
+}
+
+void Estimator::AddImu(const ImuSample& sample) { imu_.push_back(sample); }
+
+bool Estimator::Start(int64_t t0_ns) {
+  if (!vio()) {
+    StartAt(t0_ns, Pose::Identity(), Vec3::Zero());
+    return true;
+  }
+  Vec3 sum = Vec3::Zero(), squares = Vec3::Zero();
+  int count = 0;
+  for (const auto& s : imu_) {
+    if (s.timestamp_ns > t0_ns) break;
+    if (s.timestamp_ns >= t0_ns - kLevelling_ns) {
+      sum += s.accel;
+      squares += s.accel.cwiseAbs2();
+      ++count;
+    }
+  }
+  if (count == 0) return false;
+  const Vec3 mean = sum / count;
+  const double spread =
+      std::sqrt((squares / count - mean.cwiseAbs2()).cwiseMax(0).maxCoeff());
+  eskf_->InitializeFromGravity(t0_ns, mean, spread);
+  // Keyframes are stored in the filter's own frame. With tags, the first tag
+  // still has to place that frame on the field.
+  if (map_ && !tags_) eskf_->MarkLocalized();
+  start_ns_ = t0_ns;
+  started_ = true;
+  return true;
+}
+
+void Estimator::StartAt(int64_t t0_ns, const Pose& T_world_body,
+                        const Vec3& velocity) {
+  start_ = previous_ = T_world_body;
+  const Mat6 known = Mat6::Identity() * 1e-6;
+  if (vio()) {
+    eskf_->Initialize(t0_ns, T_world_body, velocity, known);
+    if (map_ && !tags_) eskf_->MarkLocalized();
+  } else if (pose_filter_) {
+    pose_filter_->Reset(T_world_body, known);
+    if (!tags_) pose_filter_->MarkLocalized();
+  }
+  start_ns_ = t0_ns;
+  started_ = true;
+}
+
+void Estimator::OverrideStart(const Pose& T_world_body) {
+  if (vio()) {
+    eskf_->Initialize(start_ns_, T_world_body, eskf_->velocity(),
+                      eskf_->poseCovariance());
+    eskf_->MarkLocalized();
+  } else {
+    start_ = previous_ = T_world_body;
+    if (pose_filter_) {
+      pose_filter_->Reset(T_world_body, Mat6::Identity() * 1e-6);
+      pose_filter_->MarkLocalized();
+    }
+  }
+}
+
+int64_t Estimator::ImageTime(int64_t stamp_ns) const {
+  return eskf_ ? eskf_->ImageTime(stamp_ns) : stamp_ns;
+}
+
+bool Estimator::placed() const {
+  if (!tags_) return true;
+  return vio() ? eskf_->localized() : pose_filter_->localized();
+}
+
+FilterState Estimator::state() const {
+  FilterState s;
+  if (vio()) {
+    s.T_world_body = eskf_->pose();
+    s.velocity = eskf_->velocity();
+    s.gyro_bias = eskf_->gyroBias();
+    s.accel_bias = eskf_->accelBias();
+    s.time_offset_s = eskf_->timeOffset();
+    s.time_offset_sigma_s = eskf_->timeOffsetSigma();
+  } else if (pose_filter_) {
+    s.T_world_body = pose_filter_->pose();
+  } else {
+    s.T_world_body = Rigid(start_ * X_ * vo_.pose() * X_inv_);
+  }
+  return s;
+}
+
+EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
+                                  const cv::Mat& raw_right) {
+  EstimatorFrame out;
+  const auto t_start = Clock::now();
+  rectifier_.Rectify(raw_left, raw_right, left_, right_);
+  out.rectify_ms = MsSince(t_start);
+
+  // The IMU first: it predicts the camera's motion for the tracker
+  std::optional<Pose> predicted;
+  if (vio()) {
+    const int64_t taken = eskf_->ImageTime(stamp_ns);
+    while (!imu_.empty() && imu_.front().timestamp_ns <= taken) {
+      if (imu_.front().timestamp_ns > start_ns_) still_.Add(imu_.front());
+      eskf_->Propagate(imu_.front());
+      imu_.pop_front();
+    }
+    eskf_->PropagateToImage(stamp_ns);
+    if (!first_) {
+      predicted = Rigid(X_inv_ * previous_.inverse() * eskf_->pose() * X_);
+    }
+  }
+  first_ = false;
+  out.vo = vo_.Process(stamp_ns, left_, right_, predicted);
+
+  UpdateFromVo(stamp_ns, &out);
+  out.after_vo = state();
+  if (tags_) UpdateFromTags(stamp_ns, raw_left, &out);
+  // Not before a tag has placed the filter: its first absolute pose sets
+  // where it is on the field, and a remembered view only knows the start
+  if (map_ && placed()) UpdateFromMap(stamp_ns, &out);
+
+  const FilterState s = state();
+  out.T_world_body = previous_ = s.T_world_body;
+  out.velocity = s.velocity;
+  if (vio()) {
+    out.covariance = eskf_->poseCovariance();
+    out.timestamp_ns = eskf_->timestamp_ns();
+  } else {
+    out.covariance =
+        pose_filter_ ? pose_filter_->covariance()
+                     : Mat6(Ad_X_ * out.vo.pose_covariance * Ad_X_.transpose());
+    out.timestamp_ns = stamp_ns;
+  }
+  out.placed = placed();
+  out.total_ms = MsSince(t_start);
+  return out;
+}
+
+void Estimator::UpdateFromVo(int64_t stamp_ns, EstimatorFrame* out) {
+  const VoFrame& r = out->vo;
+  if (!vio()) {
+    if (!pose_filter_ || r.first) return;
+    if (r.pnp_failed) {
+      // Coast on the last motion, with much less confidence
+      pose_filter_->Predict(stamp_ns, last_motion_, last_cov_ * 100.0);
+      return;
+    }
+    last_motion_ = X_ * r.motion * X_inv_;
+    last_cov_ = Ad_X_ * r.motion_covariance * Ad_X_.transpose();
+    pose_filter_->Predict(stamp_ns, last_motion_, last_cov_);
+    return;
+  }
+  const bool vo_blind = r.first || r.pnp_failed;
+  if (vo_blind) {
+    eskf_->ClonePose();  // coast on the IMU
+  } else {
+    const Pose motion = X_ * r.motion * X_inv_;
+    const Mat6 cov = Ad_X_ * r.motion_covariance * Ad_X_.transpose();
+    out->vo_update = eskf_->UpdateRelativePose(motion, cov);
+  }
+  // At rest, while VO is blind (sitting on the floor, most of the view is too
+  // close for stereo): the tracked features do not move in the image, or the
+  // IMU is quiet. Only then: with a working PnP, VO's own motion already holds
+  // the velocity, and slow flight past distant features (EuRoC's Machine Hall)
+  // also moves them under a pixel.
+  const bool image_still =
+      r.median_flow_px >= 0.0 && r.median_flow_px < kStillFlow_px;
+  out->stationary = vo_blind && (image_still || still_.IsStationary());
+  if (out->stationary) eskf_->UpdateStationary(still_.meanGyro());
+  out->vo_nis = eskf_->lastNis();
+}
+
+void Estimator::UpdateFromTags(int64_t stamp_ns, const cv::Mat& raw_left,
+                               EstimatorFrame* out) {
+  const auto t_tags = Clock::now();
+  TagUpdate& u = out->tags.emplace();
+  u.detections = tags_->Detect(raw_left);
+  u.result = tags_->Localize(stamp_ns, u.detections);
+  const TagLocalizer::Result& tr = u.result;
+  // Yaw from the gyro where the tags pin it poorly. Not before the first full
+  // pose, which has to place the filter on the field.
+  const bool weak_yaw =
+      tr.measurement
+          ? tr.yaw_sigma > options_.tag_gyro_yaw_deg * std::numbers::pi / 180.0
+          : tr.rejected == "ambiguous";
+  const bool gyro_yaw = vio() && options_.tag_gyro_yaw_deg > 0.0 &&
+                        tr.known > 0 && weak_yaw && eskf_->localized();
+  std::optional<PositionMeasurement> position;
+  if (gyro_yaw) {
+    position =
+        tags_->LocalizePosition(stamp_ns, u.detections, eskf_->pose().linear());
+  }
+  out->tag_ms = MsSince(t_tags);
+
+  out->before_tags = state();
+  u.outcome = tr.known ? tr.rejected : "";
+  if (gyro_yaw) {
+    u.kind = TagUpdate::Kind::kPosition;
+    if (position) {
+      u.update = eskf_->UpdateFieldPosition(*position);
+      u.outcome = u.update == UpdateResult::kApplied ? "position applied"
+                                                     : "position rejected";
+    } else {
+      u.outcome = "position refused";
+    }
+  } else if (tr.measurement) {
+    u.kind = TagUpdate::Kind::kPose;
+    u.update = vio() ? eskf_->UpdateFieldPose(*tr.measurement)
+                     : pose_filter_->UpdateFieldPose(*tr.measurement);
+    u.outcome = u.update == UpdateResult::kApplied    ? "applied"
+                : u.update == UpdateResult::kRejected ? "rejected"
+                                                      : "relocalized";
+    // The filter's frame just moved
+    if (u.update == UpdateResult::kRelocalized && map_) map_->Clear();
+  }
+  if (vio() && u.kind != TagUpdate::Kind::kNone) u.nis = eskf_->lastNis();
+  out->after_tags = state();
+}
+
+void Estimator::UpdateFromMap(int64_t stamp_ns, EstimatorFrame* out) {
+  const auto t_map = Clock::now();
+  const Pose body = vio() ? eskf_->pose() : pose_filter_->pose();
+  auto m =
+      map_->Process(stamp_ns, left_, right_, vo_.matcher(), Rigid(body * X_));
+  if (m) {
+    m->T_world_body = Rigid(m->T_world_body * X_inv_);
+    m->covariance = Ad_X_ * m->covariance * Ad_X_.transpose();
+    out->map_update =
+        vio() ? eskf_->UpdateFieldPose(*m) : pose_filter_->UpdateFieldPose(*m);
+  }
+  out->map_ms = MsSince(t_map);
+}
+
+}  // namespace vio

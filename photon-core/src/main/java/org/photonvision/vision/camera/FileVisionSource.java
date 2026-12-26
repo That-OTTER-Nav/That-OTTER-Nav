@@ -20,17 +20,19 @@ package org.photonvision.vision.camera;
 import edu.wpi.first.cscore.UsbCameraInfo;
 import edu.wpi.first.cscore.VideoMode;
 import edu.wpi.first.util.PixelFormat;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import org.photonvision.common.configuration.CameraConfiguration;
 import org.photonvision.vision.frame.FrameProvider;
 import org.photonvision.vision.frame.FrameStaticProperties;
+import org.photonvision.vision.frame.provider.EurocFrameProvider;
 import org.photonvision.vision.frame.provider.FileFrameProvider;
 import org.photonvision.vision.processes.VisionSource;
 import org.photonvision.vision.processes.VisionSourceSettables;
 
 public class FileVisionSource extends VisionSource {
-    private final FileFrameProvider frameProvider;
+    private final FrameProvider frameProvider;
     private final FileSourceSettables settables;
 
     public FileVisionSource(CameraConfiguration cameraConfiguration) {
@@ -39,13 +41,14 @@ public class FileVisionSource extends VisionSource {
                 !cameraConfiguration.calibrations.isEmpty()
                         ? cameraConfiguration.calibrations.get(0)
                         : null;
+        var path = Path.of(cameraConfiguration.getDevicePath());
+        // photonvision-vio: a folder is one camera of a recording, played back
         frameProvider =
-                new FileFrameProvider(
-                        // TODO - create new File/replay camera info type
-                        Path.of(cameraConfiguration.getDevicePath()),
-                        cameraConfiguration.FOV,
-                        FileFrameProvider.MAX_FPS,
-                        calibration);
+                Files.isDirectory(path)
+                        ? new EurocFrameProvider(path, cameraConfiguration.FOV, calibration)
+                        : new FileFrameProvider(
+                                // TODO - create new File/replay camera info type
+                                path, cameraConfiguration.FOV, FileFrameProvider.MAX_FPS, calibration);
 
         if (getCameraConfiguration().cameraQuirks == null)
             getCameraConfiguration().cameraQuirks = QuirkyCamera.DefaultCamera;

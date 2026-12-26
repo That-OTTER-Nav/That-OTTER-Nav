@@ -1,0 +1,121 @@
+/*
+ * Copyright (C) Photon Vision.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.photonvision.vision.vio;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import edu.wpi.first.apriltag.AprilTagFieldLayout;
+import edu.wpi.first.apriltag.AprilTagFields;
+import edu.wpi.first.math.geometry.Rotation3d;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.photonvision.common.LoadJNI;
+import org.photonvision.common.LoadJNI.JNITypes;
+import org.photonvision.common.configuration.SqlConfigProvider;
+import org.photonvision.vio.LiveVio;
+
+public class VioConfigTest {
+    private static final StereoCalibrator.Lens LENS =
+            new StereoCalibrator.Lens(600, 600, 320, 240, new double[5]);
+
+    @BeforeAll
+    static void load() throws IOException {
+        LoadJNI.forceLoad(JNITypes.VIO);
+    }
+
+    private static VioSettings settings() {
+        var s = new VioSettings();
+        s.leftCamera = "a";
+        s.rightCamera = "b";
+        s.mode = VioSettings.Mode.CAMERAS_AND_IMU;
+        s.robotToCamera.pitchDeg = -20;
+        s.imuToCamera.x = 0.1;
+        s.stereo = new VioSettings.StereoCalibration();
+        s.stereo.width = 640;
+        s.stereo.height = 480;
+        s.stereo.leftFromRight = new double[] {1, 0, 0, 0.12, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        s.imuCalibration = new VioSettings.ImuCalibration();
+        s.imuCalibration.timeOffsetMs = 12;
+        return s;
+    }
+
+    @Test
+    void theEstimatorTakesTheConfiguration() throws IOException {
+        var layout = AprilTagFieldLayout.loadField(AprilTagFields.kDefaultField);
+        var json = VioConfigJson.estimator(settings(), LENS, LENS, layout);
+        assertEquals("vio", json.get("mode").asText());
+        assertEquals(0.012, json.get("time_offset_s").asDouble(), 1e-12);
+        try (var vio = new LiveVio(VioConfigJson.write(json))) {
+            assertFalse(vio.ready(1_000_000));
+            vio.addImu(new long[] {2_000_000_000L}, new double[] {0, 0, 0, 0, 0, 9.81});
+            assertTrue(vio.ready(1_000_000));
+        }
+    }
+
+    @Test
+    void explainsWhatIsMissing() {
+        var noTags = new AprilTagFieldLayout(List.of(), 16, 8);
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> VioConfigJson.estimator(settings(), LENS, LENS, noTags));
+        var s = settings();
+        s.useTags = false;
+        s.imuPreset = "no such IMU";
+        assertThrows(
+                IllegalArgumentException.class, () -> VioConfigJson.estimator(s, LENS, LENS, null));
+    }
+
+    @Test
+    void offersOnlyImusWithRawReadings() throws IOException {
+        var names = VioConfigJson.imuPresets().stream().map(VioConfigJson.ImuPreset::name).toList();
+        assertTrue(names.containsAll(List.of("pigeon2", "systemcore")), names.toString());
+        assertFalse(names.contains("ideal"));
+    }
+
+    @Test
+    void anglesSurviveTheTripThroughTheForm() {
+        var r = new Rotation3d(0.3, -0.2, 2.5);
+        var mount = new VioSettings.Mount();
+        mount.setRotation(r);
+        assertEquals(0, mount.toTransform().getRotation().minus(r).getAngle(), 1e-9);
+    }
+
+    @Test
+    void settingsAreSaved(@TempDir Path folder) {
+        var provider = new SqlConfigProvider(folder);
+        provider.load();
+        assertFalse(provider.getConfig().getVioSettings().enabled);
+        provider.getConfig().setVioSettings(settings());
+        provider.saveToDisk();
+
+        var again = new SqlConfigProvider(folder);
+        again.load();
+        var got = again.getConfig().getVioSettings();
+        assertEquals(VioSettings.Mode.CAMERAS_AND_IMU, got.mode);
+        assertEquals(-20, got.robotToCamera.pitchDeg);
+        assertEquals(12, got.imuCalibration.timeOffsetMs);
+        assertEquals(0.12, got.stereo.leftFromRight[3]);
+    }
+}

@@ -1,0 +1,143 @@
+/*
+ * Copyright (C) Photon Vision.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.photonvision.vision.vio;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import edu.wpi.first.apriltag.AprilTagFieldLayout;
+import edu.wpi.first.math.geometry.Transform3d;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.photonvision.vio.LiveVio;
+
+/** The estimator's configuration, in the form vio-core's LiveVio.h describes. */
+final class VioConfigJson {
+    private static final ObjectMapper mapper = new ObjectMapper();
+
+    private VioConfigJson() {}
+
+    /** An IMU the estimator has a noise model for. */
+    public record ImuPreset(String name, String device) {}
+
+    /** Those with the raw 3-axis gyro and accelerometer that VIO needs. */
+    static List<ImuPreset> imuPresets() throws IOException {
+        var out = new ArrayList<ImuPreset>();
+        for (JsonNode p : presetNodes()) {
+            var o = p.get("outputs");
+            if (o.path("raw_gyro").asBoolean()
+                    && o.path("raw_accel").asBoolean()
+                    && !o.path("gyro_z_only").asBoolean()
+                    && !p.get("name").asText().equals("ideal")) {
+                out.add(new ImuPreset(p.get("name").asText(), p.get("device").asText()));
+            }
+        }
+        return out;
+    }
+
+    private static JsonNode presetNodes() throws IOException {
+        try (var in = LiveVio.class.getResourceAsStream("/org/photonvision/vio/imu-presets.json")) {
+            if (in == null) throw new IOException("imu-presets.json is missing from the program");
+            return mapper.readTree(in).get("presets");
+        }
+    }
+
+    /** The cameras alone, all the IMU calibration needs. */
+    static ObjectNode cameras(
+            VioSettings s, StereoCalibrator.Lens left, StereoCalibrator.Lens right) {
+        var out = mapper.createObjectNode();
+        out.set("left", camera(left, s.stereo));
+        out.set("right", camera(right, s.stereo));
+        out.set("left_from_right", mapper.valueToTree(s.stereo.leftFromRight));
+        return out;
+    }
+
+    static ObjectNode estimator(
+            VioSettings s,
+            StereoCalibrator.Lens left,
+            StereoCalibrator.Lens right,
+            AprilTagFieldLayout layout)
+            throws IOException {
+        var out = cameras(s, left, right);
+        boolean imu = s.mode == VioSettings.Mode.CAMERAS_AND_IMU;
+        out.put("mode", imu ? "vio" : "vo");
+        out.set("robot_from_camera", matrix(s.robotToCamera.toTransform()));
+        out.put("map_reuse", s.mapReuse);
+        if (imu) {
+            out.set("imu_from_camera", matrix(s.imuToCamera.toTransform()));
+            out.put("imu_noise_scale", s.imuNoiseScale);
+            JsonNode preset = null;
+            for (JsonNode p : presetNodes()) {
+                if (p.get("name").asText().equals(s.imuPreset)) preset = p;
+            }
+            if (preset == null) {
+                throw new IllegalArgumentException("There is no IMU model named " + s.imuPreset + ".");
+            }
+            out.set("imu_preset", preset);
+            if (s.imuCalibration != null) {
+                out.put("time_offset_s", s.imuCalibration.timeOffsetMs * 1e-3);
+                // The driver's lag differs a little from start to start, so leave it room
+                out.put("time_offset_sigma_s", 0.005);
+            }
+        }
+        if (s.useTags) {
+            if (layout == null || layout.getTags().isEmpty()) {
+                throw new IllegalArgumentException(
+                        "The field layout has no AprilTags. Load one in Settings, or turn AprilTags off.");
+            }
+            var tags = out.putObject("tags");
+            tags.put("size_m", s.tagSizeMeters);
+            tags.set("layout", mapper.valueToTree(layout));
+        }
+        return out;
+    }
+
+    static String write(ObjectNode node) throws JsonProcessingException {
+        return mapper.writeValueAsString(node);
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> toMap(JsonNode node) {
+        return mapper.convertValue(node, HashMap.class);
+    }
+
+    static JsonNode read(String json) throws JsonProcessingException {
+        return mapper.readTree(json);
+    }
+
+    private static ObjectNode camera(
+            StereoCalibrator.Lens lens, VioSettings.StereoCalibration stereo) {
+        var out = mapper.createObjectNode();
+        out.put("width", stereo.width);
+        out.put("height", stereo.height);
+        out.set("intrinsics", mapper.valueToTree(lens.intrinsics()));
+        out.set("distortion", mapper.valueToTree(lens.distortion()));
+        return out;
+    }
+
+    private static JsonNode matrix(Transform3d t) {
+        var m = t.toMatrix();
+        var v = new double[16];
+        for (int r = 0; r < 4; r++) for (int c = 0; c < 4; c++) v[4 * r + c] = m.get(r, c);
+        return mapper.valueToTree(v);
+    }
+}

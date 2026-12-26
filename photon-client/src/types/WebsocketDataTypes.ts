@@ -10,6 +10,7 @@ import type {
   VsmState
 } from "@/types/SettingTypes";
 import type { ActivePipelineSettings } from "@/types/PipelineTypes";
+import type { VioStatus } from "@/types/VioTypes";
 import type { AprilTagFieldLayout, PipelineResult } from "@/types/PhotonTrackingTypes";
 
 export interface WebsocketLogMessage {
@@ -108,6 +109,7 @@ export interface IncomingWebsocketData {
   cameraUniqueName?: string; // Sent when mutating pipeline settings to check against currently active
   calibrationData?: WebsocketCalibrationData;
   visionSourceManager?: VsmState;
+  vio?: VioStatus;
 }
 
 export enum WebsocketPipelineType {

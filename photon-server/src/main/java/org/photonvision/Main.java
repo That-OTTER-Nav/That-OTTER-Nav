@@ -58,6 +58,8 @@ import org.photonvision.vision.pipeline.CVPipelineSettings;
 import org.photonvision.vision.pipeline.PipelineProfiler;
 import org.photonvision.vision.processes.VisionSourceManager;
 import org.photonvision.vision.target.TargetModel;
+import org.photonvision.vision.vio.EurocPlayback;
+import org.photonvision.vision.vio.VioManager;
 
 public class Main {
     public static final int DEFAULT_WEBPORT = 5800;
@@ -67,6 +69,7 @@ public class Main {
     private static boolean isTestMode = false;
     private static boolean isSmoketest = false;
     private static Path testModeFolder = null;
+    private static Path vioDataset = null;
     private static boolean printDebugLogs;
 
     private static boolean handleArgs(String[] args) throws ParseException {
@@ -80,6 +83,11 @@ public class Main {
                 "Run in test mode with 2019 and 2020 WPI field images in place of cameras");
 
         options.addOption("f", "folder", true, "Point test mode to a specific folder");
+        options.addOption(
+                null,
+                "vio-dataset",
+                true,
+                "In test mode, play a stereo recording in the EuRoC layout as two cameras and an IMU");
         options.addOption("n", "disable-networking", false, "Disables control device network settings");
         options.addOption(
                 "c",
@@ -109,6 +117,10 @@ public class Main {
             if (cmd.hasOption("test-mode")) {
                 isTestMode = true;
                 logger.info("Running in test mode - Cameras will not be used");
+
+                if (cmd.hasOption("vio-dataset")) {
+                    vioDataset = Path.of(cmd.getOptionValue("vio-dataset"));
+                }
 
                 if (cmd.hasOption("path")) {
                     Path p = Path.of(System.getProperty("PATH_PREFIX", "") + cmd.getOptionValue("path"));
@@ -142,6 +154,32 @@ public class Main {
             }
         }
         return true;
+    }
+
+    /** photonvision-vio: a stereo recording in place of cameras, set up for the VIO page. */
+    private static void addVioDataset() {
+        ConfigManager.getInstance().load();
+        try {
+            var playback = EurocPlayback.of(vioDataset);
+            var cameras = new ArrayList<CameraConfiguration>();
+            // Keep what was set on an earlier run
+            var saved = ConfigManager.getInstance().getConfig().getCameraConfigurations().values();
+            for (var fresh : playback.cameras()) {
+                cameras.add(
+                        saved.stream()
+                                .filter(c -> c.matchedCameraInfo.equals(fresh.matchedCameraInfo))
+                                .findFirst()
+                                .orElse(fresh));
+            }
+            playback.configure(cameras.get(0), cameras.get(1));
+            ConfigManager.getInstance().unloadCameraConfigs();
+            cameras.forEach(ConfigManager.getInstance()::addCameraConfiguration);
+            VisionSourceManager.getInstance().registerLoadedConfigs(cameras);
+            playback.playImu();
+        } catch (IOException | IllegalArgumentException e) {
+            logger.error("Could not play the recording " + vioDataset, e);
+            System.exit(1);
+        }
     }
 
     private static void addTestModeSources() {
@@ -304,6 +342,11 @@ public class Main {
             tryLoadJNI(JNITypes.MRCAL);
         }
 
+        // Everywhere else VioManager loads it, and reports on its page if it can't
+        if (isSmoketest) {
+            tryLoadJNI(JNITypes.VIO);
+        }
+
         CVMat.enablePrint(false);
         PipelineProfiler.enablePrint(false);
 
@@ -354,12 +397,17 @@ public class Main {
                     .registerLoadedConfigs(
                             ConfigManager.getInstance().getConfig().getCameraConfigurations().values());
         } else {
-            if (testModeFolder == null) {
+            if (vioDataset != null) {
+                addVioDataset();
+            } else if (testModeFolder == null) {
                 addTestModeSources();
             }
         }
 
         VisionSourceManager.getInstance().registerTimedTasks();
+
+        logger.info("Starting VIO...");
+        VioManager.getInstance().start();
 
         logger.info("Starting server...");
         HardwareManager.getInstance().setError(null);

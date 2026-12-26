@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import org.photonvision.vision.processes.VisionSource;
+import org.photonvision.vision.vio.VioSettings;
 
 public class PhotonConfiguration {
     private final HardwareConfig hardwareConfig;
@@ -30,6 +31,7 @@ public class PhotonConfiguration {
     private AprilTagFieldLayout atfl;
     private NeuralNetworkModelsSettings neuralNetworkProperties;
     private HashMap<String, CameraConfiguration> cameraConfigurations;
+    private VioSettings vioSettings = new VioSettings();
 
     public PhotonConfiguration(
             HardwareConfig hardwareConfig,
@@ -100,6 +102,14 @@ public class PhotonConfiguration {
 
     public void setNeuralNetworkProperties(NeuralNetworkModelsSettings neuralNetworkProperties) {
         this.neuralNetworkProperties = neuralNetworkProperties;
+    }
+
+    public VioSettings getVioSettings() {
+        return vioSettings;
+    }
+
+    public void setVioSettings(VioSettings vioSettings) {
+        this.vioSettings = vioSettings;
     }
 
     public HashMap<String, CameraConfiguration> getCameraConfigurations() {

@@ -40,6 +40,7 @@ import org.photonvision.common.logging.Logger;
 import org.photonvision.common.util.file.JacksonUtils;
 import org.photonvision.vision.pipeline.CVPipelineSettings;
 import org.photonvision.vision.pipeline.DriverModePipelineSettings;
+import org.photonvision.vision.vio.VioSettings;
 
 /**
  * Saves settings in a SQLite database file (called photon.sqlite).
@@ -58,6 +59,7 @@ public class SqlConfigProvider extends ConfigProvider {
         static final String HARDWARE_SETTINGS = "hardwareSettings";
         static final String ATFL_CONFIG_FILE = "apriltagFieldLayout";
         static final String NEURAL_NETWORK_PROPERTIES = "neuralNetworkProperties";
+        static final String VIO_SETTINGS = "vioSettings";
     }
 
     private static final String dbName = "photon.sqlite";
@@ -318,6 +320,8 @@ public class SqlConfigProvider extends ConfigProvider {
             var atfl =
                     loadConfigOrDefault(
                             conn, GlobalKeys.ATFL_CONFIG_FILE, AprilTagFieldLayout.class, this::atflDefault);
+            var vio =
+                    loadConfigOrDefault(conn, GlobalKeys.VIO_SETTINGS, VioSettings.class, VioSettings::new);
             var cams = loadCameraConfigs(conn);
 
             try {
@@ -329,6 +333,7 @@ public class SqlConfigProvider extends ConfigProvider {
             this.config =
                     new PhotonConfiguration(
                             hardwareConfig, hardwareSettings, networkConfig, atfl, nnProps, cams);
+            this.config.setVioSettings(vio);
         }
     }
 
@@ -502,6 +507,14 @@ public class SqlConfigProvider extends ConfigProvider {
                 statement3.executeUpdate();
                 statement3.close();
             }
+
+            statement3 = conn.prepareStatement(sqlString);
+            addFile(
+                    statement3,
+                    GlobalKeys.VIO_SETTINGS,
+                    JacksonUtils.serializeToString(config.getVioSettings()));
+            statement3.executeUpdate();
+            statement3.close();
 
         } catch (SQLException | IOException e) {
             logger.error("Err saving global", e);

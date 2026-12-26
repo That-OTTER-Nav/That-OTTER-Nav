@@ -57,6 +57,9 @@ const renderCompact = computed<boolean>(() => compact.value || !mdAndUp.value);
           >Camera Matching</v-list-item-title
         >
       </v-list-item>
+      <v-list-item link to="/vio" prepend-icon="mdi-map-marker-path">
+        <v-list-item-title>VIO</v-list-item-title>
+      </v-list-item>
       <v-list-item link to="/docs" prepend-icon="mdi-bookshelf">
         <v-list-item-title>Documentation</v-list-item-title>
       </v-list-item>

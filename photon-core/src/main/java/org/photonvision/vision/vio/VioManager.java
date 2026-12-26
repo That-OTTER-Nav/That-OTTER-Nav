@@ -1,0 +1,756 @@
+/*
+ * Copyright (C) Photon Vision.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.photonvision.vision.vio;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import edu.wpi.first.math.geometry.Quaternion;
+import edu.wpi.first.math.geometry.Rotation3d;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.opencv.core.Mat;
+import org.opencv.core.Size;
+import org.opencv.imgproc.Imgproc;
+import org.photonvision.common.LoadJNI;
+import org.photonvision.common.LoadJNI.JNITypes;
+import org.photonvision.common.configuration.ConfigManager;
+import org.photonvision.common.dataflow.DataChangeService;
+import org.photonvision.common.dataflow.events.OutgoingUIEvent;
+import org.photonvision.common.dataflow.networktables.NetworkTablesManager;
+import org.photonvision.common.hardware.compute.ComputeManager;
+import org.photonvision.common.hardware.compute.ThreadRole;
+import org.photonvision.common.logging.LogGroup;
+import org.photonvision.common.logging.Logger;
+import org.photonvision.common.util.TimedTaskManager;
+import org.photonvision.common.util.math.MathUtils;
+import org.photonvision.vio.LiveImuCalibration;
+import org.photonvision.vio.LiveVio;
+import org.photonvision.vision.calibration.CameraCalibrationCoefficients;
+import org.photonvision.vision.calibration.CameraLensModel;
+import org.photonvision.vision.frame.Frame;
+import org.photonvision.vision.pipe.impl.FindBoardCornersPipe.FindCornersPipeParams;
+import org.photonvision.vision.pipeline.UICalibrationData;
+import org.photonvision.vision.stereo.StereoPair;
+import org.photonvision.vision.stereo.StereoSide;
+import org.photonvision.vision.stereo.StereoSyncConfig;
+import org.photonvision.vision.stereo.StereoSynchronizer;
+import org.photonvision.vision.stereo.TimestampedFrame;
+
+/**
+ * Stereo VIO on two of the server's cameras.
+ *
+ * <p>The cameras keep running their own pipelines. Each one's vision thread hands a grayscale copy
+ * of every frame to {@link #onFrame}; frames taken at the same time are paired, and one thread of
+ * our own runs the estimator, or one of the two calibrations, on the pairs. If it falls behind,
+ * pairs are dropped, oldest first. Results go to NetworkTables ({@link VioPublisher}) and the web
+ * UI.
+ */
+public class VioManager {
+    private static final Logger logger = new Logger(VioManager.class, LogGroup.VisionModule);
+
+    /** How long to hold a pair for IMU readings still on their way. */
+    private static final long IMU_WAIT_NANOS = 60_000_000;
+
+    private static final long STATUS_PERIOD_MILLIS = 200;
+    private static final long SOLVE_PERIOD_NANOS = 1_500_000_000L;
+    private static final long RETRY_NANOS = 2_000_000_000L;
+
+    public enum Activity {
+        OFF,
+        RUNNING,
+        STEREO_CALIBRATION,
+        IMU_CALIBRATION
+    }
+
+    private record Image(Mat gray, CameraCalibrationCoefficients calibration) {}
+
+    private static class Singleton {
+        static final VioManager INSTANCE = new VioManager();
+    }
+
+    public static VioManager getInstance() {
+        return Singleton.INSTANCE;
+    }
+
+    // Read by the cameras' threads for every frame
+    private volatile Activity activity = Activity.OFF;
+    private volatile String leftCamera = "", rightCamera = "";
+    private volatile StereoSynchronizer<Image> sync;
+    private volatile LiveVio vio;
+    private volatile LiveImuCalibration imuCalibration;
+    private final ArrayBlockingQueue<StereoPair<Image>> pairs = new ArrayBlockingQueue<>(2);
+
+    // Held while a pair is processed and while anything below changes
+    private final Object lock = new Object();
+    private Thread worker;
+    private String unavailable = null;
+    private boolean loaded = false;
+    private int settingsRevision = 0;
+    private ImuTopic imuTopic;
+    private VioPublisher publisher;
+    private StereoCalibrator stereoCalibrator;
+    private StereoCalibrator.View boardView;
+    private StereoCalibrator.Lens leftLens, rightLens;
+    private Size imageSize;
+    private boolean snapshotWanted = false;
+    private JsonNode imuResult;
+    private long lastSolve = 0;
+    private String error = null;
+    private long failedAt = 0;
+    private JsonNode lastFrame;
+    private long lastPairNanos = 0;
+    private double latencyMs = 0;
+
+    // Rates for the web UI, over the last second or so
+    private final Rate leftRate = new Rate(), rightRate = new Rate();
+    private final Rate pairRate = new Rate(), imuRate = new Rate();
+    private volatile long lastImuNanos = 0;
+    private int unusableImu = 0;
+
+    private VioManager() {}
+
+    /** Loads the native library and starts with the saved settings. Call once, at start-up. */
+    public void start() {
+        synchronized (lock) {
+            if (worker != null) return;
+            try {
+                LoadJNI.forceLoad(JNITypes.VIO);
+                loaded = true;
+            } catch (IOException | UnsatisfiedLinkError e) {
+                logger.error("VIO is not available: its native library did not load", e);
+                unavailable = "The VIO library did not load on this device.";
+            }
+            worker = new Thread(this::run, "VIO");
+            worker.setDaemon(true);
+            worker.start();
+            if (settings().enabled) setActivity(Activity.RUNNING);
+        }
+        TimedTaskManager.getInstance()
+                .addTask("VioStatus", this::publishStatusIfActive, STATUS_PERIOD_MILLIS);
+    }
+
+    private static VioSettings settings() {
+        return ConfigManager.getInstance().getConfig().getVioSettings();
+    }
+
+    // ---- What the web UI asks for --------------------------------------------------------------
+
+    /** Everything the page needs that is not in the live status. */
+    public Map<String, Object> describe() throws IOException {
+        synchronized (lock) {
+            var out = new HashMap<String, Object>();
+            out.put("settings", settings());
+            out.put("imuPresets", VioConfigJson.imuPresets());
+            out.put("unavailable", unavailable);
+            return out;
+        }
+    }
+
+    /**
+     * Saves new settings and restarts the estimator with them. The calibrations in them are ignored:
+     * those only change by calibrating.
+     *
+     * @throws IllegalArgumentException with a message for the user
+     */
+    public void updateSettings(VioSettings s) {
+        if (s.robotToCamera == null || s.imuToCamera == null || s.mode == null) {
+            throw new IllegalArgumentException("The settings are incomplete.");
+        }
+        if (!s.leftCamera.isEmpty() && s.leftCamera.equals(s.rightCamera)) {
+            throw new IllegalArgumentException("Choose two different cameras.");
+        }
+        if (!(s.maxSkewMs > 0 && s.maxSkewMs <= 100)) {
+            throw new IllegalArgumentException("The time between the images has to be 0 to 100 ms.");
+        }
+        if (!(s.tagSizeMeters > 0)) {
+            throw new IllegalArgumentException("The AprilTags need a size.");
+        }
+        if (!(s.imuNoiseScale > 0)) {
+            throw new IllegalArgumentException("The IMU noise scale has to be above zero.");
+        }
+        synchronized (lock) {
+            var old = settings();
+            s.stereo = old.stereo;
+            s.imuCalibration = old.imuCalibration;
+            boolean calibrating =
+                    activity == Activity.STEREO_CALIBRATION || activity == Activity.IMU_CALIBRATION;
+            boolean camerasChanged =
+                    !s.leftCamera.equals(old.leftCamera) || !s.rightCamera.equals(old.rightCamera);
+            save(s);
+            if (calibrating && !camerasChanged) return;
+            setActivity(s.enabled ? Activity.RUNNING : Activity.OFF);
+        }
+    }
+
+    private void save(VioSettings s) {
+        ConfigManager.getInstance().getConfig().setVioSettings(s);
+        ConfigManager.getInstance().requestSave();
+        settingsRevision++;
+    }
+
+    /** Starts over: a new pose, new IMU biases, an empty map. */
+    public void reset() {
+        synchronized (lock) {
+            if (activity == Activity.RUNNING) setActivity(Activity.RUNNING);
+        }
+    }
+
+    public void startStereoCalibration(UICalibrationData board) {
+        var params = StereoCalibrator.boardFrom(board);
+        synchronized (lock) {
+            requireCameras();
+            setActivity(Activity.STEREO_CALIBRATION, params);
+        }
+    }
+
+    /** Keeps the next pair in which both cameras see the board held still. */
+    public void takeStereoSnapshot() {
+        synchronized (lock) {
+            require(Activity.STEREO_CALIBRATION);
+            snapshotWanted = true;
+        }
+    }
+
+    public void removeStereoSnapshot() {
+        synchronized (lock) {
+            require(Activity.STEREO_CALIBRATION);
+            stereoCalibrator.removeLast();
+        }
+    }
+
+    public VioSettings.StereoCalibration finishStereoCalibration() {
+        synchronized (lock) {
+            require(Activity.STEREO_CALIBRATION);
+            if (leftLens == null || imageSize == null) {
+                throw new IllegalStateException(error != null ? error : "No images have arrived yet.");
+            }
+            var result = stereoCalibrator.solve(leftLens, rightLens, imageSize);
+            var s = settings();
+            result.leftCamera = s.leftCamera;
+            result.rightCamera = s.rightCamera;
+            s.stereo = result;
+            save(s);
+            setActivity(s.enabled ? Activity.RUNNING : Activity.OFF);
+            return result;
+        }
+    }
+
+    public void startImuCalibration() {
+        synchronized (lock) {
+            requireCameras();
+            var problem = stereoProblem(settings());
+            if (problem != null) throw new IllegalStateException(problem);
+            setActivity(Activity.IMU_CALIBRATION);
+        }
+    }
+
+    public VioSettings.ImuCalibration finishImuCalibration() {
+        synchronized (lock) {
+            require(Activity.IMU_CALIBRATION);
+            if (imuCalibration != null) solveImu();
+            if (imuResult == null || !imuResult.get("ok").asBoolean()) {
+                throw new IllegalStateException(
+                        imuResult == null ? "There is no result yet." : imuResult.get("problem").asText());
+            }
+            var result = new VioSettings.ImuCalibration();
+            result.timeOffsetMs = imuResult.get("timeOffsetMs").asDouble();
+            result.timeOffsetSigmaMs = imuResult.get("timeOffsetSigmaMs").asDouble();
+            result.rotationSigmaDeg = imuResult.get("rotationSigmaDeg").asDouble();
+            result.residualDegPerSec = imuResult.get("residualDegPerSec").asDouble();
+            var s = settings();
+            s.imuCalibration = result;
+            s.imuToCamera.setRotation(rotation(imuResult.get("rotation")));
+            save(s);
+            setActivity(s.enabled ? Activity.RUNNING : Activity.OFF);
+            return result;
+        }
+    }
+
+    public void cancelCalibration() {
+        synchronized (lock) {
+            if (activity == Activity.STEREO_CALIBRATION || activity == Activity.IMU_CALIBRATION) {
+                setActivity(settings().enabled ? Activity.RUNNING : Activity.OFF);
+            }
+        }
+    }
+
+    private static Rotation3d rotation(JsonNode q) {
+        return new Rotation3d(
+                new Quaternion(
+                        q.get(0).asDouble(), q.get(1).asDouble(), q.get(2).asDouble(), q.get(3).asDouble()));
+    }
+
+    private void require(Activity a) {
+        if (activity != a) throw new IllegalStateException("That calibration is not running.");
+    }
+
+    private void requireCameras() {
+        if (unavailable != null) throw new IllegalStateException(unavailable);
+        var s = settings();
+        if (s.leftCamera.isEmpty() || s.rightCamera.isEmpty()) {
+            throw new IllegalStateException("Choose the left and right camera first.");
+        }
+    }
+
+    // ---- Frames and readings coming in ----------------------------------------------------------
+
+    /** Whether {@link #onFrame} has a use for this camera's color image. */
+    public boolean wantsFrames(String cameraUniqueName) {
+        return activity != Activity.OFF
+                && (cameraUniqueName.equals(leftCamera) || cameraUniqueName.equals(rightCamera));
+    }
+
+    /** From the camera's vision thread, before its pipeline. Copies what it needs. */
+    public void onFrame(String cameraUniqueName, Frame frame) {
+        if (!wantsFrames(cameraUniqueName)) return;
+        var color = frame.colorImage.getMat();
+        var s = sync;
+        if (color.empty() || s == null) return;
+        var side = cameraUniqueName.equals(leftCamera) ? StereoSide.LEFT : StereoSide.RIGHT;
+        (side == StereoSide.LEFT ? leftRate : rightRate).add(1);
+        var gray = new Mat();
+        if (color.channels() == 1) color.copyTo(gray);
+        else Imgproc.cvtColor(color, gray, Imgproc.COLOR_BGR2GRAY);
+        var image =
+                new Image(
+                        gray,
+                        frame.frameStaticProperties == null
+                                ? null
+                                : frame.frameStaticProperties.cameraCalibration);
+        for (var pair :
+                s.offer(side, new TimestampedFrame<>(image, frame.timestampNanos, frame.sequenceID))) {
+            synchronized (pairs) {
+                if (sync != s) {
+                    // The settings changed meanwhile: these may be other cameras' images
+                    release(pair);
+                    continue;
+                }
+                while (!pairs.offer(pair)) {
+                    var oldest = pairs.poll();
+                    if (oldest != null) release(oldest);
+                }
+            }
+        }
+    }
+
+    private static void release(StereoPair<Image> p) {
+        p.left().payload().gray.release();
+        p.right().payload().gray.release();
+    }
+
+    /**
+     * IMU readings on our clock, in time order. Called with what robot code sends; a recording played
+     * back calls it directly.
+     */
+    public void onImu(long[] timesNanos, double[] values) {
+        if (timesNanos.length == 0) return;
+        imuRate.add(timesNanos.length);
+        lastImuNanos = MathUtils.wpiNanoTime();
+        var v = vio;
+        if (v != null) v.addImu(timesNanos, values);
+        var c = imuCalibration;
+        if (c != null) c.addImu(timesNanos, values);
+    }
+
+    private void pollImu() {
+        ImuTopic.Batch batch;
+        synchronized (lock) {
+            if (imuTopic == null) return;
+            batch = imuTopic.poll();
+            unusableImu += batch.unusable();
+        }
+        onImu(batch.timesNanos(), batch.values());
+    }
+
+    /** Robot clock less ours (us), once the time synchronization has heard from the robot. */
+    private static long timeSyncOffset() {
+        var nt = NetworkTablesManager.getInstance();
+        long sincePong = nt.getTimeSinceLastPong();
+        return sincePong >= 0 && sincePong < 10_000_000 ? nt.getOffset() : Long.MIN_VALUE;
+    }
+
+    // ---- Our thread ----------------------------------------------------------------------------
+
+    /** Puts everything in its starting state for the activity. Call with the lock held. */
+    private void setActivity(Activity next) {
+        setActivity(next, null);
+    }
+
+    /**
+     * @param board the calibration board, for the stereo calibration
+     */
+    private void setActivity(Activity next, FindCornersPipeParams board) {
+        if (unavailable != null) next = Activity.OFF;
+        activity = Activity.OFF;
+        synchronized (pairs) {
+            var oldSync = sync;
+            sync = null;
+            if (oldSync != null) oldSync.flush();
+            for (var p = pairs.poll(); p != null; p = pairs.poll()) release(p);
+        }
+        closeEstimators();
+        if (stereoCalibrator != null) stereoCalibrator.close();
+        stereoCalibrator = next == Activity.STEREO_CALIBRATION ? new StereoCalibrator(board) : null;
+        boardView = null;
+        leftLens = rightLens = null;
+        imageSize = null;
+        snapshotWanted = false;
+        imuResult = null;
+        error = null;
+        failedAt = 0;
+        lastFrame = null;
+        lastPairNanos = 0;
+        unusableImu = 0;
+        for (var r : List.of(leftRate, rightRate, pairRate, imuRate)) r.clear();
+        if (imuTopic != null) imuTopic.close();
+        imuTopic = null;
+
+        var s = settings();
+        leftCamera = s.leftCamera;
+        rightCamera = s.rightCamera;
+        var nt = NetworkTablesManager.getInstance();
+        if (next == Activity.RUNNING && publisher == null) {
+            publisher = new VioPublisher(nt.kRootTable.getSubTable("vio"));
+        }
+        if (publisher != null) {
+            publisher.notOnField();
+            publisher.status(next == Activity.RUNNING ? "starting" : "off");
+        }
+        if (next != Activity.OFF) {
+            sync =
+                    new StereoSynchronizer<>(
+                            new StereoSyncConfig(Math.round(s.maxSkewMs * 1e6), 8),
+                            f -> f.payload().gray.release());
+            if (s.mode == VioSettings.Mode.CAMERAS_AND_IMU || next == Activity.IMU_CALIBRATION) {
+                imuTopic = new ImuTopic(nt.getNTInst(), s.imuTopic, VioManager::timeSyncOffset);
+            }
+        }
+        activity = next;
+        publishStatus();
+    }
+
+    private void closeEstimators() {
+        var v = vio;
+        vio = null;
+        if (v != null) v.close();
+        var c = imuCalibration;
+        imuCalibration = null;
+        if (c != null) c.close();
+    }
+
+    private void run() {
+        ComputeManager.getInstance().applyToCurrentThread(ThreadRole.VIO);
+        while (!Thread.interrupted()) {
+            try {
+                pollImu();
+                var pair = pairs.poll(5, TimeUnit.MILLISECONDS);
+                if (pair == null) continue;
+                try {
+                    process(pair);
+                } finally {
+                    release(pair);
+                }
+            } catch (InterruptedException e) {
+                return;
+            } catch (Exception e) {
+                logger.error("Exception in the VIO thread", e);
+            }
+        }
+    }
+
+    private void process(StereoPair<Image> pair) throws InterruptedException {
+        // Not under the lock: readings may take a while to come
+        long give_up = MathUtils.wpiNanoTime() + IMU_WAIT_NANOS;
+        for (var v = vio; v != null && !v.ready(pair.captureNanos()); v = vio) {
+            // No use waiting for an IMU that isn't there
+            long now = MathUtils.wpiNanoTime();
+            if (now > give_up || now - lastImuNanos > 500_000_000L) break;
+            Thread.sleep(1);
+            pollImu();
+        }
+        synchronized (lock) {
+            if (activity == Activity.OFF) return;
+            pairRate.add(1);
+            lastPairNanos = MathUtils.wpiNanoTime();
+            if (failedAt != 0 && lastPairNanos - failedAt < RETRY_NANOS) return;
+            try {
+                handle(pair);
+                error = null;
+                failedAt = 0;
+            } catch (IllegalArgumentException | IllegalStateException | IOException e) {
+                if (!String.valueOf(e.getMessage()).equals(error)) logger.error("VIO: " + e.getMessage());
+                error = String.valueOf(e.getMessage());
+                failedAt = lastPairNanos;
+                closeEstimators();
+                if (publisher != null) {
+                    publisher.notOnField();
+                    publisher.status("error");
+                }
+            }
+        }
+    }
+
+    private void handle(StereoPair<Image> pair) throws IOException {
+        Image left = pair.left().payload(), right = pair.right().payload();
+        if (leftLens == null) {
+            var l = lens(left, "left");
+            var r = lens(right, "right");
+            if (left.gray.cols() != right.gray.cols() || left.gray.rows() != right.gray.rows()) {
+                throw new IllegalStateException(
+                        "The cameras run at different resolutions. Set both to the same one.");
+            }
+            imageSize = left.gray.size();
+            rightLens = r;
+            leftLens = l;
+        }
+        long stamp = pair.captureNanos();
+        switch (activity) {
+            case RUNNING -> {
+                if (vio == null) vio = createEstimator();
+                lastFrame =
+                        VioConfigJson.read(vio.process(stamp, left.gray.nativeObj, right.gray.nativeObj));
+                latencyMs = (MathUtils.wpiNanoTime() - stamp) * 1e-6;
+                var state = lastFrame.get("status").asText();
+                boolean running = state.equals("running");
+                if (running && lastFrame.has("pose")) {
+                    publisher.frame(lastFrame, settings().useTags);
+                } else {
+                    publisher.notOnField();
+                }
+                publisher.status(state);
+            }
+            case STEREO_CALIBRATION -> {
+                boardView = stereoCalibrator.look(left.gray, right.gray);
+                if (snapshotWanted && boardView.usable()) {
+                    stereoCalibrator.keep();
+                    snapshotWanted = false;
+                }
+            }
+            case IMU_CALIBRATION -> {
+                if (imuCalibration == null) {
+                    var s = settings();
+                    checkStereo(s);
+                    imuCalibration =
+                            new LiveImuCalibration(
+                                    VioConfigJson.write(VioConfigJson.cameras(s, leftLens, rightLens)));
+                }
+                imuCalibration.process(stamp, left.gray.nativeObj, right.gray.nativeObj);
+                if (MathUtils.wpiNanoTime() - lastSolve > SOLVE_PERIOD_NANOS) solveImu();
+            }
+            case OFF -> {}
+        }
+    }
+
+    private void solveImu() {
+        try {
+            imuResult = VioConfigJson.read(imuCalibration.solve());
+        } catch (IOException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+        lastSolve = MathUtils.wpiNanoTime();
+    }
+
+    private LiveVio createEstimator() throws IOException {
+        var s = settings();
+        checkStereo(s);
+        var layout = ConfigManager.getInstance().getConfig().getApriltagFieldLayout();
+        return new LiveVio(
+                VioConfigJson.write(VioConfigJson.estimator(s, leftLens, rightLens, layout)));
+    }
+
+    private static StereoCalibrator.Lens lens(Image image, String side) {
+        var c = image.calibration;
+        if (c == null) {
+            throw new IllegalStateException(
+                    "The "
+                            + side
+                            + " camera is not calibrated at "
+                            + image.gray.cols()
+                            + "x"
+                            + image.gray.rows()
+                            + ". Calibrate it on the Cameras page first.");
+        }
+        if (c.lensmodel != null && c.lensmodel != CameraLensModel.LENSMODEL_OPENCV) {
+            throw new IllegalStateException(
+                    "The " + side + " camera's calibration uses a lens model VIO does not support.");
+        }
+        return StereoCalibrator.Lens.of(c);
+    }
+
+    private static String stereoProblem(VioSettings s) {
+        if (s.stereo == null) return "The two cameras have no stereo calibration yet.";
+        if (!s.stereo.leftCamera.equals(s.leftCamera) || !s.stereo.rightCamera.equals(s.rightCamera)) {
+            return "The stereo calibration is of other cameras. Calibrate this pair.";
+        }
+        return null;
+    }
+
+    private void checkStereo(VioSettings s) {
+        var problem = stereoProblem(s);
+        if (problem != null) throw new IllegalStateException(problem);
+        if (s.stereo.width != (int) imageSize.width || s.stereo.height != (int) imageSize.height) {
+            throw new IllegalStateException(
+                    "The stereo calibration was made at "
+                            + s.stereo.width
+                            + "x"
+                            + s.stereo.height
+                            + ", but the cameras now run at "
+                            + (int) imageSize.width
+                            + "x"
+                            + (int) imageSize.height
+                            + ".");
+        }
+        if (!Arrays.equals(s.stereo.leftIntrinsics, leftLens.intrinsics())
+                || !Arrays.equals(s.stereo.rightIntrinsics, rightLens.intrinsics())) {
+            throw new IllegalStateException(
+                    "A camera was calibrated again since the stereo calibration. Repeat the stereo"
+                            + " calibration.");
+        }
+    }
+
+    // ---- Status for the web UI -------------------------------------------------------------------
+
+    private void publishStatusIfActive() {
+        if (activity != Activity.OFF) publishStatus();
+    }
+
+    public void publishStatus() {
+        DataChangeService.getInstance().publishEvent(OutgoingUIEvent.wrappedOf("vio", status()));
+    }
+
+    /** The live state, as the web UI shows it. */
+    public Map<String, Object> status() {
+        synchronized (lock) {
+            var out = new LinkedHashMap<String, Object>();
+            out.put("activity", activity.name());
+            out.put("settingsRevision", settingsRevision);
+            out.put("warnings", warnings());
+            if (activity == Activity.OFF) return out;
+            out.put("leftFps", leftRate.perSecond());
+            out.put("rightFps", rightRate.perSecond());
+            out.put("pairFps", pairRate.perSecond());
+            out.put("imuHz", imuRate.perSecond());
+            var s = sync;
+            if (s != null) out.put("skewMs", s.stats().meanAbsSkewNanos() * 1e-6);
+            if (activity == Activity.RUNNING && lastFrame != null && error == null) {
+                out.put("frame", VioConfigJson.toMap(lastFrame));
+                out.put("latencyMs", latencyMs);
+            }
+            if (activity == Activity.STEREO_CALIBRATION) {
+                var c = new HashMap<String, Object>();
+                c.put("snapshots", stereoCalibrator.snapshots());
+                c.put("minSnapshots", StereoCalibrator.MIN_SNAPSHOTS);
+                c.put("waiting", snapshotWanted);
+                if (boardView != null) {
+                    c.put("leftCorners", boardView.left());
+                    c.put("rightCorners", boardView.right());
+                    c.put("commonCorners", boardView.common());
+                    c.put("steady", boardView.steady());
+                    c.put("usable", boardView.usable());
+                }
+                out.put("stereo", c);
+            }
+            if (activity == Activity.IMU_CALIBRATION && imuResult != null) {
+                var c = VioConfigJson.toMap(imuResult);
+                var mount = new VioSettings.Mount();
+                mount.setRotation(rotation(imuResult.get("rotation")));
+                c.put("mount", mount);
+                out.put("imu", c);
+            }
+            return out;
+        }
+    }
+
+    private List<String> warnings() {
+        var out = new ArrayList<String>();
+        if (unavailable != null) out.add(unavailable);
+        if (activity == Activity.OFF) return out;
+        if (leftCamera.isEmpty() || rightCamera.isEmpty()) {
+            out.add("Choose the left and right camera.");
+            return out;
+        }
+        boolean noLeft = leftRate.perSecond() == 0, noRight = rightRate.perSecond() == 0;
+        if (noLeft) out.add("No images from the left camera.");
+        if (noRight) out.add("No images from the right camera.");
+        if (!noLeft && !noRight && pairRate.perSecond() == 0) {
+            out.add(
+                    "The two cameras' images are never taken within "
+                            + settings().maxSkewMs
+                            + " ms of each other. Trigger them together, or allow more time between them.");
+        }
+        if (error != null) out.add(error);
+        if (imuTopic != null) {
+            if (imuRate.perSecond() == 0) {
+                out.add(
+                        unusableImu > 0
+                                ? "The values on " + settings().imuTopic + " are not IMU readings VIO can use."
+                                : "No IMU readings on " + settings().imuTopic + ".");
+            } else if (imuRate.perSecond() < 45) {
+                out.add("The IMU readings come too slowly: send at least 50 a second, better 100 or more.");
+            }
+        }
+        if (lastFrame != null && activity == Activity.RUNNING && error == null) {
+            if (lastFrame.path("voLost").asBoolean()) {
+                out.add("Too little to see: the cameras cannot measure the motion.");
+            }
+            if (lastFrame.path("restarts").asInt() > 0) {
+                out.add("The estimator failed and started over " + lastFrame.path("restarts") + " times.");
+            }
+        }
+        return out;
+    }
+
+    /** Events per second over the last one to two seconds. Thread-safe. */
+    static class Rate {
+        private static final long WINDOW = 1_000_000_000L;
+        private long start = 0;
+        private long count = 0;
+        private double previous = 0;
+
+        synchronized void add(int n) {
+            roll(MathUtils.wpiNanoTime());
+            count += n;
+        }
+
+        synchronized double perSecond() {
+            long now = MathUtils.wpiNanoTime();
+            roll(now);
+            // The last full second, or what there is of the first one
+            return previous > 0 ? previous : count / Math.max((now - start) * 1e-9, 0.2);
+        }
+
+        synchronized void clear() {
+            start = 0;
+            count = 0;
+            previous = 0;
+        }
+
+        private void roll(long now) {
+            if (now - start < WINDOW) return;
+            previous = now - start < 2 * WINDOW ? count / ((now - start) * 1e-9) : 0;
+            count = 0;
+            start = now;
+        }
+    }
+}

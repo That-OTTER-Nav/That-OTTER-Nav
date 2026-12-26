@@ -57,6 +57,7 @@ import org.photonvision.vision.pipeline.UICalibrationData;
 import org.photonvision.vision.pipeline.result.CVPipelineResult;
 import org.photonvision.vision.target.TargetModel;
 import org.photonvision.vision.target.TrackedTarget;
+import org.photonvision.vision.vio.VioManager;
 
 /**
  * This is the God Class
@@ -138,6 +139,20 @@ public class VisionModule {
                         this.cameraQuirks,
                         getChangeSubscriber(),
                         this::getFPSLimit);
+        this.visionRunner.setFrameListener(
+                new VisionRunner.FrameListener() {
+                    private final String name = visionSource.getSettables().getConfiguration().uniqueName;
+
+                    @Override
+                    public boolean wantsFrames() {
+                        return VioManager.getInstance().wantsFrames(name);
+                    }
+
+                    @Override
+                    public void onFrame(Frame frame) {
+                        VioManager.getInstance().onFrame(name, frame);
+                    }
+                });
         this.streamRunnable = new StreamRunnable(new OutputStreamPipeline());
         changeSubscriberHandle = DataChangeService.getInstance().addSubscriber(changeSubscriber);
 

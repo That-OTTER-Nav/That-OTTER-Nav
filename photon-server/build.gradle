@@ -28,6 +28,20 @@ jar {
 shadowJar {
     dependsOn 'buildAndCopyUI'
 
+    // Gradle only offers a project's native libraries once it has configured that project's tasks,
+    // which naming just photon-server's task does not do.
+    doLast {
+        [
+            'photontargetingJNI',
+            'viojni'
+        ].each { name ->
+            if (zipTree(outputs.files.singleFile).matching { include "**/*${name}.*" exclude '**/*.class' }.empty) {
+                logger.warn("WARNING: the jar has no ${name} library. Build it with"
+                        + " ./gradlew photon-targeting:jar vio-jni:jar photon-server:shadowJar")
+            }
+        }
+    }
+
     archiveBaseName = "photonvision"
     archiveVersion = project.version as String
     archiveClassifier.set(wpilibTools.currentPlatform.platformName)

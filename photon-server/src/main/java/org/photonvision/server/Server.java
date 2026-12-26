@@ -151,6 +151,18 @@ public class Server {
         app.post("/api/calibration/importFromData", RequestHandler::onDataCalibrationImportRequest);
         app.post("/api/calibration/remove", RequestHandler::onCalibrationRemoveRequest);
 
+        // photonvision-vio: stereo VIO
+        app.get("/api/vio", VioRequestHandler::onDescribe);
+        app.post("/api/vio/settings", VioRequestHandler::onSettings);
+        app.post("/api/vio/reset", VioRequestHandler::onReset);
+        app.post("/api/vio/calibration/stereo/start", VioRequestHandler::onStereoStart);
+        app.post("/api/vio/calibration/stereo/snapshot", VioRequestHandler::onStereoSnapshot);
+        app.post("/api/vio/calibration/stereo/undo", VioRequestHandler::onStereoUndo);
+        app.post("/api/vio/calibration/stereo/finish", VioRequestHandler::onStereoFinish);
+        app.post("/api/vio/calibration/imu/start", VioRequestHandler::onImuStart);
+        app.post("/api/vio/calibration/imu/finish", VioRequestHandler::onImuFinish);
+        app.post("/api/vio/calibration/cancel", VioRequestHandler::onCalibrationCancel);
+
         // Object detection
         app.post("/api/objectdetection/import", RequestHandler::onImportObjectDetectionModelRequest);
         app.post(

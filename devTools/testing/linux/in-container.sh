@@ -117,7 +117,7 @@ if has smoketest; then
     # The web UI is the same on every platform and the container has no Node: the jar includes the
     # UI the host last built (photon-client/dist, from ./gradlew photon-server:buildAndCopyUI).
     [ -f photon-client/dist/index.html ] || log "   note: no UI built on the host; the jar has no web UI"
-    run smoketest-build ./gradlew photon-targeting:jar photon-server:shadowJar -x buildAndCopyUI --console=plain
+    run smoketest-build ./gradlew photon-targeting:jar vio-jni:jar photon-server:shadowJar -x buildAndCopyUI --console=plain
     # Newest jar: the build volume keeps jars from earlier versions.
     jar=$(ls -t photon-server/build/libs/photonvision-*-linux*.jar | head -1)
     # On arm64, claim to be an RK3588 as upstream's Orange Pi image smoketest does (SMOKE_PLATFORM

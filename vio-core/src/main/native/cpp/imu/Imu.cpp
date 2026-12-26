@@ -140,6 +140,10 @@ ImuPreset ImuPreset::Load(const std::string& path, const std::string& name) {
   throw std::runtime_error(path + ": no IMU preset named " + name);
 }
 
+ImuPreset ImuPreset::FromJson(const std::string& json) {
+  return Parse(wpi::json::parse(json));
+}
+
 uint64_t Rng::NextU64() {
   // splitmix64: tiny, fast, and the same on every platform
   uint64_t z = (state_ += 0x9E3779B97F4A7C15ull);

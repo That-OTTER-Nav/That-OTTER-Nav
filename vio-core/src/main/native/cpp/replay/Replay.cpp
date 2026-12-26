@@ -28,18 +28,13 @@
 #include <string>
 #include <vector>
 
-#include "vio/StereoOdometry.h"
+#include "vio/Estimator.h"
 #include "vio/fusion/Fusion.h"
 #include "vio/imu/Imu.h"
-#include "vio/map/KeyframeMap.h"
-#include "vio/replay/StereoRectifier.h"
 
 namespace vio {
 
 namespace {
-
-// Median feature motion (px per frame) below which the image is still
-constexpr double kStillFlow_px = 0.5;
 
 const GroundTruth* Nearest(const std::vector<GroundTruth>& gt, int64_t t) {
   const GroundTruth* best = nullptr;
@@ -81,15 +76,6 @@ Eskf::Options ImuOptions(const EurocDataset& dataset,
 
 ReplayResult RunReplay(const EurocDataset& dataset,
                        const ReplayOptions& options) {
-  const StereoRectifier rectifier(dataset.cam0(), dataset.cam1());
-  StereoConfig config;
-  config.camera = rectifier.camera();
-  config.vo = options.vo;
-  StereoOdometry vo(config);
-  const Pose X = rectifier.bodyFromRectifiedLeft();
-  const Pose X_inv = X.inverse();
-  const Mat6 Ad_X = Adjoint(X);
-
   const auto& frames = dataset.frames();
   if (frames.empty()) throw std::runtime_error("dataset has no stereo frames");
   ReplayResult result;
@@ -109,12 +95,11 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   }
   // Mode b levels itself from readings it already has: the first frame with
   // 0.2 s of them behind it
-  constexpr int64_t kLevelling_ns = 200'000'000;
   if (options.mode == ReplayOptions::Mode::kVio &&
       !options.start_at_ground_truth && !dataset.imu().empty()) {
     while (k0 + 1 < static_cast<int>(frames.size()) &&
            frames[k0].timestamp_ns <
-               dataset.imu().front().timestamp_ns + kLevelling_ns) {
+               dataset.imu().front().timestamp_ns + Estimator::kLevelling_ns) {
       ++k0;
     }
   }
@@ -133,8 +118,6 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   }
 
   const bool vio = options.mode == ReplayOptions::Mode::kVio;
-  std::optional<Eskf> eskf;
-  size_t imu_i = 0;
   std::vector<ImuSample> degraded;
   std::optional<Eskf::Options> degraded_options;
   if (vio && options.degrade_imu) {
@@ -208,9 +191,15 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     degraded_options = o;
   }
   const auto& imu = degraded_options ? degraded : dataset.imu();
+  EstimatorOptions estimator_options;
+  estimator_options.vo = options.vo;
+  estimator_options.map_reuse = options.map_reuse;
+  estimator_options.tag_gyro_yaw_deg = options.tag_gyro_yaw_deg;
   if (vio) {
     if (imu.empty()) throw std::runtime_error("mode b needs imu0 data");
-    Eskf::Options imu_options =
+    estimator_options.mode = EstimatorOptions::Mode::kVio;
+    Eskf::Options& imu_options = estimator_options.imu;
+    imu_options =
         degraded_options ? *degraded_options : ImuOptions(dataset, options);
     imu_options.noise_inflation = options.imu_noise_scale;
     const Eskf::Options& fo = options.fusion;
@@ -223,48 +212,9 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     imu_options.time_offset_sigma = fo.time_offset_sigma;
     imu_options.time_offset_initial = fo.time_offset_initial;
     imu_options.time_offset_walk = fo.time_offset_walk;
-    eskf.emplace(imu_options);
-    if (g0) {
-      eskf->Initialize(t0, start, start_velocity, Mat6::Identity() * 1e-6);
-    } else {
-      Vec3 sum = Vec3::Zero(), squares = Vec3::Zero();
-      int count = 0;
-      for (const auto& s : imu) {
-        if (s.timestamp_ns > t0) break;
-        if (s.timestamp_ns >= t0 - kLevelling_ns) {
-          sum += s.accel;
-          squares += s.accel.cwiseAbs2();
-          ++count;
-        }
-      }
-      if (count == 0) {
-        throw std::runtime_error("no IMU data before the first frame");
-      }
-      const Vec3 mean = sum / count;
-      const double spread = std::sqrt(
-          (squares / count - mean.cwiseAbs2()).cwiseMax(0).maxCoeff());
-      eskf->InitializeFromGravity(t0, mean, spread);
-    }
-    if (options.start_error_m != 0.0 || options.start_error_yaw_deg != 0.0 ||
-        options.start_error_tilt_deg != 0.0) {
-      constexpr double kDeg = std::numbers::pi / 180.0;
-      Pose wrong = eskf->pose();
-      wrong.linear() = ExpSO3(Vec3(0, 0, options.start_error_yaw_deg * kDeg)) *
-                       ExpSO3(Vec3(options.start_error_tilt_deg * kDeg, 0, 0)) *
-                       wrong.linear();
-      wrong.translation().x() += options.start_error_m;
-      eskf->Initialize(t0, wrong, eskf->velocity(), eskf->poseCovariance());
-      eskf->MarkLocalized();
-    }
-    while (imu_i < imu.size() && imu[imu_i].timestamp_ns <= t0) {
-      eskf->Propagate(imu[imu_i++]);  // only remembers the last reading
-    }
   }
 
   std::unique_ptr<TagLocalizer> tags;
-  std::optional<PoseFilter> pose_filter;  // mode a with tags
-  Mat6 last_cov = Mat6::Identity() * 1e-4;
-  Pose last_motion = Pose::Identity();
   std::ofstream tag_trace;
   if (options.tags) {
     tags = TagLocalizer::ForDataset(dataset, options.tag_options);
@@ -283,27 +233,37 @@ ReplayResult RunReplay(const EurocDataset& dataset,
                    "vibration,ex,ey,ez,rx,ry,rz,ids\n";
     }
   }
-  std::optional<KeyframeMap> map;
-  if (options.map_reuse) {
-    map.emplace(rectifier.camera(), KeyframeMap::Options{});
-    // Keyframes are stored in the filter's own frame. With tags, the first
-    // tag still has to place that frame on the field.
-    if (vio && !tags) eskf->MarkLocalized();
+  Estimator estimator(dataset.cam0(), dataset.cam1(), estimator_options,
+                      std::move(tags));
+  // The readings up to t, as they would have come in by then
+  size_t imu_i = 0;
+  auto feed_imu = [&](int64_t t) {
+    while (vio && imu_i < imu.size() && imu[imu_i].timestamp_ns <= t) {
+      estimator.AddImu(imu[imu_i++]);
+    }
+  };
+  feed_imu(t0);
+  if (g0) {
+    estimator.StartAt(t0, start, start_velocity);
+  } else if (!estimator.Start(t0)) {
+    throw std::runtime_error("no IMU data before the first frame");
   }
-  if (!vio && (tags || map)) {
-    pose_filter.emplace();
-    pose_filter->Reset(start, Mat6::Identity() * 1e-6);
-    if (!tags) pose_filter->MarkLocalized();
+  if (vio &&
+      (options.start_error_m != 0.0 || options.start_error_yaw_deg != 0.0 ||
+       options.start_error_tilt_deg != 0.0)) {
+    constexpr double kDeg = std::numbers::pi / 180.0;
+    Pose wrong = estimator.state().T_world_body;
+    wrong.linear() = ExpSO3(Vec3(0, 0, options.start_error_yaw_deg * kDeg)) *
+                     ExpSO3(Vec3(options.start_error_tilt_deg * kDeg, 0, 0)) *
+                     wrong.linear();
+    wrong.translation().x() += options.start_error_m;
+    estimator.OverrideStart(wrong);
   }
-  using Ms = std::chrono::duration<double, std::milli>;
   std::vector<double> frame_ms;
   frame_ms.reserve(n);
   double rectify_ms = 0.0, map_ms = 0.0;
-  Pose previous = start;  // the filter's pose at the last frame
   double total_ms = 0.0, ba_ms = 0.0, tag_ms = 0.0;
-  cv::Mat left, right;
   std::ofstream trace;
-  StationaryDetector still;
   if (vio && !options.trace_path.empty()) {
     trace.open(options.trace_path);
     if (!trace) throw std::runtime_error("cannot write " + options.trace_path);
@@ -321,6 +281,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   int64_t last_stamp = 0;
   int64_t free_at = 0;  // when a live computer would be done with its frame
   int processed = 0;
+  bool had_fix = estimator.placed();
   for (int k = 0; k < n; ++k) {
     const StereoFrame& f = frames[k0 + k];
     if (compute_ns > 0) {
@@ -343,149 +304,69 @@ ReplayResult RunReplay(const EurocDataset& dataset,
       stamp = std::max(stamp, last_stamp + 1'000'000);
     }
     last_stamp = stamp;
-    const cv::Mat raw_left = dataset.Left(f), raw_right = dataset.Right(f);
-    const auto t_start = std::chrono::steady_clock::now();
-    rectifier.Rectify(raw_left, raw_right, left, right);
-    rectify_ms += Ms(std::chrono::steady_clock::now() - t_start).count();
-    // The IMU first: it predicts the camera's motion for the tracker
-    std::optional<Pose> predicted;
+    const cv::Mat left = dataset.Left(f), right = dataset.Right(f);
+    feed_imu(estimator.ImageTime(stamp));
+    const EstimatorFrame e = estimator.Process(stamp, left, right);
+    const VoFrame& r = e.vo;
+    rectify_ms += e.rectify_ms;
+    tag_ms += e.tag_ms;
+    map_ms += e.map_ms;
     if (vio) {
-      const int64_t taken = eskf->ImageTime(stamp);
-      while (imu_i < imu.size() && imu[imu_i].timestamp_ns <= taken) {
-        still.Add(imu[imu_i]);
-        eskf->Propagate(imu[imu_i++]);
-      }
-      eskf->PropagateToImage(stamp);
-      if (processed > 1)
-        predicted = Rigid(X_inv * previous.inverse() * eskf->pose() * X);
-    }
-    const VoFrame r = vo.Process(stamp, left, right, predicted);
-    Pose T_world_body;
-    UpdateResult last_result = UpdateResult::kApplied;
-    if (!vio && pose_filter) {
-      if (r.first) {
-      } else if (r.pnp_failed) {
-        // Coast on the last motion, with much less confidence
-        pose_filter->Predict(stamp, last_motion, last_cov * 100.0);
-      } else {
-        last_motion = X * r.motion * X_inv;
-        last_cov = Ad_X * r.motion_covariance * Ad_X.transpose();
-        pose_filter->Predict(stamp, last_motion, last_cov);
-      }
-    } else if (!vio) {
-      T_world_body = Rigid(start * X * r.pose * X_inv);
-    } else {
-      if (r.first || r.pnp_failed) {
-        eskf->ClonePose();  // coast on the IMU
-      } else {
-        const Pose motion = X * r.motion * X_inv;
-        const Mat6 cov = Ad_X * r.motion_covariance * Ad_X.transpose();
-        last_result = eskf->UpdateRelativePose(motion, cov);
-        if (last_result == UpdateResult::kRejected) ++result.rejected_updates;
-      }
-      // At rest, while VO is blind (sitting on the floor, most of the view
-      // is too close for stereo): the tracked features do not move in the
-      // image, or the IMU is quiet. Only then: with a working PnP, VO's own
-      // motion already holds the velocity, and slow flight past distant
-      // features (EuRoC's Machine Hall) also moves them under a pixel.
-      const bool vo_blind = r.first || r.pnp_failed;
-      const bool image_still =
-          r.median_flow_px >= 0.0 && r.median_flow_px < kStillFlow_px;
-      const bool stationary = vo_blind && (image_still || still.IsStationary());
-      if (stationary) {
-        eskf->UpdateStationary(still.meanGyro());
-        ++result.stationary_updates;
-      }
-      if (last_result == UpdateResult::kRelocalized) ++result.recoveries;
-      T_world_body = eskf->pose();
+      if (e.vo_update == UpdateResult::kRejected) ++result.rejected_updates;
+      if (e.vo_update == UpdateResult::kRelocalized) ++result.recoveries;
+      if (e.stationary) ++result.stationary_updates;
       if (trace.is_open()) {
+        const FilterState& a = e.after_vo;
         const GroundTruth* g = Nearest(gt, f.timestamp_ns);
         const bool g_ok =
             g && std::llabs(g->timestamp_ns - f.timestamp_ns) < 20'000'000;
         const char* what = r.first || r.pnp_failed                  ? "coast"
-                           : last_result == UpdateResult::kRejected ? "rejected"
-                           : last_result == UpdateResult::kRelocalized
+                           : e.vo_update == UpdateResult::kRejected ? "rejected"
+                           : e.vo_update == UpdateResult::kRelocalized
                                ? "recovered"
                                : "applied";
         trace << (f.timestamp_ns - t0) * 1e-9 << ',' << r.pnp_failed << ','
-              << what << (stationary ? "+still" : "") << ',' << eskf->lastNis()
+              << what << (e.stationary ? "+still" : "") << ',' << e.vo_nis
               << ',' << r.motion.translation().norm() << ','
-              << eskf->velocity().norm() << ','
+              << a.velocity.norm() << ','
               << (g_ok && g->velocity ? g->velocity->norm() : -1.0) << ','
               << (g_ok ? (g->T_world_body.translation() -
-                          T_world_body.translation())
+                          a.T_world_body.translation())
                              .norm()
                        : -1.0);
-        for (int i = 0; i < 3; ++i) trace << ',' << eskf->gyroBias()[i];
-        for (int i = 0; i < 3; ++i) trace << ',' << eskf->accelBias()[i];
+        for (int i = 0; i < 3; ++i) trace << ',' << a.gyro_bias[i];
+        for (int i = 0; i < 3; ++i) trace << ',' << a.accel_bias[i];
         trace << ',' << r.tracked << ',' << r.with_depth << ',' << r.pnp_inliers
               << ',' << r.features << ',' << r.median_flow_px << ','
-              << eskf->timeOffset() * 1e3 << ','
-              << eskf->timeOffsetSigma() * 1e3 << '\n';
+              << a.time_offset_s * 1e3 << ',' << a.time_offset_sigma_s * 1e3
+              << '\n';
       }
     }
-    if (tags) {
-      const auto t_tags = std::chrono::steady_clock::now();
-      const auto detections = tags->Detect(dataset.Left(f));
-      const TagLocalizer::Result tr = tags->Localize(stamp, detections);
-      // Yaw from the gyro where the tags pin it poorly. Not before the first
-      // full pose, which has to place the filter on the field.
-      const bool weak_yaw = tr.measurement
-                                ? tr.yaw_sigma > options.tag_gyro_yaw_deg *
-                                                     std::numbers::pi / 180.0
-                                : tr.rejected == "ambiguous";
-      const bool gyro_yaw = vio && options.tag_gyro_yaw_deg > 0.0 &&
-                            tr.known > 0 && weak_yaw && eskf->localized();
-      std::optional<PositionMeasurement> position;
-      if (gyro_yaw) {
-        position =
-            tags->LocalizePosition(stamp, detections, eskf->pose().linear());
-      }
-      tag_ms += std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - t_tags)
-                    .count();
-      std::string what = tr.known ? tr.rejected : "";
-      const bool had_fix = vio ? eskf->localized() : pose_filter->localized();
-      const Pose before = vio ? eskf->pose() : pose_filter->pose();
-      double nis = -1.0;
+    if (e.tags) {
+      const TagLocalizer::Result& tr = e.tags->result;
       if (tr.known) ++result.tag_frames;
-      if (gyro_yaw) {
-        if (!position) {
-          what = "position refused";
-          ++result.tag_refused;
-        } else if (eskf->UpdateFieldPosition(*position) ==
-                   UpdateResult::kApplied) {
-          what = "position applied";
-          ++result.tag_position_applied;
-        } else {
-          what = "position rejected";
-          ++result.tag_position_rejected;
-        }
-      } else if (tr.measurement) {
-        const UpdateResult u =
-            vio ? eskf->UpdateFieldPose(*tr.measurement)
-                : pose_filter->UpdateFieldPose(*tr.measurement);
-        what = u == UpdateResult::kApplied    ? "applied"
-               : u == UpdateResult::kRejected ? "rejected"
-                                              : "relocalized";
-        if (u == UpdateResult::kApplied) ++result.tag_applied;
-        if (u == UpdateResult::kRejected) ++result.tag_rejected;
-        if (u == UpdateResult::kRelocalized) {
-          ++result.tag_relocalized;
-          if (map) map->Clear();  // the filter's frame just moved
-        }
-      } else if (tr.known) {
-        ++result.tag_refused;
+      using Kind = TagUpdate::Kind;
+      const auto& update = e.tags->update;
+      if (!update) {
+        if (tr.known) ++result.tag_refused;
+      } else if (e.tags->kind == Kind::kPosition) {
+        ++(update == UpdateResult::kApplied ? result.tag_position_applied
+                                            : result.tag_position_rejected);
+      } else {
+        if (update == UpdateResult::kApplied) ++result.tag_applied;
+        if (update == UpdateResult::kRejected) ++result.tag_rejected;
+        if (update == UpdateResult::kRelocalized) ++result.tag_relocalized;
       }
-      if (vio && (tr.measurement || gyro_yaw)) nis = eskf->lastNis();
-      if (!had_fix && (vio ? eskf->localized() : pose_filter->localized())) {
+      if (!had_fix && estimator.placed()) {
         result.first_fix_s = (f.timestamp_ns - t0) * 1e-9;
+        had_fix = true;
       }
       if (tag_trace.is_open() && tr.detections > 0) {
         const GroundTruth* g = Nearest(gt, f.timestamp_ns);
         const bool g_ok =
             g && std::llabs(g->timestamp_ns - f.timestamp_ns) < 20'000'000;
-        const Pose& est = vio ? eskf->pose() : pose_filter->pose();
+        const Pose& est = e.after_tags.T_world_body;
+        const Pose& before = e.before_tags.T_world_body;
         double pos_err = -1.0, yaw_err = -1.0, nees = -1.0;
         double pos_sigma = -1.0, rot_sigma = -1.0;
         Vec6 error = Vec6::Zero();
@@ -495,13 +376,13 @@ ReplayResult RunReplay(const EurocDataset& dataset,
                       std::numbers::pi;
           pos_sigma = std::sqrt(c.bottomRightCorner<3, 3>().trace());
           if (g_ok) {
-            const Vec6 e = LogSE3(tr.measurement->T_world_body.inverse() *
+            const Vec6 d = LogSE3(tr.measurement->T_world_body.inverse() *
                                   g->T_world_body);
-            nees = e.dot(c.ldlt().solve(e));
+            nees = d.dot(c.ldlt().solve(d));
             // Position error in the world, rotation error in the body
             error << Vec3(tr.measurement->T_world_body.translation() -
                           g->T_world_body.translation()),
-                e.head<3>();
+                d.head<3>();
           }
         }
         if (g_ok && tr.measurement) {
@@ -515,13 +396,13 @@ ReplayResult RunReplay(const EurocDataset& dataset,
         tag_trace
             << (f.timestamp_ns - t0) * 1e-9 << ',' << tr.detections << ','
             << tr.known << ',' << tr.rms_px << ',' << tr.ambiguity << ','
-            << what << ',' << pos_err << ',' << yaw_err << ','
+            << e.tags->outcome << ',' << pos_err << ',' << yaw_err << ','
             << (g_ok
                     ? (g->T_world_body.translation() - est.translation()).norm()
                     : -1.0)
             << ',' << pos_sigma << ',' << rot_sigma << ','
-            << tr.yaw_sigma * 180.0 / std::numbers::pi << ',' << nis << ','
-            << nees << ','
+            << tr.yaw_sigma * 180.0 / std::numbers::pi << ',' << e.tags->nis
+            << ',' << nees << ','
             << (g_ok ? (g->T_world_body.translation() - before.translation())
                            .norm()
                      : -1.0)
@@ -534,41 +415,20 @@ ReplayResult RunReplay(const EurocDataset& dataset,
             << ',' << tr.view.distance_m << ',' << tr.view.edge_px << ','
             << tr.view.incidence_deg << ',' << tr.view.spread_px << ','
             << tr.view.radius << ',' << tr.view.margin << ','
-            << (vio ? eskf->velocity().norm() : 0.0) << ','
-            << still.meanGyro().norm() * 180.0 / std::numbers::pi << ','
-            << still.Vibration();
+            << e.after_tags.velocity.norm() << ','
+            << estimator.stillness().meanGyro().norm() * 180.0 /
+                   std::numbers::pi
+            << ',' << estimator.stillness().Vibration();
         for (int i = 0; i < 6; ++i) tag_trace << ',' << error[i];
         tag_trace << ',';
-        for (const auto& d : detections) tag_trace << d.id << ' ';
+        for (const auto& d : e.tags->detections) tag_trace << d.id << ' ';
         tag_trace << '\n';
       }
     }
-    // Not before a tag has placed the filter: its first absolute pose sets
-    // where it is on the field, and a remembered view only knows the start
-    const bool placed =
-        !tags || (vio ? eskf->localized() : pose_filter->localized());
-    if (map && placed) {
-      const auto t_map = std::chrono::steady_clock::now();
-      const Pose body = vio ? eskf->pose() : pose_filter->pose();
-      auto m = map->Process(stamp, left, right, vo.matcher(), Rigid(body * X));
-      if (m) {
-        m->T_world_body = Rigid(m->T_world_body * X_inv);
-        m->covariance = Ad_X * m->covariance * Ad_X.transpose();
-        const UpdateResult u =
-            vio ? eskf->UpdateFieldPose(*m) : pose_filter->UpdateFieldPose(*m);
-        if (u == UpdateResult::kApplied) ++result.map_applied;
-        if (u == UpdateResult::kRejected) ++result.map_rejected;
-        if (u == UpdateResult::kRelocalized) ++result.map_relocalized;
-      }
-      map_ms += Ms(std::chrono::steady_clock::now() - t_map).count();
-    }
-    if (vio) {
-      T_world_body = eskf->pose();
-      previous = T_world_body;
-    } else if (pose_filter) {
-      T_world_body = pose_filter->pose();
-    }
-    frame_ms.push_back(Ms(std::chrono::steady_clock::now() - t_start).count());
+    if (e.map_update == UpdateResult::kApplied) ++result.map_applied;
+    if (e.map_update == UpdateResult::kRejected) ++result.map_rejected;
+    if (e.map_update == UpdateResult::kRelocalized) ++result.map_relocalized;
+    frame_ms.push_back(e.total_ms);
     total_ms += frame_ms.back();
     result.mean_features += r.features;
     result.mean_with_depth += r.with_depth;
@@ -578,17 +438,15 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     result.mean_stereo_factors += r.stereo_factors;
     result.mean_new_landmarks += r.new_landmarks;
     result.mean_retired_landmarks += r.retired_landmarks;
-    if (!tags || (vio ? eskf->localized() : pose_filter->localized())) {
-      // The time the estimator believes the image was taken
-      result.trajectory.push_back(
-          {vio ? eskf->timestamp_ns() : stamp, T_world_body});
+    if (e.placed) {
+      result.trajectory.push_back({e.timestamp_ns, e.T_world_body});
       result.latency_ms.push_back(frame_ms.back());
     }
     if (options.progress) options.progress(k + 1, n);
   }
   if (vio) {
-    result.time_offset_ms = eskf->timeOffset() * 1e3;
-    result.time_offset_sigma_ms = eskf->timeOffsetSigma() * 1e3;
+    result.time_offset_ms = estimator.state().time_offset_s * 1e3;
+    result.time_offset_sigma_ms = estimator.state().time_offset_sigma_s * 1e3;
   }
   result.frames = processed;
   result.mean_frame_ms = total_ms / processed;
@@ -603,10 +461,10 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     result.max_frame_ms = frame_ms.back();
   }
   result.stereo_pitch_deg =
-      vo.matcher().calibrator().pitch() * 180.0 / std::numbers::pi;
+      estimator.vo().matcher().calibrator().pitch() * 180.0 / std::numbers::pi;
   result.stereo_roll_deg =
-      vo.matcher().calibrator().roll() * 180.0 / std::numbers::pi;
-  if (map) result.map_keyframes = static_cast<int>(map->size());
+      estimator.vo().matcher().calibrator().roll() * 180.0 / std::numbers::pi;
+  result.map_keyframes = static_cast<int>(estimator.mapSize());
   result.mean_ba_ms = ba_ms / processed;
   result.mean_stereo_factors /= processed;
   result.mean_new_landmarks /= processed;

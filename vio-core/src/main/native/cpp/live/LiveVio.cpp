@@ -1,0 +1,373 @@
+/*
+ * Copyright (C) Photon Vision.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "vio/live/LiveVio.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <mutex>
+#include <numbers>
+#include <optional>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+#include <Eigen/Geometry>
+#include <wpi/json.h>
+
+#include "vio/Estimator.h"
+#include "vio/Frames.h"
+#include "vio/calib/CameraImuCalibration.h"
+#include "vio/fusion/VisionMeasurement.h"
+
+namespace vio {
+
+namespace {
+
+constexpr double kDeg = 180.0 / std::numbers::pi;
+// Camera motions kept for the calibration: a minute or two
+constexpr int kMaxMotions = 4000;
+
+Pose ReadPose(const wpi::json& j, const char* key) {
+  const auto v = j.at(key).get<std::vector<double>>();
+  if (v.size() != 16) {
+    throw std::invalid_argument(std::string(key) + " needs 16 numbers");
+  }
+  Pose T = Pose::Identity();
+  for (int r = 0; r < 3; ++r) {
+    for (int c = 0; c < 3; ++c) T.linear()(r, c) = v[4 * r + c];
+    T.translation()[r] = v[4 * r + 3];
+  }
+  const double off =
+      (T.linear() * T.linear().transpose() - Mat3::Identity()).norm();
+  if (!(off < 1e-3) || T.linear().determinant() < 0.0) {
+    throw std::invalid_argument(std::string(key) + " is not a rigid transform");
+  }
+  return Rigid(T);
+}
+
+EurocSensor ReadCamera(const wpi::json& j) {
+  EurocSensor s;
+  s.sensor_type = "camera";
+  s.width = j.at("width").get<int>();
+  s.height = j.at("height").get<int>();
+  s.intrinsics = j.at("intrinsics").get<std::vector<double>>();
+  s.distortion_coefficients = j.at("distortion").get<std::vector<double>>();
+  if (s.intrinsics.size() != 4) {
+    throw std::invalid_argument("a camera needs fx, fy, cx, cy");
+  }
+  return s;
+}
+
+void CheckImage(const cv::Mat& image, const EurocSensor& camera,
+                const char* side) {
+  if (image.type() != CV_8UC1 || image.cols != camera.width ||
+      image.rows != camera.height) {
+    throw std::invalid_argument(
+        std::string("the ") + side + " image is " + std::to_string(image.cols) +
+        "x" + std::to_string(image.rows) +
+        ", but the camera is calibrated at " + std::to_string(camera.width) +
+        "x" + std::to_string(camera.height));
+  }
+}
+
+std::vector<double> List(const Vec3& v) { return {v.x(), v.y(), v.z()}; }
+
+}  // namespace
+
+struct LiveVio::Impl {
+  EurocSensor left, right;
+  EstimatorOptions options;
+  bool vio = false;
+  Pose T_body_robot = Pose::Identity();
+  bool has_tags = false;
+  double tag_size = 0.0;
+  std::map<int, Pose> layout;
+
+  std::unique_ptr<Estimator> estimator;
+  int restarts = 0;
+  // Without tags: takes the start to the origin, heading along x
+  std::optional<Pose> T_start_world;
+  // For the speed in mode a, which has no filter state for it
+  std::optional<std::pair<int64_t, Pose>> last;
+  Vec3 vo_velocity = Vec3::Zero();
+  std::optional<int64_t> last_stamp;
+  // The first reading the current estimator got
+  std::optional<int64_t> first_imu;
+
+  // The IMU's readings come from another thread
+  mutable std::mutex mutex;
+  std::vector<ImuSample> incoming;
+  int64_t newest_imu = std::numeric_limits<int64_t>::min();
+  int64_t needed_offset = 0;
+  Vec3 gyro = Vec3::Zero();
+
+  void Build() {
+    std::unique_ptr<TagLocalizer> tags;
+    if (has_tags) {
+      tags = std::make_unique<TagLocalizer>(layout, tag_size, left);
+    }
+    estimator =
+        std::make_unique<Estimator>(left, right, options, std::move(tags));
+    T_start_world.reset();
+    first_imu.reset();
+    last.reset();
+    vo_velocity.setZero();
+  }
+};
+
+LiveVio::LiveVio(const std::string& config_json)
+    : impl_(std::make_unique<Impl>()) {
+  Impl& m = *impl_;
+  const wpi::json j = wpi::json::parse(config_json);
+  const std::string mode = j.at("mode").get<std::string>();
+  if (mode != "vo" && mode != "vio") {
+    throw std::invalid_argument("mode must be vo or vio");
+  }
+  m.vio = mode == "vio";
+  m.left = ReadCamera(j.at("left"));
+  m.right = ReadCamera(j.at("right"));
+  const Pose T_robot_camera = ReadPose(j, "robot_from_camera");
+  Pose T_body_camera = T_robot_camera;
+  if (m.vio) {
+    T_body_camera = ReadPose(j, "imu_from_camera");
+    m.T_body_robot = Rigid(T_body_camera * T_robot_camera.inverse());
+    const ImuPreset preset = ImuPreset::FromJson(j.at("imu_preset").dump());
+    if (!preset.outputs.raw_gyro || !preset.outputs.raw_accel ||
+        preset.outputs.gyro_z_only) {
+      throw std::invalid_argument(
+          preset.name + " does not report a raw 3-axis gyro and accelerometer");
+    }
+    m.options.mode = EstimatorOptions::Mode::kVio;
+    m.options.imu = Eskf::Options::FromPreset(preset);
+    m.options.imu.noise_inflation = j.value("imu_noise_scale", 10.0);
+    // Datasheets give the bias left after the device has calibrated itself at
+    // rest. One that was moving then, or gives its raw readings uncorrected,
+    // is far beyond that, and the filter cannot know: start as wide as the
+    // benchmarks do (EuRoC's gyro is off by 0.08 rad/s)
+    m.options.imu.gyro_initial_bias =
+        std::max(m.options.imu.gyro_initial_bias, 0.1);
+    m.options.imu.accel_initial_bias =
+        std::max(m.options.imu.accel_initial_bias, 0.2);
+    m.options.imu.time_offset_initial = j.value("time_offset_s", 0.0);
+    m.options.imu.time_offset_sigma =
+        j.value("time_offset_sigma_s", m.options.imu.time_offset_sigma);
+  }
+  m.left.T_BS = BodyFromOptical(T_body_camera);
+  m.right.T_BS = Rigid(m.left.T_BS * ReadPose(j, "left_from_right"));
+  m.options.map_reuse = j.value("map_reuse", true);
+  if (j.contains("tags") && !j.at("tags").is_null()) {
+    const wpi::json& t = j.at("tags");
+    m.layout = ParseTagLayout(t.at("layout").dump());
+    m.tag_size = t.at("size_m").get<double>();
+    if (m.layout.empty()) {
+      throw std::invalid_argument("the field layout has no AprilTags");
+    }
+    m.has_tags = true;
+  }
+  m.Build();
+}
+
+LiveVio::~LiveVio() = default;
+
+void LiveVio::AddImu(const ImuSample& sample) {
+  if (!sample.has_gyro || !sample.has_accel || !sample.gyro.allFinite() ||
+      !sample.accel.allFinite()) {
+    return;
+  }
+  const std::scoped_lock lock(impl_->mutex);
+  if (sample.timestamp_ns <= impl_->newest_imu) return;
+  impl_->newest_imu = sample.timestamp_ns;
+  impl_->incoming.push_back(sample);
+}
+
+bool LiveVio::Ready(int64_t stamp_ns) const {
+  if (!impl_->vio) return true;
+  const std::scoped_lock lock(impl_->mutex);
+  return impl_->newest_imu >= stamp_ns + impl_->needed_offset;
+}
+
+std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
+                             const cv::Mat& right) {
+  Impl& m = *impl_;
+  CheckImage(left, m.left, "left");
+  CheckImage(right, m.right, "right");
+  std::vector<ImuSample> readings;
+  {
+    const std::scoped_lock lock(m.mutex);
+    readings.swap(m.incoming);
+  }
+  if (m.vio) {
+    for (const auto& s : readings) m.estimator->AddImu(s);
+    if (!readings.empty()) {
+      m.gyro = readings.back().gyro;
+      if (!m.first_imu) m.first_imu = readings.front().timestamp_ns;
+    }
+  }
+  wpi::json out;
+  out["restarts"] = m.restarts;
+  out["timestampNs"] = stamp_ns;
+  if (m.last_stamp && stamp_ns <= *m.last_stamp) {
+    throw std::invalid_argument("images must be in time order");
+  }
+  m.last_stamp = stamp_ns;
+  // It levels itself on the last readings: wait for all of them
+  const bool levelled = !m.vio || (m.first_imu && stamp_ns - *m.first_imu >=
+                                                      Estimator::kLevelling_ns);
+  if (!m.estimator->started() && (!levelled || !m.estimator->Start(stamp_ns))) {
+    out["status"] = "waitingForImu";
+    return out.dump();
+  }
+
+  const EstimatorFrame e = m.estimator->Process(stamp_ns, left, right);
+  const FilterState s = m.estimator->state();
+  if (!e.T_world_body.matrix().allFinite() || !e.covariance.allFinite() ||
+      !e.velocity.allFinite()) {
+    // Never hand the robot a broken pose: start over
+    out["restarts"] = ++m.restarts;
+    out["status"] = m.vio ? "waitingForImu" : "running";
+    m.Build();
+    return out.dump();
+  }
+  {
+    const std::scoped_lock lock(m.mutex);
+    m.needed_offset = m.estimator->ImageTime(0);
+  }
+
+  // From the body (the IMU in mode b) to the robot
+  Pose T_world_robot = Rigid(e.T_world_body * m.T_body_robot);
+  const Mat6 to_robot = Adjoint(m.T_body_robot.inverse());
+  const Mat6 covariance = to_robot * e.covariance * to_robot.transpose();
+  Vec3 velocity = e.velocity;
+  if (m.vio) {
+    velocity += e.T_world_body.linear() *
+                Vec3(m.gyro - s.gyro_bias).cross(m.T_body_robot.translation());
+  } else {
+    if (m.last && !e.vo.pnp_failed) {
+      const double dt = (stamp_ns - m.last->first) * 1e-9;
+      m.vo_velocity =
+          (T_world_robot.translation() - m.last->second.translation()) / dt;
+      // A tag's correction is a jump, not a speed
+      if (e.tags && e.tags->update == UpdateResult::kRelocalized) {
+        m.vo_velocity.setZero();
+      }
+    }
+    m.last = {stamp_ns, T_world_robot};
+    velocity = m.vo_velocity;
+  }
+  if (!m.has_tags) {
+    if (!m.T_start_world) {
+      Pose start = Pose::Identity();
+      start.linear() = ExpSO3(Vec3(0, 0, Yaw(T_world_robot.linear())));
+      start.translation() = T_world_robot.translation();
+      m.T_start_world = start.inverse();
+    }
+    T_world_robot = Rigid(*m.T_start_world * T_world_robot);
+    velocity = m.T_start_world->linear() * velocity;
+  }
+
+  const VisionMeasurement flat =
+      ToVisionMeasurement(e.timestamp_ns * 1e-9, T_world_robot, covariance);
+  const Vec3 p = T_world_robot.translation();
+  const Eigen::Quaterniond q(T_world_robot.linear());
+  out["status"] = e.placed ? "running" : "waitingForTag";
+  out["timestampNs"] = e.timestamp_ns;
+  out["pose"] =
+      std::vector<double>{p.x(), p.y(), p.z(), q.w(), q.x(), q.y(), q.z()};
+  out["stdDevs"] =
+      std::vector<double>(flat.std_devs.begin(), flat.std_devs.end());
+  out["velocity"] = List(velocity);
+  out["features"] = e.vo.features;
+  out["withDepth"] = e.vo.with_depth;
+  out["inliers"] = e.vo.pnp_inliers;
+  out["voLost"] = e.vo.pnp_failed;
+  out["stationary"] = e.stationary;
+  out["tagsSeen"] = e.tags ? e.tags->result.detections : 0;
+  out["tagsUsed"] =
+      e.tags && e.tags->update && e.tags->update != UpdateResult::kRejected
+          ? e.tags->result.known
+          : 0;
+  out["tagOutcome"] = e.tags ? e.tags->outcome : "";
+  out["mapViews"] = m.estimator->mapSize();
+  out["gyroBias"] = List(s.gyro_bias);
+  out["accelBias"] = List(s.accel_bias);
+  out["timeOffsetMs"] = s.time_offset_s * 1e3;
+  out["timeOffsetSigmaMs"] = s.time_offset_sigma_s * 1e3;
+  out["computeMs"] = e.total_ms;
+  return out.dump();
+}
+
+struct LiveImuCalibration::Impl {
+  EurocSensor left, right;
+  std::unique_ptr<Estimator> estimator;
+  CameraImuCalibrator calibrator;
+  bool first = true;
+};
+
+LiveImuCalibration::LiveImuCalibration(const std::string& config_json)
+    : impl_(std::make_unique<Impl>()) {
+  Impl& m = *impl_;
+  const wpi::json j = wpi::json::parse(config_json);
+  m.left = ReadCamera(j.at("left"));
+  m.right = ReadCamera(j.at("right"));
+  m.right.T_BS = ReadPose(j, "left_from_right");
+  EstimatorOptions options;
+  options.map_reuse = false;
+  m.estimator = std::make_unique<Estimator>(m.left, m.right, options);
+}
+
+LiveImuCalibration::~LiveImuCalibration() = default;
+
+void LiveImuCalibration::AddImu(const ImuSample& sample) {
+  impl_->calibrator.AddImu(sample);
+}
+
+void LiveImuCalibration::Process(int64_t stamp_ns, const cv::Mat& left,
+                                 const cv::Mat& right) {
+  Impl& m = *impl_;
+  CheckImage(left, m.left, "left");
+  CheckImage(right, m.right, "right");
+  if (m.calibrator.motions() >= kMaxMotions) return;
+  if (m.first) m.estimator->Start(stamp_ns);
+  m.first = false;
+  const EstimatorFrame e = m.estimator->Process(stamp_ns, left, right);
+  m.calibrator.AddFrame(
+      e.vo, m.estimator->rectifier().bodyFromRectifiedLeft().linear());
+}
+
+std::string LiveImuCalibration::Solve() const {
+  const CameraImuCalibration c = impl_->calibrator.Solve();
+  const Eigen::Quaterniond q(
+      Mat3(c.R_imu_camera * CameraFromOptical().transpose()));
+  wpi::json out;
+  out["ok"] = c.ok;
+  out["problem"] = c.problem;
+  out["rotation"] = std::vector<double>{q.w(), q.x(), q.y(), q.z()};
+  out["timeOffsetMs"] = c.time_offset_s * 1e3;
+  out["timeOffsetSigmaMs"] = c.time_offset_sigma_s * 1e3;
+  out["rotationSigmaDeg"] = c.rotation_sigma_rad * kDeg;
+  out["gyroBias"] = List(c.gyro_bias);
+  out["gyroScale"] = c.gyro_scale;
+  out["residualDegPerSec"] = c.residual * kDeg;
+  out["motions"] = c.motions;
+  out["turnedDeg"] = List(c.turned * kDeg);
+  return out.dump();
+}
+
+}  // namespace vio

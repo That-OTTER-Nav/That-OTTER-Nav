@@ -1,0 +1,100 @@
+/*
+ * Copyright (C) Photon Vision.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+
+#include <opencv2/core.hpp>
+
+#include "vio/imu/Imu.h"
+
+// The estimator as a server uses it: configured by JSON, fed live, and
+// reporting JSON. This is all that vio-jni wraps.
+//
+// Configuration (matrices are 16 numbers, row by row):
+//   {"mode": "vo" | "vio",
+//    "left", "right": {"width", "height",
+//                      "intrinsics": [fx, fy, cx, cy],
+//                      "distortion": [OpenCV's, 4 to 8 numbers]},
+//    "left_from_right": right to left camera, both optical (OpenCV) frames,
+//    "robot_from_camera": the left camera on the robot, WPILib axes (x
+//                         forward, y left, z up),
+//    "imu_from_camera": the left camera on the IMU, WPILib camera axes
+//                       ("vio" only),
+//    "imu_preset": one entry of imu-presets.json ("vio" only),
+//    "imu_noise_scale": default 10, "time_offset_s", "time_offset_sigma_s":
+//                       the camera's, if calibrated,
+//    "map_reuse": default true,
+//    "tags": {"size_m", "layout": WPILib field layout}, optional}
+namespace vio {
+
+class LiveVio {
+ public:
+  // Throws std::exception, with a message for the user, for a configuration
+  // that cannot work
+  explicit LiveVio(const std::string& config_json);
+  ~LiveVio();
+
+  // In time order, on the images' clock. Any thread, unlike the rest.
+  void AddImu(const ImuSample& sample);
+  // The readings for an image with this stamp are all in ("vio"; always true
+  // for "vo"). Waiting for it gives the best result, but is not required.
+  bool Ready(int64_t stamp_ns) const;
+
+  // Grayscale, raw images taken together. Returns the frame's status:
+  //   {"status": "waitingForImu" | "waitingForTag" | "running",
+  //    "timestampNs", "pose": [x, y, z, qw, qx, qy, qz],
+  //    "stdDevs": [x, y, heading], "velocity": [x, y, z],
+  //    "features", "withDepth", "inliers", "voLost", "stationary",
+  //    "tagsSeen", "tagsUsed", "tagOutcome", "mapViews", "gyroBias",
+  //    "accelBias", "timeOffsetMs", "timeOffsetSigmaMs", "restarts",
+  //    "computeMs"}
+  // The pose is the robot's, on the field with tags; without a tag layout it
+  // is from where the robot started, level, facing x.
+  // Throws std::exception for images of the wrong size.
+  std::string Process(int64_t stamp_ns, const cv::Mat& left,
+                      const cv::Mat& right);
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+// Finding how the left camera sits on the IMU, live (CameraImuCalibrator).
+// Takes the same configuration; only the cameras and "left_from_right" count.
+class LiveImuCalibration {
+ public:
+  explicit LiveImuCalibration(const std::string& config_json);
+  ~LiveImuCalibration();
+
+  void AddImu(const ImuSample& sample);
+  void Process(int64_t stamp_ns, const cv::Mat& left, const cv::Mat& right);
+  // {"ok", "problem", "rotation": [qw, qx, qy, qz] (IMU from camera, WPILib
+  //  camera axes), "timeOffsetMs", "timeOffsetSigmaMs", "rotationSigmaDeg",
+  //  "gyroBias", "gyroScale", "residualDegPerSec", "motions",
+  //  "turnedDeg": [pitch, yaw, roll] of the camera}
+  std::string Solve() const;
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace vio

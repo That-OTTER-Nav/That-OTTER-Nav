@@ -55,6 +55,21 @@ public class VisionRunner {
 
     private long loopCount;
 
+    /** Sees each frame before the pipeline does (photonvision-vio: stereo VIO). */
+    interface FrameListener {
+        /** Whether it wants the color image, which some cameras only copy on request. */
+        boolean wantsFrames();
+
+        /** On the vision thread; the frame is only valid during the call. */
+        void onFrame(Frame frame);
+    }
+
+    private volatile FrameListener frameListener = null;
+
+    void setFrameListener(FrameListener listener) {
+        this.frameListener = listener;
+    }
+
     /**
      * VisionRunner contains a thread to run a pipeline, given a frame, and will give the result to
      * the consumer.
@@ -185,11 +200,21 @@ public class VisionRunner {
                 frameSupplier.requestHsvSettings(hsvParams);
             }
             frameSupplier.requestFrameRotation(settings.inputImageRotationMode);
-            frameSupplier.requestFrameCopies(settings.inputShouldShow, settings.outputShouldShow);
+            var listener = frameListener;
+            boolean listening = listener != null && listener.wantsFrames();
+            frameSupplier.requestFrameCopies(
+                    settings.inputShouldShow || listening, settings.outputShouldShow);
             frameSupplier.requestBlockForFrames(settings.blockForFrames);
 
             // Grab the new camera frame
             var frame = frameSupplier.get();
+            if (listening) {
+                try {
+                    listener.onFrame(frame);
+                } catch (Exception ex) {
+                    logger.error("Exception in the frame listener", ex);
+                }
+            }
 
             // Frame empty -- no point in trying to do anything more?
             if (frame.processedImage.getMat().empty() && frame.colorImage.getMat().empty()) {

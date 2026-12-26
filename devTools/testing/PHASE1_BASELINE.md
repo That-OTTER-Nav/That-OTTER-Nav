@@ -265,7 +265,7 @@ A new Stereo VIO settings type added to `@JsonSubTypes` is picked up automatical
 **Running Playwright on Windows.** `playwright.config.ts` doesn't start the backend on Windows, and `./gradlew photon-server:run` can't load `photontargetingJNI` there (the same JNI packaging quirk as `photon-core:test`). Run the shadow jar from any scratch folder instead:
 
 ```bash
-./gradlew photon-server:shadowJar
+./gradlew photon-targeting:jar vio-jni:jar photon-server:shadowJar
 java -jar photon-server/build/libs/photonvision-<version>-winx64.jar   # from a scratch folder
 cd photon-client && pnpm exec playwright test --project=chromium
 ```

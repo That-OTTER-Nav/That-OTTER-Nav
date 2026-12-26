@@ -38,6 +38,15 @@ test("camera matching page loads", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("VIO page loads its cards and says VIO is off", async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto("/#/vio");
+  await expect(page.getByTestId("vio-state")).toHaveText("Off");
+  await expect(page.getByText("Setup", { exact: true })).toBeVisible();
+  await expect(page.getByText("Stereo Calibration", { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("unknown route shows the not-found page", async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto("/#/no-such-page");

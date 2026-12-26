@@ -19,6 +19,8 @@
 // EuRoC layout (devTools/datasets/FORMAT.md), write the trajectory in TUM
 // format, and print ATE / RPE against the ground truth.
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -30,6 +32,8 @@
 #include <Eigen/Geometry>
 #include <opencv2/core/utility.hpp>
 
+#include "vio/Estimator.h"
+#include "vio/calib/CameraImuCalibration.h"
 #include "vio/replay/Kitti.h"
 #include "vio/replay/Replay.h"
 
@@ -53,6 +57,10 @@ void Usage() {
       "  --imu-noise-scale K  multiply the IMU noise densities by K "
       "(vibration;\n"
       "                       default 1)\n"
+      "  --calibrate-imu      no replay: find how the left camera sits on the\n"
+      "                       IMU and the time offset between them, and "
+      "compare\n"
+      "                       with the dataset's calibration\n"
       "  --degrade-imu NAME   mode b on what preset NAME would have read\n"
       "                       (from the real IMU; the filter gets NAME's "
       "noise)\n"
@@ -216,6 +224,49 @@ bool SetFusion(vio::Eskf::Options& o, const std::string& key, double value) {
   return true;
 }
 
+void CalibrateImu(const vio::EurocDataset& dataset,
+                  const vio::ReplayOptions& options) {
+  constexpr double kDeg = 57.29577951308232;
+  // The left camera as the body: motions come out in its own axes
+  vio::EurocSensor cam0 = dataset.cam0(), cam1 = dataset.cam1();
+  cam1.T_BS = cam0.T_BS.inverse() * cam1.T_BS;
+  cam0.T_BS = vio::Pose::Identity();
+  vio::EstimatorOptions eo;
+  eo.vo = options.vo;
+  eo.map_reuse = false;
+  vio::Estimator estimator(cam0, cam1, eo);
+  vio::CameraImuCalibrator calibrator;
+  for (const auto& s : dataset.imu()) calibrator.AddImu(s);
+  const auto& frames = dataset.frames();
+  const size_t n = options.max_frames > 0
+                       ? std::min<size_t>(options.max_frames, frames.size())
+                       : frames.size();
+  const int64_t delay = static_cast<int64_t>(options.camera_delay_ms * 1e6);
+  for (size_t k = 0; k < n; ++k) {
+    const int64_t stamp = frames[k].timestamp_ns + delay;
+    if (k == 0) estimator.Start(stamp);
+    const auto e = estimator.Process(stamp, dataset.Left(frames[k]),
+                                     dataset.Right(frames[k]));
+    calibrator.AddFrame(e.vo,
+                        estimator.rectifier().bodyFromRectifiedLeft().linear());
+  }
+  const vio::CameraImuCalibration c = calibrator.Solve();
+  std::printf("CALIB %s%s\n", c.ok ? "ok" : "not ready: ", c.problem.c_str());
+  std::printf(
+      "CALIB %d motions, turned %.0f / %.0f / %.0f deg about the camera's x / "
+      "y / z\n",
+      c.motions, c.turned.x() * kDeg, c.turned.y() * kDeg, c.turned.z() * kDeg);
+  std::printf(
+      "CALIB offset %+.2f ms (+-%.2f), gyro bias %.4f %.4f %.4f rad/s, gyro "
+      "scale %.3f, residual %.2f deg/s\n",
+      c.time_offset_s * 1e3, c.time_offset_sigma_s * 1e3, c.gyro_bias.x(),
+      c.gyro_bias.y(), c.gyro_bias.z(), c.gyro_scale, c.residual * kDeg);
+  const vio::Mat3 truth = dataset.cam0().T_BS.linear();
+  std::printf("CALIB rotation +-%.3f deg, %.3f deg from the dataset's\n",
+              c.rotation_sigma_rad * kDeg,
+              vio::LogSO3(truth.transpose() * c.R_imu_camera).norm() * kDeg);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -225,6 +276,7 @@ int main(int argc, char** argv) {
   }
   std::string dataset_dir, out_path, out_dir;
   bool bundle_adjustment = false, has_config = false;
+  bool calibrate_imu = false;
   std::vector<std::string> vo_fields;
   vio::ReplayOptions options;
   if (const char* env = std::getenv("VIO_PRESETS")) options.presets_path = env;
@@ -264,6 +316,8 @@ int main(int argc, char** argv) {
       bundle_adjustment = true;
     } else if (a == "--imu-noise-scale") {
       options.imu_noise_scale = std::atof(next().c_str());
+    } else if (a == "--calibrate-imu") {
+      calibrate_imu = true;
     } else if (a == "--degrade-imu") {
       options.degrade_imu = next();
     } else if (a == "--degrade-seed") {
@@ -371,6 +425,10 @@ int main(int argc, char** argv) {
       return 0;
     }
     const vio::EurocDataset dataset(dataset_dir);
+    if (calibrate_imu) {
+      CalibrateImu(dataset, options);
+      return 0;
+    }
     options.progress = [](int k, int n) {
       if (k % 100 == 0 || k == n) std::fprintf(stderr, "\rframe %d/%d", k, n);
     };

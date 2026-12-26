@@ -21,6 +21,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
@@ -123,7 +124,12 @@ bool SolvePosition(const std::vector<Vec3>& world,
 std::map<int, Pose> LoadTagLayout(const std::string& path) {
   std::ifstream in(path);
   if (!in) throw std::runtime_error("cannot read " + path);
-  const auto j = wpi::json::parse(in);
+  return ParseTagLayout(
+      {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()});
+}
+
+std::map<int, Pose> ParseTagLayout(const std::string& json) {
+  const auto j = wpi::json::parse(json);
   std::map<int, Pose> tags;
   for (const auto& t : j.at("tags")) {
     const auto& tr = t.at("pose").at("translation");

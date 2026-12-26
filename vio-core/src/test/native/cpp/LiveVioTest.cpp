@@ -1,0 +1,241 @@
+/*
+ * Copyright (C) Photon Vision.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "vio/live/LiveVio.h"
+
+#include <cmath>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+#include <wpi/json.h>
+
+#include "SyntheticWorld.h"
+
+namespace vio {
+namespace {
+
+constexpr char kPresets[] = VIO_CORE_DIR "/imu-presets.json";
+constexpr double kFps = 30.0;
+constexpr int64_t kStart_ns = 5'000'000'000;
+
+std::vector<double> Matrix(const Pose& T) {
+  std::vector<double> v;
+  for (int r = 0; r < 4; ++r) {
+    for (int c = 0; c < 4; ++c) v.push_back(T.matrix()(r, c));
+  }
+  return v;
+}
+
+int64_t Ns(double t) {
+  return kStart_ns + static_cast<int64_t>(std::llround(t * 1e9));
+}
+
+// A robot with the IMU off its centre and turned from its axes, driven round
+// the synthetic room
+struct Robot {
+  test::Room room;
+  test::Path path;
+  test::StereoRig rig;
+  Pose T_robot_imu = [] {
+    Pose T = Pose::Identity();
+    T.linear() = ExpSO3(Vec3(0, 0, 1.5707963)) * ExpSO3(Vec3(0.05, 0, 0));
+    T.translation() = Vec3(-0.1, 0.05, 0.02);
+    return T;
+  }();
+
+  wpi::json Config(const std::string& mode) const {
+    const auto& c = rig.camera;
+    wpi::json camera;
+    camera["width"] = c.width;
+    camera["height"] = c.height;
+    camera["intrinsics"] = std::vector<double>{c.fx, c.fy, c.cx, c.cy};
+    camera["distortion"] = std::vector<double>(5, 0.0);
+    Pose right = Pose::Identity();
+    right.translation().x() = c.baseline;
+    wpi::json j;
+    j["mode"] = mode;
+    j["left"] = j["right"] = camera;
+    j["left_from_right"] = Matrix(right);
+    j["robot_from_camera"] = Matrix(rig.T_body_camera);
+    if (mode == "vio") {
+      j["imu_from_camera"] = Matrix(T_robot_imu.inverse() * rig.T_body_camera);
+      wpi::json file;
+      std::ifstream(kPresets) >> file;
+      j["imu_preset"] = file.at("presets").at(0);
+      j["imu_noise_scale"] = 1.0;
+    }
+    return j;
+  }
+
+  ImuSample Imu(double t) const {
+    ImuSample s;
+    s.timestamp_ns = Ns(t);
+    s.has_gyro = s.has_accel = true;
+    const Pose T = path.At(t) * T_robot_imu;
+    s.gyro = T_robot_imu.linear().transpose() * path.AngularVelocityBody(t);
+    constexpr double h = 1e-3;
+    const Vec3 a =
+        ((path.At(t + h) * T_robot_imu).translation() - 2.0 * T.translation() +
+         (path.At(t - h) * T_robot_imu).translation()) /
+        (h * h);
+    s.accel = SpecificForce(T.linear(), a);
+    return s;
+  }
+};
+
+TEST(LiveVioTest, FollowsTheRobotInBothModes) {
+  const Robot robot;
+  for (const std::string mode : {"vo", "vio"}) {
+    LiveVio live(robot.Config(mode).dump());
+    const double t0 = 0.3;
+    // The start: level, at the origin, facing x
+    Pose start = Pose::Identity();
+    start.linear() = ExpSO3(Vec3(0, 0, Yaw(robot.path.At(t0).linear())));
+    start.translation() = robot.path.At(t0).translation();
+    int imu = 0;
+    wpi::json last;
+    for (int k = 0; k < 90; ++k) {
+      const double t = t0 + k / kFps;
+      for (; imu / 400.0 <= t; ++imu) live.AddImu(robot.Imu(imu / 400.0));
+      last = wpi::json::parse(live.Process(
+          Ns(t), robot.rig.Render(robot.room, robot.path.At(t), false),
+          robot.rig.Render(robot.room, robot.path.At(t), true)));
+      ASSERT_EQ(last.at("status").get<std::string>(), "running");
+    }
+    const double end = t0 + 89 / kFps;
+    const Pose truth = start.inverse() * robot.path.At(end);
+    const auto pose = last.at("pose").get<std::vector<double>>();
+    EXPECT_LT((Vec3(pose[0], pose[1], pose[2]) - truth.translation()).norm(),
+              0.08)
+        << mode;
+    const Mat3 R = Eigen::Quaterniond(pose[3], pose[4], pose[5], pose[6])
+                       .toRotationMatrix();
+    EXPECT_LT(LogSO3(R.transpose() * truth.linear()).norm(), 0.03) << mode;
+    const auto v = last.at("velocity").get<std::vector<double>>();
+    const Vec3 true_v = start.linear().transpose() *
+                        (robot.path.At(end + 0.01).translation() -
+                         robot.path.At(end - 0.01).translation()) /
+                        0.02;
+    EXPECT_LT((Vec3(v[0], v[1], v[2]) - true_v).norm(), 0.2) << mode;
+    EXPECT_EQ(last.at("restarts").get<int>(), 0);
+  }
+}
+
+// A gyro far off its datasheet: raw readings before the device's own
+// correction, or one that was moving while it calibrated itself
+TEST(LiveVioTest, LearnsABiasFarBeyondTheDatasheet) {
+  const Robot robot;
+  wpi::json config = robot.Config("vio");
+  wpi::json file;
+  std::ifstream(kPresets) >> file;
+  for (const auto& p : file.at("presets")) {
+    if (p.at("name") == "pigeon2") config["imu_preset"] = p;
+  }
+  ASSERT_EQ(config["imu_preset"].at("name"), "pigeon2");
+  config["imu_noise_scale"] = 10.0;
+  const Vec3 bias(0.06, -0.05, 0.08);
+  LiveVio live(config.dump());
+  const double t0 = 0.3;
+  const Pose start = robot.path.At(t0);
+  int imu = 0;
+  wpi::json last;
+  double end = t0;
+  for (int k = 0; k < 120; ++k) {
+    const double t = end = t0 + k / kFps;
+    for (; imu / 200.0 <= t; ++imu) {
+      ImuSample s = robot.Imu(imu / 200.0);
+      s.gyro += bias;
+      live.AddImu(s);
+    }
+    last = wpi::json::parse(live.Process(
+        Ns(t), robot.rig.Render(robot.room, robot.path.At(t), false),
+        robot.rig.Render(robot.room, robot.path.At(t), true)));
+  }
+  Pose level = Pose::Identity();
+  level.linear() = ExpSO3(Vec3(0, 0, Yaw(start.linear())));
+  level.translation() = start.translation();
+  const Vec3 truth = (level.inverse() * robot.path.At(end)).translation();
+  const auto pose = last.at("pose").get<std::vector<double>>();
+  EXPECT_LT((Vec3(pose[0], pose[1], pose[2]) - truth).norm(), 0.1);
+  const auto b = last.at("gyroBias").get<std::vector<double>>();
+  EXPECT_LT((Vec3(b[0], b[1], b[2]) - bias).norm(), 0.02);
+  EXPECT_LT(std::abs(last.at("timeOffsetMs").get<double>()), 10.0);
+}
+
+TEST(LiveVioTest, WaitsForTheImuAndForATag) {
+  const Robot robot;
+  const cv::Mat left = robot.rig.Render(robot.room, robot.path.At(0), false);
+  const cv::Mat right = robot.rig.Render(robot.room, robot.path.At(0), true);
+  auto status = [&](LiveVio& live, double t) {
+    return wpi::json::parse(live.Process(Ns(t), left, right))
+        .at("status")
+        .get<std::string>();
+  };
+  wpi::json config = robot.Config("vio");
+  config["tags"] = wpi::json::parse(R"({"size_m": 0.1651, "layout": {"tags": [
+    {"ID": 1, "pose": {"translation": {"x": 1, "y": 2, "z": 1},
+     "rotation": {"quaternion": {"W": 1, "X": 0, "Y": 0, "Z": 0}}}}],
+    "field": {"length": 16, "width": 8}}})");
+  LiveVio live(config.dump());
+  EXPECT_FALSE(live.Ready(Ns(0)));
+  EXPECT_EQ(status(live, 0.05), "waitingForImu");
+  // Too few readings yet to level itself on
+  for (int i = 0; i < 50; ++i) live.AddImu(robot.Imu(i / 400.0));
+  EXPECT_EQ(status(live, 0.1), "waitingForImu");
+  for (int i = 0; i < 100; ++i) live.AddImu(robot.Imu(i / 400.0));
+  EXPECT_TRUE(live.Ready(Ns(0.2)));
+  EXPECT_FALSE(live.Ready(Ns(0.3)));
+  EXPECT_EQ(status(live, 0.2), "waitingForTag");
+}
+
+TEST(LiveVioTest, RefusesWhatCannotWork) {
+  const Robot robot;
+  wpi::json config = robot.Config("vio");
+  auto refused = [](const wpi::json& c) {
+    EXPECT_THROW(LiveVio(c.dump()), std::exception);
+  };
+  wpi::json bad = config;
+  bad["imu_preset"]["outputs"]["raw_accel"] = false;
+  refused(bad);
+  bad = config;
+  bad["left_from_right"][3] = -0.12;  // left and right swapped
+  refused(bad);
+  bad = config;
+  bad["robot_from_camera"][0] = 2.0;
+  refused(bad);
+  bad = config;
+  bad["right"]["width"] = 640;
+  refused(bad);
+  LiveVio live(config.dump());
+  const cv::Mat small(10, 10, CV_8UC1);
+  EXPECT_THROW(live.Process(Ns(0), small, small), std::exception);
+}
+
+TEST(LiveImuCalibrationTest, ReportsAsJson) {
+  const Robot robot;
+  LiveImuCalibration live(robot.Config("vo").dump());
+  live.Process(Ns(0), robot.rig.Render(robot.room, robot.path.At(0), false),
+               robot.rig.Render(robot.room, robot.path.At(0), true));
+  const wpi::json r = wpi::json::parse(live.Solve());
+  EXPECT_FALSE(r.at("ok").get<bool>());
+  EXPECT_FALSE(r.at("problem").get<std::string>().empty());
+}
+
+}  // namespace
+}  // namespace vio

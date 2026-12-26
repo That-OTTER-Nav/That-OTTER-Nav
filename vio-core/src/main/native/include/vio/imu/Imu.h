@@ -83,6 +83,8 @@ struct ImuPreset {
   static std::vector<ImuPreset> LoadAll(const std::string& path);
   // One preset by name; throws std::runtime_error if absent.
   static ImuPreset Load(const std::string& path, const std::string& name);
+  // One entry of a presets file. Throws std::exception as LoadAll does.
+  static ImuPreset FromJson(const std::string& json);
 };
 
 // Deterministic normal samples: the same seed gives the same stream with

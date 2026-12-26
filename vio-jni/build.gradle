@@ -1,0 +1,70 @@
+// vio-jni: JNI bindings that let photon-core run vio-core's live estimator. One native library,
+// viojni, with vio-core linked in, packaged as photon-targeting's are and loaded by LoadJNI.
+
+ext {
+    nativeName = "viojni"
+}
+
+apply plugin: 'cpp'
+apply plugin: 'java-library'
+apply plugin: 'edu.wpi.first.NativeUtils'
+apply plugin: 'org.photonvision.tools.WpilibTools'
+apply plugin: 'edu.wpi.first.GradleJni'
+
+evaluationDependsOn(':vio-core')
+
+ext.licenseFile = file("$rootDir/LICENSE")
+ext.externalLicensesFolder = file("$rootDir/ExternalLicenses")
+apply from: "${rootDir}/shared/config.gradle"
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+// The IMU models the web UI offers: the same file the tests and the replay tool read
+processResources {
+    from("${rootDir}/vio-core/imu-presets.json") {
+        into 'org/photonvision/vio'
+    }
+}
+
+configurations {
+    wpilibNatives
+}
+
+model {
+    components {
+        "${nativeName}"(JniNativeLibrarySpec) {
+            enableCheckTask project.hasProperty('doJniCheck')
+            javaCompileTasks << compileJava
+            jniCrossCompileOptions << JniCrossCompileOptions(nativeUtils.wpi.platforms.roborio)
+            jniCrossCompileOptions << JniCrossCompileOptions(nativeUtils.wpi.platforms.linuxarm32)
+            jniCrossCompileOptions << JniCrossCompileOptions(nativeUtils.wpi.platforms.linuxarm64)
+
+            sources {
+                cpp {
+                    source {
+                        srcDirs 'src/main/native/cpp'
+                        include '**/*.cpp'
+                    }
+                }
+            }
+            binaries.all { binary ->
+                lib project: ':vio-core', library: 'viocore', linkage: 'static'
+                if (binary instanceof SharedLibraryBinarySpec) {
+                    project(':vio-core').ext.useGtsam(binary)
+                }
+            }
+            nativeUtils.useRequiredLibrary(it, "wpiutil_shared")
+            nativeUtils.useRequiredLibrary(it, "wpimath_shared")
+            nativeUtils.useRequiredLibrary(it, "apriltag_shared")
+            nativeUtils.useRequiredLibrary(it, "opencv_shared")
+        }
+    }
+    // Puts the zip for this platform in the wpilibNatives configuration
+    tasks {
+        createComponentZipTasks($.components, [nativeName],
+        "_GROUP_org_photonvision_viojni_ID_viojni-cpp_CLS", Zip, project, includeStandardZipFormat)
+    }
+}
