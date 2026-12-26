@@ -101,7 +101,8 @@ a Kalman filter.</p>
                    + [["<b>Average (geometric)</b>", f"{geo['before']:.3f}", f"{geo['placed']:.3f}", f"<b>{geo['final']:.3f}</b>"]], (1, 2, 3)))
     b.append(f"""<p class="note">Typical is the RMS error. All start without ground truth and are scored from the first tag. The first four are PennCOSYVIO:
 hand-held walks of about 150 m past real tags, with ground truth good to about 10 cm. * EuRoC drone flights with tags drawn into the images at
-exactly known places, so allowing for misplaced tags can only cost accuracy there. One run each; differences of about 0.02 m mean nothing.</p>""")
+exactly known places, so allowing for misplaced tags can only cost accuracy there. One run each; differences of about 0.02 m mean nothing. The last two
+columns include a later fix: recognising a familiar view can no longer place the robot on the field before a tag has. That fault never occurred in these runs.</p>""")
 
     b.append("<h2>1. The rule: only what a robot would have</h2>")
     b.append(fig(F.live_rule(), "Figure 1. What the filter may use at each frame."))
