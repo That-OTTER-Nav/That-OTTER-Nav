@@ -81,6 +81,25 @@ vio::LiveImuCalibration* Calibration(jlong handle) {
   return reinterpret_cast<vio::LiveImuCalibration*>(handle);
 }
 
+vio::LiveRigCalibration* Rig(jlong handle) {
+  return reinterpret_cast<vio::LiveRigCalibration*>(handle);
+}
+
+vio::BoardCorners Corners(JNIEnv* env, jintArray ids, jdoubleArray pixels) {
+  const jsize n = env->GetArrayLength(ids);
+  if (env->GetArrayLength(pixels) != 2 * n) {
+    throw std::invalid_argument("a corner has two pixel values");
+  }
+  std::vector<jint> i(n);
+  std::vector<jdouble> v(2 * n);
+  env->GetIntArrayRegion(ids, 0, n, i.data());
+  env->GetDoubleArrayRegion(pixels, 0, 2 * n, v.data());
+  vio::BoardCorners out;
+  out.ids.assign(i.begin(), i.end());
+  for (jsize k = 0; k < n; ++k) out.pixels.emplace_back(v[2 * k], v[2 * k + 1]);
+  return out;
+}
+
 }  // namespace
 
 extern "C" {
@@ -184,6 +203,53 @@ Java_org_photonvision_vio_VioJNI_solveCalibration
 {
   return Guard(env, [&] {
     return env->NewStringUTF(Calibration(handle)->Solve().c_str());
+  });
+}
+
+JNIEXPORT jlong JNICALL
+Java_org_photonvision_vio_VioJNI_createRig
+  (JNIEnv* env, jclass, jstring config)
+{
+  return Guard(env, [&] {
+    return reinterpret_cast<jlong>(
+        new vio::LiveRigCalibration(ToString(env, config)));
+  });
+}
+
+JNIEXPORT void JNICALL
+Java_org_photonvision_vio_VioJNI_destroyRig
+  (JNIEnv*, jclass, jlong handle)
+{
+  delete Rig(handle);
+}
+
+JNIEXPORT void JNICALL
+Java_org_photonvision_vio_VioJNI_addRigImu
+  (JNIEnv* env, jclass, jlong handle, jlongArray times, jdoubleArray values)
+{
+  AddImu(env, Rig(handle), times, values);
+}
+
+JNIEXPORT jstring JNICALL
+Java_org_photonvision_vio_VioJNI_addRigViews
+  (JNIEnv* env, jclass, jlong handle, jlong stamp, jintArray leftIds,
+   jdoubleArray leftPixels, jintArray rightIds, jdoubleArray rightPixels)
+{
+  return Guard(env, [&] {
+    return env->NewStringUTF(Rig(handle)
+                                 ->AddViews(stamp,
+                                            Corners(env, leftIds, leftPixels),
+                                            Corners(env, rightIds, rightPixels))
+                                 .c_str());
+  });
+}
+
+JNIEXPORT jstring JNICALL
+Java_org_photonvision_vio_VioJNI_solveRig
+  (JNIEnv* env, jclass, jlong handle)
+{
+  return Guard(env, [&] {
+    return env->NewStringUTF(Rig(handle)->Solve().c_str());
   });
 }
 

@@ -109,14 +109,19 @@ public class StereoCalibratorTest {
         return out;
     }
 
-    private static Mat[] pair(double[] turn, double[] at) {
+    /**
+     * The board's center at a place and turn (axis times angle) in the left camera's optical frame.
+     */
+    static Mat[] pair(double[] turn, double[] at) {
         Mat r = rotation(turn);
         Mat between = rotation(TURN);
         var r2 = new Mat();
         Core.gemm(between, r, 1, new Mat(), 0, r2);
         var t2 = SHIFT.clone();
         for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) t2[i] += between.get(i, j)[0] * at[j];
-        return new Mat[] {picture(r, at, LEFT), picture(r2, t2, RIGHT)};
+        var out = new Mat[] {picture(r, at, LEFT), picture(r2, t2, RIGHT)};
+        for (var m : List.of(r, between, r2)) m.release();
+        return out;
     }
 
     /** Ten pairs of pictures, with the board held differently in each. */

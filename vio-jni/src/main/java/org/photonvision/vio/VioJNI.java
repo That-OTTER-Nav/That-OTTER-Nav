@@ -48,4 +48,21 @@ final class VioJNI {
     static native void processCalibration(long handle, long stampNanos, long leftMat, long rightMat);
 
     static native String solveCalibration(long handle);
+
+    static native long createRig(String config);
+
+    static native void destroyRig(long handle);
+
+    static native void addRigImu(long handle, long[] timesNanos, double[] values);
+
+    /** ids: OpenCV's ChArUco corner ids; pixels: x and y for each */
+    static native String addRigViews(
+            long handle,
+            long stampNanos,
+            int[] leftIds,
+            double[] leftPixels,
+            int[] rightIds,
+            double[] rightPixels);
+
+    static native String solveRig(long handle);
 }

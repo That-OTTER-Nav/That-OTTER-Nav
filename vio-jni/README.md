@@ -1,6 +1,6 @@
 # vio-jni
 
-Runs [vio-core](../vio-core)'s estimator inside the PhotonVision server. One native library, `viojni`, with vio-core linked in; two Java classes, `LiveVio` and `LiveImuCalibration`, that take their configuration and give their results as JSON (described in [LiveVio.h](../vio-core/src/main/native/include/vio/live/LiveVio.h)).
+Runs [vio-core](../vio-core)'s estimator inside the PhotonVision server. One native library, `viojni`, with vio-core linked in; three Java classes, `LiveVio`, `LiveImuCalibration` and `LiveRigCalibration`, that take their configuration and give their results as JSON (described in [LiveVio.h](../vio-core/src/main/native/include/vio/live/LiveVio.h)).
 
 The server side is in `photon-core`, package `org.photonvision.vision.vio`, and the page is **VIO** in the web UI.
 
@@ -16,15 +16,39 @@ If the library is missing or does not load, the server runs as usual and the VIO
 
 ## Setting up
 
+### Where to mount the cameras
+
+From a [study in simulation](../devTools/placement/README.md), not checked on a real robot:
+
+- About 20 cm apart. Closer than that is less accurate, and farther apart brought no clear gain.
+- Lenses of 70° to 100° across the image. Without an IMU, 100° to 120°.
+- Level to about 10° up. At 30° up the cameras saw AprilTags about half as often.
+- At any height with a free view, on a stiff plate that holds both cameras.
+
+### Steps
+
 1. Calibrate each camera by itself on the **Camera** page, both at the same resolution.
 2. On the **VIO** page, choose the left and right camera, enter where the left one sits on the robot, and save.
 3. **Stereo calibration:** take 8 or more snapshots of a calibration board that both cameras see. A row error below 0.5 px is good.
 4. With an IMU: choose its model, enter the distances from the IMU to the left camera, and have robot code send its readings ([below](#robot-code)), or [connect it to the device](#an-imu-connected-to-the-device). Then run the **IMU calibration**, which finds the angles and the time offset while you turn the robot about all three axes.
+   Steps 3 and 4 can be done in one go, without measuring the distances, with the [rig calibration](#rig-calibration).
 5. Switch on **Estimate the robot's position**. Keep the robot still while it starts.
 
 The two cameras have to take their images at the same moment. Pairs farther apart than the limit on the page are not used.
 
 The "repeatability" the IMU calibration shows is how well its measurements agree with each other. On EuRoC recordings the angles were 0.1 to 0.25 degrees from the dataset's own calibration, more than the repeatability figure suggests.
+
+### Rig calibration
+
+One recording of a ChArUco board gives the right camera's place next to the left one and, with an IMU, the left camera's place on the IMU (distances as well as angles) and the time offset, much as Kalibr does. Each camera's own calibration still comes first.
+
+1. Fix the board in place, 0.5 to 1 m from the cameras, and press **Start Recording**. VIO pauses.
+2. For about 30 s, tilt, turn and shift the robot smoothly but briskly, with the board in both images. If the robot is too heavy, take off the cameras and the IMU together, on the part that holds them.
+3. Press **Finish Recording**, compare the numbers with the robot, then **Use These Values**.
+
+Each number comes with its uncertainty (1 sigma). A motion can leave something open: a robot that only drives and turns doesn't show how high the camera is above the IMU. Such a distance keeps the value it had, and the page says so. If the camera's direction stays open, there is no IMU result.
+
+In simulated recordings of 30 s with 0.2 px of corner noise and the presets' IMU errors, the camera came out within 7 mm and 0.1° of the truth on the IMU, the time offset within 0.1 ms, and the right camera within 0.1 mm. Real recordings have not been tried yet.
 
 ## Robot code
 

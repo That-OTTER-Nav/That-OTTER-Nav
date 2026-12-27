@@ -17,6 +17,8 @@ const state = computed<{ text: string; color: string; icon: string }>(() => {
       return { text: "Calibrating the cameras", color: "primary", icon: "mdi-checkerboard" };
     case "IMU_CALIBRATION":
       return { text: "Calibrating the IMU", color: "primary", icon: "mdi-axis-arrow" };
+    case "RIG_CALIBRATION":
+      return { text: "Calibrating the rig", color: "primary", icon: "mdi-axis-arrow" };
     case "RUNNING":
       break;
     default:

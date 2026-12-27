@@ -17,7 +17,6 @@
 
 package org.photonvision.vision.vio;
 
-import edu.wpi.first.math.Pair;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -30,10 +29,8 @@ import org.opencv.core.Point;
 import org.opencv.core.Point3;
 import org.opencv.core.Size;
 import org.opencv.core.TermCriteria;
-import org.opencv.imgproc.Imgproc;
 import org.photonvision.vision.calibration.CameraCalibrationCoefficients;
 import org.photonvision.vision.frame.FrameDivisor;
-import org.photonvision.vision.pipe.impl.FindBoardCornersPipe;
 import org.photonvision.vision.pipe.impl.FindBoardCornersPipe.FindCornersPipeParams;
 import org.photonvision.vision.pipeline.UICalibrationData;
 
@@ -82,25 +79,33 @@ public class StereoCalibrator implements AutoCloseable {
         }
     }
 
-    private record Snapshot(Point3[] board, Point[] left, Point[] right) {}
+    record Snapshot(Point3[] board, Point[] left, Point[] right) {}
 
     private final FindCornersPipeParams params;
-    private final FindBoardCornersPipe leftPipe = new FindBoardCornersPipe();
-    private final FindBoardCornersPipe rightPipe = new FindBoardCornersPipe();
+    private final BoardFinder leftFinder, rightFinder;
     private final List<Snapshot> snapshots = new ArrayList<>();
     private Point[] lastLeft, lastRight;
     private Snapshot current;
 
     public StereoCalibrator(FindCornersPipeParams params) {
         this.params = params;
-        leftPipe.setParams(params);
-        rightPipe.setParams(params);
+        leftFinder = new BoardFinder(params);
+        rightFinder = new BoardFinder(params);
     }
 
     /** Looks for the board in a pair of grayscale images. */
     public View look(Mat left, Mat right) {
-        var l = find(leftPipe, left);
-        var r = find(rightPipe, right);
+        var l = leftFinder.find(left);
+        var r = rightFinder.find(right);
+        boolean steady = steady(lastLeft, l) && steady(lastRight, r);
+        lastLeft = l;
+        lastRight = r;
+        current = common(params, l, r);
+        return new View(count(l), count(r), current.board.length, steady);
+    }
+
+    /** The corners that both cameras see. */
+    static Snapshot common(FindCornersPipeParams params, Point[] l, Point[] r) {
         var board = new ArrayList<Point3>();
         var ls = new ArrayList<Point>();
         var rs = new ArrayList<Point>();
@@ -112,13 +117,8 @@ public class StereoCalibrator implements AutoCloseable {
             ls.add(l[i]);
             rs.add(r[i]);
         }
-        boolean steady = steady(lastLeft, l) && steady(lastRight, r);
-        lastLeft = l;
-        lastRight = r;
-        current =
-                new Snapshot(
-                        board.toArray(new Point3[0]), ls.toArray(new Point[0]), rs.toArray(new Point[0]));
-        return new View(count(l), count(r), ls.size(), steady);
+        return new Snapshot(
+                board.toArray(new Point3[0]), ls.toArray(new Point[0]), rs.toArray(new Point[0]));
     }
 
     /** Keeps the pair {@link #look} saw last. */
@@ -136,27 +136,6 @@ public class StereoCalibrator implements AutoCloseable {
 
     public void removeLast() {
         if (!snapshots.isEmpty()) snapshots.remove(snapshots.size() - 1);
-    }
-
-    private Point[] find(FindBoardCornersPipe pipe, Mat gray) {
-        var out = new Point[(params.boardWidth() - 1) * (params.boardHeight() - 1)];
-        var in = new Mat();
-        var drawn = new Mat();
-        // The pipe takes color and draws on its output
-        Imgproc.cvtColor(gray, in, Imgproc.COLOR_GRAY2BGR);
-        in.copyTo(drawn);
-        var result = pipe.run(Pair.of(in, drawn)).output;
-        if (result != null) {
-            var points = result.imagePoints.toArray();
-            var levels = result.levels.toArray();
-            for (int i = 0; i < out.length && i < points.length; i++) {
-                if (levels[i] >= 0) out[i] = points[i];
-            }
-            result.release();
-        }
-        in.release();
-        drawn.release();
-        return out;
     }
 
     private static int count(Point[] points) {
@@ -210,6 +189,17 @@ public class StereoCalibrator implements AutoCloseable {
             }
         }
         m[15] = 1;
+        return describe(m, used, left, right, size, solution.rms);
+    }
+
+    /**
+     * What the settings keep of a solution.
+     *
+     * @param m right to left optical frame, 4x4, row by row
+     * @throws IllegalStateException with a message for the user, if the cameras cannot sit like that
+     */
+    static VioSettings.StereoCalibration describe(
+            double[] m, List<Snapshot> used, Lens left, Lens right, Size size, double rms) {
         double x = m[3], y = m[7], z = m[11];
         double baseline = Math.sqrt(x * x + y * y + z * z);
         if (Math.abs(x) < 0.8 * baseline) {
@@ -228,8 +218,8 @@ public class StereoCalibrator implements AutoCloseable {
         out.rightIntrinsics = right.intrinsics();
         out.leftFromRight = m;
         out.baselineMeters = baseline;
-        out.rmsPixels = solution.rms;
-        out.rowErrorPixels = rowError(used, left, right, size, solution);
+        out.rmsPixels = rms;
+        out.rowErrorPixels = rowError(used, left, right, size, m);
         out.snapshots = used.size();
         return out;
     }
@@ -287,13 +277,20 @@ public class StereoCalibrator implements AutoCloseable {
     }
 
     private static double rowError(
-            List<Snapshot> snapshots, Lens left, Lens right, Size size, Solution s) {
+            List<Snapshot> snapshots, Lens left, Lens right, Size size, double[] leftFromRight) {
         Mat K1 = left.matrix(), D1 = left.distortionMat();
         Mat K2 = right.matrix(), D2 = right.distortionMat();
         var R = new Mat(3, 3, CvType.CV_64F);
         var T = new Mat(3, 1, CvType.CV_64F);
-        R.put(0, 0, s.R);
-        T.put(0, 0, s.T);
+        // OpenCV's is left to right: the inverse
+        for (int i = 0; i < 3; i++) {
+            double t = 0;
+            for (int j = 0; j < 3; j++) {
+                R.put(i, j, leftFromRight[4 * j + i]);
+                t -= leftFromRight[4 * j + i] * leftFromRight[4 * j + 3];
+            }
+            T.put(i, 0, t);
+        }
         Mat R1 = new Mat(), R2 = new Mat(), P1 = new Mat(), P2 = new Mat(), Q = new Mat();
         Calib3d.stereoRectify(
                 K1, D1, K2, D2, size, R, T, R1, R2, P1, P2, Q, Calib3d.CALIB_ZERO_DISPARITY, 0);

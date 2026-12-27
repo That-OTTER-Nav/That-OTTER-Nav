@@ -66,9 +66,8 @@ import org.photonvision.vision.stereo.TimestampedFrame;
  *
  * <p>The cameras keep running their own pipelines. Each one's vision thread hands a grayscale copy
  * of every frame to {@link #onFrame}; frames taken at the same time are paired, and one thread of
- * our own runs the estimator, or one of the two calibrations, on the pairs. If it falls behind,
- * pairs are dropped, oldest first. Results go to NetworkTables ({@link VioPublisher}) and the web
- * UI.
+ * our own runs the estimator, or one of the calibrations, on the pairs. If it falls behind, pairs
+ * are dropped, oldest first. Results go to NetworkTables ({@link VioPublisher}) and the web UI.
  */
 public class VioManager {
     private static final Logger logger = new Logger(VioManager.class, LogGroup.VisionModule);
@@ -84,7 +83,13 @@ public class VioManager {
         OFF,
         RUNNING,
         STEREO_CALIBRATION,
-        IMU_CALIBRATION
+        IMU_CALIBRATION,
+        /** Both at once, and the IMU's distance from the camera: {@link RigCalibration}. */
+        RIG_CALIBRATION;
+
+        boolean calibrates() {
+            return this != OFF && this != RUNNING;
+        }
     }
 
     /** Readings from before a recording that go into it: the estimator levels itself on 0.2 s. */
@@ -112,6 +117,7 @@ public class VioManager {
     private volatile StereoSynchronizer<Image> sync;
     private volatile LiveVio vio;
     private volatile LiveImuCalibration imuCalibration;
+    private volatile RigCalibration rigCalibration;
     // The latest recording; it stays here after it has ended
     private volatile VioRecorder recorder;
     private final ArrayDeque<ImuReadings> recentImu = new ArrayDeque<>();
@@ -127,6 +133,7 @@ public class VioManager {
     private FieldPoseTopic fieldPoses;
     private FieldPose fieldPose; // for the next pair
     private VioPublisher publisher;
+    private FindCornersPipeParams board;
     private StereoCalibrator stereoCalibrator;
     private StereoCalibrator.View boardView;
     private StereoCalibrator.Lens leftLens, rightLens;
@@ -211,12 +218,10 @@ public class VioManager {
             var old = settings();
             s.stereo = old.stereo;
             s.imuCalibration = old.imuCalibration;
-            boolean calibrating =
-                    activity == Activity.STEREO_CALIBRATION || activity == Activity.IMU_CALIBRATION;
             boolean camerasChanged =
                     !s.leftCamera.equals(old.leftCamera) || !s.rightCamera.equals(old.rightCamera);
             save(s);
-            if (calibrating && !camerasChanged) return;
+            if (activity.calibrates() && !camerasChanged) return;
             setActivity(s.enabled ? Activity.RUNNING : Activity.OFF);
         }
     }
@@ -305,9 +310,45 @@ public class VioManager {
         }
     }
 
+    /** With the IMU too, if the settings use one. */
+    public void startRigCalibration(UICalibrationData data) {
+        var params = StereoCalibrator.boardFrom(data);
+        if (data.boardType != UICalibrationData.BoardType.CHARUCOBOARD) {
+            throw new IllegalArgumentException("The rig calibration needs a ChArUco board.");
+        }
+        synchronized (lock) {
+            requireCameras();
+            setActivity(Activity.RIG_CALIBRATION, params);
+        }
+    }
+
+    /** Ends the recording. The result comes some seconds later, in the status. */
+    public void finishRigCalibration() {
+        synchronized (lock) {
+            require(Activity.RIG_CALIBRATION);
+            if (rigCalibration == null) {
+                throw new IllegalStateException(error != null ? error : "No images have arrived yet.");
+            }
+            rigCalibration.finish();
+            publishStatus();
+        }
+    }
+
+    /** Saves the result. */
+    public void applyRigCalibration() {
+        synchronized (lock) {
+            require(Activity.RIG_CALIBRATION);
+            if (rigCalibration == null) throw new IllegalStateException("There is no result yet.");
+            var s = settings();
+            rigCalibration.apply(s);
+            save(s);
+            setActivity(s.enabled ? Activity.RUNNING : Activity.OFF);
+        }
+    }
+
     public void cancelCalibration() {
         synchronized (lock) {
-            if (activity == Activity.STEREO_CALIBRATION || activity == Activity.IMU_CALIBRATION) {
+            if (activity.calibrates()) {
                 setActivity(settings().enabled ? Activity.RUNNING : Activity.OFF);
             }
         }
@@ -489,6 +530,8 @@ public class VioManager {
         if (v != null) v.addImu(timesNanos, values);
         var c = imuCalibration;
         if (c != null) c.addImu(timesNanos, values);
+        var g = rigCalibration;
+        if (g != null) g.addImu(timesNanos, values);
         synchronized (recentImu) {
             recentImu.add(new ImuReadings(timesNanos, values));
             long old = timesNanos[timesNanos.length - 1] - RECENT_IMU_NANOS;
@@ -530,7 +573,7 @@ public class VioManager {
     }
 
     /**
-     * @param board the calibration board, for the stereo calibration
+     * @param board the calibration board, for the calibrations that use one
      */
     private void setActivity(Activity next, FindCornersPipeParams board) {
         if (unavailable != null) next = Activity.OFF;
@@ -547,6 +590,7 @@ public class VioManager {
             for (var p = pairs.poll(); p != null; p = pairs.poll()) release(p);
         }
         closeEstimators();
+        this.board = board;
         if (stereoCalibrator != null) stereoCalibrator.close();
         stereoCalibrator = next == Activity.STEREO_CALIBRATION ? new StereoCalibrator(board) : null;
         boardView = null;
@@ -603,6 +647,9 @@ public class VioManager {
         var c = imuCalibration;
         imuCalibration = null;
         if (c != null) c.close();
+        var g = rigCalibration;
+        rigCalibration = null;
+        if (g != null) g.close();
     }
 
     private void run() {
@@ -714,6 +761,12 @@ public class VioManager {
                 }
                 imuCalibration.process(stamp, left.gray.nativeObj, right.gray.nativeObj);
                 if (MathUtils.wpiNanoTime() - lastSolve > SOLVE_PERIOD_NANOS) solveImu();
+            }
+            case RIG_CALIBRATION -> {
+                if (rigCalibration == null) {
+                    rigCalibration = new RigCalibration(settings(), board, leftLens, rightLens, imageSize);
+                }
+                rigCalibration.add(stamp, left.gray, right.gray);
             }
             case OFF -> {}
         }
@@ -831,6 +884,9 @@ public class VioManager {
                     c.put("usable", boardView.usable());
                 }
                 out.put("stereo", c);
+            }
+            if (activity == Activity.RIG_CALIBRATION && rigCalibration != null) {
+                out.put("rig", rigCalibration.status());
             }
             if (activity == Activity.IMU_CALIBRATION && imuResult != null) {
                 var c = VioConfigJson.toMap(imuResult);

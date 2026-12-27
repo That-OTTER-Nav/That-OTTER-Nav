@@ -23,6 +23,7 @@
 
 #include <opencv2/core.hpp>
 
+#include "vio/calib/RigCalibrator.h"
 #include "vio/imu/Imu.h"
 #include "vio/math/Se3.h"
 
@@ -103,6 +104,41 @@ class LiveImuCalibration {
   //  camera axes), "timeOffsetMs", "timeOffsetSigmaMs", "rotationSigmaDeg",
   //  "gyroBias", "gyroScale", "residualDegPerSec", "motions",
   //  "turnedDeg": [pitch, yaw, roll] of the camera}
+  std::string Solve() const;
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+// Finding from one recording of a ChArUco board, which stands still while the
+// rig moves, how the right camera sits next to the left one and, with an IMU,
+// where the left camera sits on it (RigCalibrator). Configuration, as above:
+//   {"left", "right", "board": {"width", "height" (squares), "square_m"},
+//    "imu_preset", "imu_from_camera": the best guess before}
+// The last two are left out for the cameras alone.
+class LiveRigCalibration {
+ public:
+  // Throws std::exception, with a message for the user
+  explicit LiveRigCalibration(const std::string& config_json);
+  ~LiveRigCalibration();
+
+  void AddImu(const ImuSample& sample);
+  // The board's inner corners in an image pair, in time order, by OpenCV's
+  // ChArUco ids. Returns
+  //   {"leftUsable", "rightUsable", "views": left images for the IMU so far,
+  //    "stereoViews": places both cameras saw the board from,
+  //    "turnedDeg": about each of the IMU's axes, back and forth}
+  std::string AddViews(int64_t stamp_ns, const BoardCorners& left,
+                       const BoardCorners& right);
+  // Takes seconds. Either part is null if it could not be found:
+  //   {"stereo": {"leftFromRight": 16 numbers, optical frames, "rmsPixels",
+  //               "views", "positionSigma" (m), "rotationSigmaDeg": along the
+  //               left camera's WPILib axes},
+  //    "imu": {"position", "rotation": [qw, qx, qy, qz] (IMU from camera,
+  //            WPILib camera axes), "positionSigma" (m), "rotationSigmaDeg":
+  //            along the IMU's axes, "timeOffsetMs", "timeOffsetSigmaMs",
+  //            "views"}}
   std::string Solve() const;
 
  private:

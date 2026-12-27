@@ -104,6 +104,23 @@ public class VioRequestHandler {
         handle(ctx, "IMU calibration saved.", () -> VioManager.getInstance().finishImuCalibration());
     }
 
+    public static void onRigStart(Context ctx) {
+        handle(
+                ctx,
+                "Rig calibration started.",
+                () ->
+                        VioManager.getInstance()
+                                .startRigCalibration(mapper.readValue(ctx.body(), UICalibrationData.class)));
+    }
+
+    public static void onRigFinish(Context ctx) {
+        handle(ctx, null, () -> VioManager.getInstance().finishRigCalibration());
+    }
+
+    public static void onRigApply(Context ctx) {
+        handle(ctx, "Rig calibration saved.", () -> VioManager.getInstance().applyRigCalibration());
+    }
+
     public static void onCalibrationCancel(Context ctx) {
         handle(ctx, null, () -> VioManager.getInstance().cancelCalibration());
     }

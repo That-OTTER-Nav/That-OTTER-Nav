@@ -13,6 +13,7 @@ C++ stereo visual(-inertial) odometry library. Planned in [PLAN.md](../PLAN.md),
 | `vio/StereoOdometry.h`, `vio/frontend/`, `vio/motion/` | Stereo VO (mode a): FAST + KLT tracking, stereo matching, PnP with covariance |
 | `vio/backend/SlidingWindowBA.h` | Optional sliding-window bundle adjustment (GTSAM), off by default |
 | `vio/imu/Imu.h`, [imu-presets.json](imu-presets.json) | IMU device presets (SystemCore, Pigeon, navX, Canandgyro, ADI, Pinpoint) and simulator |
+| `vio/calib/` | Where the cameras and the IMU sit: `CameraImuCalibrator` from turning, `RigCalibrator` from a ChArUco board |
 | `vio/fusion/Fusion.h` | `Eskf` (mode b), `PoseFilter` (mode a, heading-only IMUs), AprilTag field-pose updates |
 | `vio/fusion/VisionMeasurement.h` | Mode c output |
 | `vio/transport/ImuTransport.h` | IMU wire format, sample buffer, clock-offset estimate |

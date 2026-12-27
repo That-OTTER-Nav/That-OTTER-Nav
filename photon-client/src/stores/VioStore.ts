@@ -3,7 +3,7 @@ import axios from "axios";
 import { useStateStore } from "@/stores/StateStore";
 import { appendToPath } from "@/lib/VioUtils";
 import type { VioDescription, VioImuPreset, VioRecording, VioSettings, VioStatus } from "@/types/VioTypes";
-import type { CalibrationBoardTypes, CalibrationTagFamilies } from "@/types/SettingTypes";
+import { CalibrationBoardTypes, CalibrationTagFamilies } from "@/types/SettingTypes";
 
 export interface VioCalibrationBoard {
   patternWidth: number;
@@ -25,6 +25,8 @@ interface VioStore {
   path: [number, number][];
   /** Finished recordings on the device, newest first */
   recordings: VioRecording[];
+  /** The board the calibrations use */
+  board: VioCalibrationBoard;
 }
 
 export const useVioStore = defineStore("vio", {
@@ -34,11 +36,20 @@ export const useVioStore = defineStore("vio", {
     unavailable: null,
     status: undefined,
     path: [],
-    recordings: []
+    recordings: [],
+    board: {
+      patternWidth: 8,
+      patternHeight: 8,
+      squareSizeIn: 1,
+      markerSizeIn: 0.75,
+      boardType: CalibrationBoardTypes.Charuco,
+      tagFamily: CalibrationTagFamilies.Dict_4X4_1000,
+      useOldPattern: false
+    }
   }),
   getters: {
     calibrating(): boolean {
-      return this.status?.activity === "STEREO_CALIBRATION" || this.status?.activity === "IMU_CALIBRATION";
+      return this.status !== undefined && this.status.activity.endsWith("_CALIBRATION");
     }
   },
   actions: {
