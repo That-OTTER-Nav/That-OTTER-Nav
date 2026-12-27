@@ -83,11 +83,13 @@ public class VioPublisherTest {
             stdDevs.readQueue();
             velocity.readQueue();
             onField.readQueue();
-            publisher.frame(VioConfigJson.read(json.replace("" + micros, "" + (micros + 20_000))));
-            assertEquals(micros + 20_000, pose.readQueue()[0].timestamp);
-            assertEquals(micros + 20_000, stdDevs.readQueue()[0].timestamp);
-            assertEquals(micros + 20_000, velocity.readQueue()[0].timestamp);
-            assertEquals(micros + 20_000, onField.readQueue()[0].timestamp);
+            // Not older than what notOnField sent, or NetworkTables leaves it out
+            long later = NetworkTablesJNI.now();
+            publisher.frame(VioConfigJson.read(json.replace("" + micros, "" + later)));
+            assertEquals(later, pose.readQueue()[0].timestamp);
+            assertEquals(later, stdDevs.readQueue()[0].timestamp);
+            assertEquals(later, velocity.readQueue()[0].timestamp);
+            assertEquals(later, onField.readQueue()[0].timestamp);
         } finally {
             nt.close();
         }
