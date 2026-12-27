@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "placement"
+version = "0"
+description = "Experiment: where a stereo pair for VIO should sit on an FRC robot"
+requires-python = ">=3.12"
+dependencies = ["numpy", "scipy", "opencv-python", "robotpy-apriltag"]
+
+[tool.setuptools]
+packages = ["placement"]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "../sim", "../bench"]
