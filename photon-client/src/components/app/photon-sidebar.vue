@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useSettingsStore } from "@/stores/settings/GeneralSettingsStore";
 import { useStateStore } from "@/stores/StateStore";
 import { useCameraSettingsStore } from "@/stores/settings/CameraSettingsStore";
 import { useRoute } from "vue-router";
 import { useDisplay, useTheme } from "vuetify";
 import { toggleTheme } from "@/lib/ThemeManager";
+import AboutDialog from "@/components/app/AboutDialog.vue";
 
 const compact = computed<boolean>({
   get: () => {
@@ -18,6 +19,7 @@ const compact = computed<boolean>({
 const { mdAndUp } = useDisplay();
 
 const theme = useTheme();
+const showAbout = ref(false);
 
 const renderCompact = computed<boolean>(() => compact.value || !mdAndUp.value);
 </script>
@@ -25,10 +27,15 @@ const renderCompact = computed<boolean>(() => compact.value || !mdAndUp.value);
 <template>
   <v-navigation-drawer permanent :rail="renderCompact" color="sidebar">
     <v-list nav color="primary">
-      <v-list-item class="pr-0 pl-0" style="display: flex; justify-content: center">
+      <v-list-item
+        class="pr-0 pl-0"
+        style="display: flex; justify-content: center"
+        aria-label="About That OTTER Nav"
+        @click="showAbout = true"
+      >
         <template #prepend>
-          <img v-if="!renderCompact" class="logo" src="@/assets/images/logoLarge.svg" alt="large logo" />
-          <img v-else class="logo" src="@/assets/images/logoSmallTransparent.svg" alt="small logo" />
+          <img v-if="!renderCompact" class="logo" src="@/assets/images/logoLarge.svg" alt="That OTTER Nav" />
+          <img v-else class="logo" src="@/assets/images/logoSmallTransparent.svg" alt="That OTTER Nav" />
         </template>
       </v-list-item>
 
@@ -132,8 +139,12 @@ const renderCompact = computed<boolean>(() => compact.value || !mdAndUp.value);
           </v-list-item-title>
         </v-list-item>
       </v-list>
+      <p v-show="!renderCompact" class="credit">
+        Built on <a href="https://photonvision.org" target="_blank" rel="noopener">PhotonVision</a>
+      </p>
     </template>
   </v-navigation-drawer>
+  <about-dialog v-model="showAbout" />
 </template>
 
 <style scoped>
@@ -154,6 +165,16 @@ const renderCompact = computed<boolean>(() => compact.value || !mdAndUp.value);
   width: 100%;
   height: 70px;
   object-fit: contain;
+}
+
+.credit {
+  padding: 0 16px 12px;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.credit a {
+  color: inherit;
 }
 
 .cameraicon {

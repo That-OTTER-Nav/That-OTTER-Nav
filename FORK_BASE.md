@@ -1,6 +1,6 @@
 # Fork base
 
-photonvision-vio is a **hard fork** of [PhotonVision](https://github.com/PhotonVision/photonvision). It does not track upstream: there is no `upstream` remote, and upstream changes are brought in only by deliberate cherry-pick.
+That OTTER Nav (this repository, photonvision-vio) is a **hard fork** of [PhotonVision](https://github.com/PhotonVision/photonvision). It does not track upstream: there is no `upstream` remote, and upstream changes are brought in only by deliberate cherry-pick.
 
 | | |
 |---|---|
@@ -26,7 +26,9 @@ git cherry-pick -x <commit>
 | Area | Change |
 |---|---|
 | `.github/workflows/*` | Steps that publish to PhotonVision's infrastructure (docs and website rsync, demo, PyPI) are guarded with `github.repository == 'PhotonVision/photonvision'`, matching upstream's own release job. Docker builds use `$GITHUB_WORKSPACE` instead of a hardcoded `/__w/photonvision/photonvision`. |
-| `README.md` | Fork notice added at the top. |
+| `README.md` | Introduces That OTTER Nav and credits PhotonVision; upstream's introduction, badge and invitations are removed. |
+| `photon-client`: logos, favicon, page title, `plugins/vuetify.ts` (colors), `photon-sidebar.vue`, `AboutDialog.vue` (new), and the name in messages | **Rebrand to That OTTER Nav.** Names that robot code, devices or updates depend on stay: packages, PhotonLib, NetworkTables, hostname, release files. `docs/` and `website/` are upstream's and unchanged. |
+| `photon-server/.../Main.java`, `RequestHandler.java` | The new name in the start-up line and the update message. |
 | `build.gradle` | The base tag pins development snapshots that PhotonVision has since deleted from maven.photonvision.org, so the tag no longer builds. These now point at the nearest releases: `rknnVersion` `dev-v2026.0.1-1-g89b2888` → `v2026.0.1`, `rubikVersion` `dev-v2026.0.1-4-g13d6279` → `v2026.0.1`, `mrcalVersion` `dev-v2026.0.0-1-g239d80e` → `v2026.0.0`. Spotless also excludes `**/.venv/**`, so a local Python venv (e.g. `photon-lib/py/.venv` for pytest) isn't format-checked. |
 | `shared/common.gradle` | Test task: the `photonvision.updateGolden` system property (set by `-PupdateGolden`), `test-resources/golden/` declared as a test input, and the test task never up to date in update mode. Used by the golden-output tests. |
 | `photon-client/pnpm-workspace.yaml` | Added, copied from upstream `main`. It lets the build scripts of `@parcel/watcher`, `core-js` and `vue-demi` run. Without it, current pnpm 10.x stops with `ERR_PNPM_IGNORED_BUILDS`. |

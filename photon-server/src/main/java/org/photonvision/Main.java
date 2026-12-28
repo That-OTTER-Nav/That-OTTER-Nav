@@ -275,7 +275,7 @@ public class Main {
         logger.info("Logging initialized in debug mode.");
 
         logger.info(
-                "Starting PhotonVision version "
+                "Starting That OTTER Nav (built on PhotonVision) version "
                         + PhotonVersion.versionString
                         + " on platform "
                         + Platform.getPlatformName()

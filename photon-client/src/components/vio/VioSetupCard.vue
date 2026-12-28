@@ -105,7 +105,7 @@ const undo = () => {
         <pv-select
           v-model="draft.imuSource"
           label="IMU Connected To"
-          tooltip="The robot controller, whose code sends the readings, or the device PhotonVision runs on. The latter needs a Linux driver for the IMU (Industrial I/O)."
+          tooltip="The robot controller, whose code sends the readings, or the device That OTTER Nav runs on. The latter needs a Linux driver for the IMU (Industrial I/O)."
           :select-cols="8"
           :items="[
             { name: 'Robot controller', value: 'ROBOT' },

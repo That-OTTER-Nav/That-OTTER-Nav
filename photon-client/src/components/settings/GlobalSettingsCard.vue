@@ -264,7 +264,7 @@ watchEffect(() => {
             useSettingsStore().network.networkingDisabled
           "
           :select-cols="12 - 4"
-          tooltip="Name of the interface PhotonVision should manage the IP address of"
+          tooltip="Name of the interface That OTTER Nav should manage the IP address of"
           :items="useSettingsStore().networkInterfaceNames"
         />
         <v-alert

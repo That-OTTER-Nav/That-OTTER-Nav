@@ -14,7 +14,7 @@ import { metricsHistorySnapshot } from "@/stores/settings/GeneralSettingsStore";
 const theme = useTheme();
 
 const restartProgram = async () => {
-  if (await axiosPost("/utils/restartProgram", "restart PhotonVision")) {
+  if (await axiosPost("/utils/restartProgram", "restart That OTTER Nav")) {
     forceReloadPage();
   }
 };
@@ -72,7 +72,7 @@ const handleOfflineUpdateRequest = async () => {
   } else if (!versionMatch && !dev) {
     offlineUpdateDialog.value = {
       show: true,
-      confirmString: `You are attempting to update from PhotonVision ${currentVersion} on image ${useSettingsStore().general.imageVersion} to ${version} from a different FRC year. These versions may be incompatible. Are you sure you want to proceed?`
+      confirmString: `You are attempting to update from That OTTER Nav ${currentVersion} on image ${useSettingsStore().general.imageVersion} to ${version} from a different FRC year. These versions may be incompatible. Are you sure you want to proceed?`
     };
   } else if (versionMatch && dev) {
     offlineUpdateDialog.value = {
@@ -83,7 +83,7 @@ const handleOfflineUpdateRequest = async () => {
   } else if (!versionMatch && dev) {
     offlineUpdateDialog.value = {
       show: true,
-      confirmString: `You are attempting to update to a dev version, from PhotonVision ${currentVersion} on image ${useSettingsStore().general.imageVersion} to ${version} from a different FRC year. These versions may be incompatible, and you may experience instability. Are you sure you want to proceed?`
+      confirmString: `You are attempting to update to a dev version, from That OTTER Nav ${currentVersion} on image ${useSettingsStore().general.imageVersion} to ${version} from a different FRC year. These versions may be incompatible, and you may experience instability. Are you sure you want to proceed?`
     };
   }
 };
@@ -489,7 +489,7 @@ watch(metricsHistorySnapshot, () => {
   <!-- Factory reset modal -->
   <pv-delete-modal
     v-model="showFactoryReset"
-    title="Factory Reset PhotonVision"
+    title="Factory Reset That OTTER Nav"
     description="This will delete all settings and configurations stored on this device, including network settings. This action cannot be undone."
     expected-confirmation-text="Delete Everything"
     :on-confirm="nukePhotonConfigDirectory"
@@ -511,7 +511,7 @@ watch(metricsHistorySnapshot, () => {
     <v-card color="surface" dark>
       <v-card-title class="pb-0">Import Settings</v-card-title>
       <v-card-text>
-        Upload and apply previously saved or exported PhotonVision settings to this device
+        Upload and apply previously saved or exported That OTTER Nav settings to this device
         <div class="pa-5 pb-0">
           <pv-select
             v-model="importType"
