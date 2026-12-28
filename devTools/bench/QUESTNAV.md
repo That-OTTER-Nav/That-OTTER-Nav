@@ -1,8 +1,8 @@
-# QuestNav against our VIO (2026-12-26)
+# QuestNav against our VIO (2026-12-28)
 
 **The QuestNav side is modeled, not measured.** We have no headset. The model adds errors of the sizes
 people have published to the true motion of our test recordings, so its results are only as good as
-those reports, and they are thin: nobody has published drift over metres, latency, or how often
+those reports, and they are thin: nobody has published drift over meters, latency, or how often
 tracking is lost.
 
 What the comparison supports:
@@ -13,7 +13,10 @@ What the comparison supports:
 - **Cameras covered: our VIO is known to carry on.** One second of black images left it 4.7 cm off,
   against 3.6 cm over the same stretch uncovered. What a headset does is not published. By our
   assumptions it is either right again at once or off by the distance it missed, 1.2 m.
-- **Reliability matters more than these centimetres, and it can't be compared yet.** Several teams
+- **Impacts: no verdict.** In 10 simulated matches with ramming, ours was 0.18 m off. A headset would be
+  anywhere from 0.01 m to 0.59 m off, depending on whether a hit makes it lose its place, which nobody
+  has published.
+- **Reliability matters more than these centimeters, and it can't be compared yet.** Several teams
   reported lost poses or lost connections, but not how often. Our own system hasn't been on a robot. A
   test with a real headset next to our cameras would settle more than further modeling.
 
@@ -114,16 +117,44 @@ one does cost. A robot with wheel odometry would use that meanwhile, in both cas
 
 ## Impacts
 
-Not compared yet. The hard simulated matches, in which opponents ram the robot, are on another computer.
-Ours has been run on them: 0.107 m in the median with gyro and tags
-([BENCHMARKS.md](BENCHMARKS.md#simulated-frc-matches)). The model needs only their ground truth:
+The simulated matches (`devTools/sim`, library v3): the 112 runs our VIO is scored on without tags in
+[BENCHMARKS.md](BENCHMARKS.md#simulated-frc-matches). In the 10 hard ones, opponents ram the robot. Our
+VIO was run on the rendered images; the headset is modeled from the true motion. RMS position error
+after an SE(3) alignment, without tags; modeled figures are the median of 20 random draws per run:
+
+| System | | Median, 112 runs | 90th percentile | Median, 10 hard runs | Ours better in | Of the hard runs |
+|---|---|---:|---:|---:|---:|---:|
+| Ours (VIO) | measured in simulation | 0.089 m | 0.275 m | 0.178 m | | |
+| QuestNav, reported, impacts do nothing | modeled | 0.011 m | 0.012 m | 0.011 m | 0 | 0 |
+| QuestNav, reported, finds its place again | modeled | 0.016 m | 0.253 m | 0.156 m | 33 | 4 |
+| QuestNav, reported, goes on from where it stood | modeled | 0.037 m | 0.801 m | 0.586 m | 51 | 9 |
+
+In the last two rows, every speed change above 1 m/s within 0.1 s loses tracking for 0.5 s, during which
+the position stands still. **Both numbers are assumed, and the first one decides the outcome.** Over the
+10 hard runs (5 draws each), against our 0.178 m:
+
+| Speed change that loses tracking | Runs with one, of 112 | Finds its place again | Ours better in | Goes on from where it stood | Ours better in |
+|---:|---:|---:|---:|---:|---:|
+| 1 m/s | 56 | 0.156 m | 4 of 10 | 0.586 m | 9 of 10 |
+| 1.5 m/s | 22 | 0.069 m | 2 of 10 | 0.342 m | 7 of 10 |
+| 2 m/s | 11 | 0.032 m | 1 of 10 | 0.104 m | 4 of 10 |
+| 3 m/s | 1 | 0.011 m | 0 of 10 | 0.011 m | 1 of 10 |
+
+- **What it shows:** ours is ahead in most hard matches only if a hit makes the headset lose both
+  tracking and its place, at 1.5 m/s or less. A headset that shrugs off hits, or finds its place again,
+  is as good or better. Which of these a real one does is not published.
+- **How hard the hits are:** 47 contacts, closing at 3.6 m/s in the median and 5.6 m/s at most, 5 of them
+  above 5 m/s. The robot's own speed changes by less, 3.3 m/s at most, because two robots of equal mass
+  share the blow. FRC robots can close at 5 to 6 m/s, so the top of that range is thinly covered, and a
+  hit against a fixed wall at that speed is not covered at all.
+- **Not modeled:** the shaking and the blurred images of a hit reach our VIO through the simulation, but
+  the headset only through the assumed threshold.
+
+To repeat it (`benchmarks/questnav_simulation.csv`, about 90 s; it needs only the ground truth):
 
 ```
 python -m pvbench.questnav library D:/frc-sim-library/v3 --out results/questnav
 ```
-
-It treats every speed change above 1 m/s within 0.1 s as an impact that loses tracking. That threshold
-is assumed too.
 
 ## Everything else
 
