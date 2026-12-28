@@ -559,7 +559,7 @@ public class VioManager {
     }
 
     /** Robot clock less ours (us), once the time synchronization has heard from the robot. */
-    private static long timeSyncOffset() {
+    static long timeSyncOffset() {
         var nt = NetworkTablesManager.getInstance();
         long sincePong = nt.getTimeSinceLastPong();
         return sincePong >= 0 && sincePong < 10_000_000 ? nt.getOffset() : Long.MIN_VALUE;
