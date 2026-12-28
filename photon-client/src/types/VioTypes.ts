@@ -25,6 +25,8 @@ export interface VioImuCalibration {
   timeOffsetSigmaMs: number;
   rotationSigmaDeg: number;
   residualDegPerSec: number;
+  /** How well a rig calibration knows imuToCamera's x, y and z (m); null if they were typed in */
+  positionSigmaMeters: number[] | null;
 }
 
 export type VioMode = "CAMERAS_ONLY" | "CAMERAS_AND_IMU";
@@ -105,6 +107,38 @@ export interface VioImuProgress {
   mount: VioMount;
 }
 
+/** Sigmas are along x, y and z of the left camera, or of the IMU for "imu" */
+export interface VioRigProgress {
+  state: "RECORDING" | "SOLVING" | "DONE" | "FAILED";
+  usesImu: boolean;
+  imuReadings: number;
+  /** What went wrong, or what is missing */
+  message: string;
+  // From the first image pair on
+  seconds?: number;
+  leftUsable?: boolean;
+  rightUsable?: boolean;
+  views?: number;
+  stereoViews?: number;
+  turnedDeg?: number[];
+  // Results
+  stereo?: {
+    baselineMeters: number;
+    rowErrorPixels: number;
+    rmsPixels: number;
+    snapshots: number;
+    positionSigma: number[];
+    rotationSigmaDeg: number[];
+  };
+  imu?: {
+    imuToCamera: VioMount;
+    /** False along an axis the motion did not show: that distance is as it was */
+    measured: boolean[];
+    calibration: VioImuCalibration;
+    views: number;
+  };
+}
+
 /** The recording that is running */
 export interface VioRecordingProgress {
   name: string;
@@ -127,7 +161,7 @@ export interface VioRecording {
   complete: boolean;
 }
 
-export type VioActivity = "OFF" | "RUNNING" | "STEREO_CALIBRATION" | "IMU_CALIBRATION";
+export type VioActivity = "OFF" | "RUNNING" | "STEREO_CALIBRATION" | "IMU_CALIBRATION" | "RIG_CALIBRATION";
 
 /** "vio" on the websocket */
 export interface VioStatus {
@@ -144,5 +178,6 @@ export interface VioStatus {
   frame?: VioFrame;
   stereo?: VioStereoProgress;
   imu?: VioImuProgress;
+  rig?: VioRigProgress;
   recording?: VioRecordingProgress;
 }

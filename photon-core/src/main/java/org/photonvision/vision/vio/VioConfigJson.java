@@ -28,7 +28,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.opencv.core.Size;
 import org.photonvision.vio.LiveVio;
+import org.photonvision.vision.pipe.impl.FindBoardCornersPipe.FindCornersPipeParams;
 
 /** The estimator's configuration, in the form vio-core's LiveVio.h describes. */
 final class VioConfigJson {
@@ -61,12 +63,41 @@ final class VioConfigJson {
         }
     }
 
+    private static JsonNode preset(String name) throws IOException {
+        for (JsonNode p : presetNodes()) {
+            if (p.get("name").asText().equals(name)) return p;
+        }
+        throw new IllegalArgumentException("There is no IMU model named " + name + ".");
+    }
+
+    /** What the rig calibration needs. */
+    static ObjectNode rig(
+            VioSettings s,
+            StereoCalibrator.Lens left,
+            StereoCalibrator.Lens right,
+            Size size,
+            FindCornersPipeParams board)
+            throws IOException {
+        var out = mapper.createObjectNode();
+        out.set("left", camera(left, (int) size.width, (int) size.height));
+        out.set("right", camera(right, (int) size.width, (int) size.height));
+        var b = out.putObject("board");
+        b.put("width", board.boardWidth());
+        b.put("height", board.boardHeight());
+        b.put("square_m", board.gridSize());
+        if (s.mode == VioSettings.Mode.CAMERAS_AND_IMU) {
+            out.set("imu_preset", preset(s.imuPreset));
+            out.set("imu_from_camera", matrix(s.imuToCamera.toTransform()));
+        }
+        return out;
+    }
+
     /** The cameras alone, all the IMU calibration needs. */
     static ObjectNode cameras(
             VioSettings s, StereoCalibrator.Lens left, StereoCalibrator.Lens right) {
         var out = mapper.createObjectNode();
-        out.set("left", camera(left, s.stereo));
-        out.set("right", camera(right, s.stereo));
+        out.set("left", camera(left, s.stereo.width, s.stereo.height));
+        out.set("right", camera(right, s.stereo.width, s.stereo.height));
         out.set("left_from_right", mapper.valueToTree(s.stereo.leftFromRight));
         return out;
     }
@@ -85,14 +116,7 @@ final class VioConfigJson {
         if (imu) {
             out.set("imu_from_camera", matrix(s.imuToCamera.toTransform()));
             out.put("imu_noise_scale", s.imuNoiseScale);
-            JsonNode preset = null;
-            for (JsonNode p : presetNodes()) {
-                if (p.get("name").asText().equals(s.imuPreset)) preset = p;
-            }
-            if (preset == null) {
-                throw new IllegalArgumentException("There is no IMU model named " + s.imuPreset + ".");
-            }
-            out.set("imu_preset", preset);
+            out.set("imu_preset", preset(s.imuPreset));
             if (s.imuCalibration != null) {
                 out.put("time_offset_s", s.imuCalibration.timeOffsetMs * 1e-3);
                 // The driver's lag differs a little from start to start, so leave it room
@@ -124,11 +148,10 @@ final class VioConfigJson {
         return mapper.readTree(json);
     }
 
-    private static ObjectNode camera(
-            StereoCalibrator.Lens lens, VioSettings.StereoCalibration stereo) {
+    private static ObjectNode camera(StereoCalibrator.Lens lens, int width, int height) {
         var out = mapper.createObjectNode();
-        out.put("width", stereo.width);
-        out.put("height", stereo.height);
+        out.put("width", width);
+        out.put("height", height);
         out.set("intrinsics", mapper.valueToTree(lens.intrinsics()));
         out.set("distortion", mapper.valueToTree(lens.distortion()));
         return out;

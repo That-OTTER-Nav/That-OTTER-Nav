@@ -132,6 +132,14 @@ public class VioSettings {
 
         public double timeOffsetSigmaMs;
         public double rotationSigmaDeg;
+
+        /** Between the camera's turning and the gyro's; 0 after a rig calibration. */
         public double residualDegPerSec;
+
+        /**
+         * After a rig calibration, how well it knows {@link #imuToCamera}'s x, y and z (m). Null if
+         * they were typed in.
+         */
+        public double[] positionSigmaMeters = null;
     }
 }

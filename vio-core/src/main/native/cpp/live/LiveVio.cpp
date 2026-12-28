@@ -80,6 +80,16 @@ EurocSensor ReadCamera(const wpi::json& j) {
   return s;
 }
 
+ImuPreset RawPreset(const wpi::json& j) {
+  const ImuPreset preset = ImuPreset::FromJson(j.at("imu_preset").dump());
+  if (!preset.outputs.raw_gyro || !preset.outputs.raw_accel ||
+      preset.outputs.gyro_z_only) {
+    throw std::invalid_argument(
+        preset.name + " does not report a raw 3-axis gyro and accelerometer");
+  }
+  return preset;
+}
+
 void CheckImage(const cv::Mat& image, const EurocSensor& camera,
                 const char* side) {
   if (image.type() != CV_8UC1 || image.cols != camera.width ||
@@ -213,12 +223,7 @@ LiveVio::LiveVio(const std::string& config_json)
   if (m.vio) {
     T_body_camera = ReadPose(j, "imu_from_camera");
     m.T_body_robot = Rigid(T_body_camera * T_robot_camera.inverse());
-    const ImuPreset preset = ImuPreset::FromJson(j.at("imu_preset").dump());
-    if (!preset.outputs.raw_gyro || !preset.outputs.raw_accel ||
-        preset.outputs.gyro_z_only) {
-      throw std::invalid_argument(
-          preset.name + " does not report a raw 3-axis gyro and accelerometer");
-    }
+    const ImuPreset preset = RawPreset(j);
     m.options.mode = EstimatorOptions::Mode::kVio;
     m.options.imu = Eskf::Options::FromPreset(preset);
     m.options.imu.noise_inflation = j.value("imu_noise_scale", 10.0);
@@ -455,6 +460,84 @@ std::string LiveImuCalibration::Solve() const {
   out["residualDegPerSec"] = c.residual * kDeg;
   out["motions"] = c.motions;
   out["turnedDeg"] = List(c.turned * kDeg);
+  return out.dump();
+}
+
+struct LiveRigCalibration::Impl {
+  RigCalibrator calibrator;
+};
+
+LiveRigCalibration::LiveRigCalibration(const std::string& config_json) {
+  const wpi::json j = wpi::json::parse(config_json);
+  RigCalibrator::Options o;
+  auto camera = [&](const char* side) {
+    const EurocSensor s = ReadCamera(j.at(side));
+    return RigCamera{s.intrinsics, s.distortion_coefficients};
+  };
+  o.left = camera("left");
+  o.right = camera("right");
+  const wpi::json& board = j.at("board");
+  o.board.width = board.at("width").get<int>();
+  o.board.height = board.at("height").get<int>();
+  o.board.square_m = board.at("square_m").get<double>();
+  if (j.contains("imu_preset")) {
+    o.imu = RawPreset(j).model;
+    o.T_imu_left = BodyFromOptical(ReadPose(j, "imu_from_camera"));
+  }
+  impl_ = std::make_unique<Impl>(Impl{RigCalibrator(o)});
+}
+
+LiveRigCalibration::~LiveRigCalibration() = default;
+
+void LiveRigCalibration::AddImu(const ImuSample& sample) {
+  if (!sample.gyro.allFinite() || !sample.accel.allFinite()) return;
+  impl_->calibrator.AddImu(sample);
+}
+
+std::string LiveRigCalibration::AddViews(int64_t stamp_ns,
+                                         const BoardCorners& left,
+                                         const BoardCorners& right) {
+  RigCalibrator& c = impl_->calibrator;
+  const auto usable = c.AddViews(stamp_ns, left, right);
+  wpi::json out;
+  out["leftUsable"] = usable[0];
+  out["rightUsable"] = usable[1];
+  out["views"] = c.leftViews();
+  out["stereoViews"] = c.stereoViews();
+  out["turnedDeg"] = List(c.turned() * kDeg);
+  return out.dump();
+}
+
+std::string LiveRigCalibration::Solve() const {
+  wpi::json out;
+  out["stereo"] = nullptr;
+  out["imu"] = nullptr;
+  if (const auto s = impl_->calibrator.SolveStereo()) {
+    std::vector<double> m;
+    for (int r = 0; r < 4; ++r) {
+      for (int c = 0; c < 4; ++c) m.push_back(s->T_left_right.matrix()(r, c));
+    }
+    // Sigmas have no sign, and each optical axis lies along a WPILib one
+    const Mat3 axes = CameraFromOptical().cwiseAbs();
+    out["stereo"] = {{"leftFromRight", m},
+                     {"rmsPixels", s->rms_px},
+                     {"views", s->views},
+                     {"positionSigma", List(axes * s->position_sigma)},
+                     {"rotationSigmaDeg",
+                      List(axes * s->rotation_sigma * kDeg)}};
+  }
+  if (const auto i = impl_->calibrator.SolveImu()) {
+    const Eigen::Quaterniond q(
+        Mat3(i->T_imu_left.linear() * CameraFromOptical().transpose()));
+    out["imu"] = {
+        {"position", List(i->T_imu_left.translation())},
+        {"rotation", std::vector<double>{q.w(), q.x(), q.y(), q.z()}},
+        {"positionSigma", List(i->position_sigma)},
+        {"rotationSigmaDeg", List(i->rotation_sigma * kDeg)},
+        {"timeOffsetMs", i->time_offset_s * 1e3},
+        {"timeOffsetSigmaMs", i->time_offset_sigma_s * 1e3},
+        {"views", i->views}};
+  }
   return out.dump();
 }
 

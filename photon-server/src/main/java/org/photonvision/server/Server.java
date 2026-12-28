@@ -161,6 +161,9 @@ public class Server {
         app.post("/api/vio/calibration/stereo/finish", VioRequestHandler::onStereoFinish);
         app.post("/api/vio/calibration/imu/start", VioRequestHandler::onImuStart);
         app.post("/api/vio/calibration/imu/finish", VioRequestHandler::onImuFinish);
+        app.post("/api/vio/calibration/rig/start", VioRequestHandler::onRigStart);
+        app.post("/api/vio/calibration/rig/finish", VioRequestHandler::onRigFinish);
+        app.post("/api/vio/calibration/rig/apply", VioRequestHandler::onRigApply);
         app.post("/api/vio/calibration/cancel", VioRequestHandler::onCalibrationCancel);
         app.get("/api/vio/recordings", VioRequestHandler::onRecordings);
         app.post("/api/vio/recordings/start", VioRequestHandler::onRecordingStart);

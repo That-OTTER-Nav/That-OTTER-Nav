@@ -1,26 +1,13 @@
 <script setup lang="ts">
-import { computed, reactive } from "vue";
+import { computed } from "vue";
 import { useTheme } from "vuetify";
-import PvSelect from "@/components/common/pv-select.vue";
-import PvSwitch from "@/components/common/pv-switch.vue";
-import PvNumberInput from "@/components/common/pv-number-input.vue";
 import PhotonCameraStream from "@/components/app/photon-camera-stream.vue";
-import { useVioStore, type VioCalibrationBoard } from "@/stores/VioStore";
+import VioBoardInput from "@/components/vio/VioBoardInput.vue";
+import { useVioStore } from "@/stores/VioStore";
 import { useCameraSettingsStore } from "@/stores/settings/CameraSettingsStore";
-import { CalibrationBoardTypes, CalibrationTagFamilies } from "@/types/SettingTypes";
 
 const theme = useTheme();
 const vio = useVioStore();
-
-const board = reactive<VioCalibrationBoard>({
-  patternWidth: 8,
-  patternHeight: 8,
-  squareSizeIn: 1,
-  markerSizeIn: 0.75,
-  boardType: CalibrationBoardTypes.Charuco,
-  tagFamily: CalibrationTagFamilies.Dict_4X4_1000,
-  useOldPattern: false
-});
 
 const active = computed(() => vio.status?.activity === "STEREO_CALIBRATION");
 const progress = computed(() => vio.status?.stereo);
@@ -91,56 +78,7 @@ const quality = computed(() => {
       </v-table>
 
       <template v-if="!active">
-        <v-card-subtitle class="pl-0 pt-4 opacity-100">Calibration Board</v-card-subtitle>
-        <pv-select
-          v-model="board.boardType"
-          label="Board Type"
-          tooltip="ChArUco boards also work when a camera sees only part of them"
-          :select-cols="8"
-          :items="['Chessboard', 'ChArUco']"
-        />
-        <pv-select
-          v-if="board.boardType === CalibrationBoardTypes.Charuco"
-          v-model="board.tagFamily"
-          label="Tag Family"
-          tooltip="Dictionary of ArUco markers on the ChArUco board"
-          :select-cols="8"
-          :items="['Dict_4X4_1000', 'Dict_5X5_1000', 'Dict_6X6_1000', 'Dict_7X7_1000']"
-        />
-        <pv-number-input
-          v-model="board.squareSizeIn"
-          label="Pattern Spacing (in)"
-          tooltip="Measure it on the print: it sets the scale of everything VIO measures"
-          :label-cols="4"
-          :step="0.01"
-        />
-        <pv-number-input
-          v-if="board.boardType === CalibrationBoardTypes.Charuco"
-          v-model="board.markerSizeIn"
-          label="Marker Size (in)"
-          tooltip="Size of the markers, smaller than the pattern spacing"
-          :label-cols="4"
-          :step="0.01"
-        />
-        <pv-number-input
-          v-model="board.patternWidth"
-          label="Board Width (squares)"
-          tooltip="Width of the board in squares"
-          :label-cols="4"
-        />
-        <pv-number-input
-          v-model="board.patternHeight"
-          label="Board Height (squares)"
-          tooltip="Height of the board in squares"
-          :label-cols="4"
-        />
-        <pv-switch
-          v-if="board.boardType === CalibrationBoardTypes.Charuco"
-          v-model="board.useOldPattern"
-          label="Old OpenCV Pattern"
-          tooltip="For boards made with an old version of OpenCV"
-          :switch-cols="8"
-        />
+        <vio-board-input />
         <v-btn
           class="mt-3"
           block
@@ -149,7 +87,7 @@ const quality = computed(() => {
           prepend-icon="mdi-flag-outline"
           :variant="theme.global.current.value.dark ? 'outlined' : 'elevated'"
           :disabled="vio.unavailable !== null || vio.calibrating"
-          @click="vio.post('calibration/stereo/start', board)"
+          @click="vio.post('calibration/stereo/start', vio.board)"
           >{{ result ? "Calibrate Again" : "Start Calibration" }}</v-btn
         >
       </template>

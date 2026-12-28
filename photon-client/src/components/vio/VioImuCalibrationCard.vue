@@ -80,7 +80,7 @@ const axes = computed(() =>
               {{ numbers.timeOffsetMs.toFixed(1) }} ± {{ numbers.timeOffsetSigmaMs.toFixed(1) }} ms
             </td>
           </tr>
-          <tr>
+          <tr v-if="numbers.residualDegPerSec">
             <td>Left over between camera and gyro</td>
             <td class="number">{{ numbers.residualDegPerSec.toFixed(2) }}°/s</td>
           </tr>

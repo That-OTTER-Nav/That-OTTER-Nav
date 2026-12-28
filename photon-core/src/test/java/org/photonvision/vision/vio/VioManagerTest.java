@@ -51,6 +51,7 @@ import org.photonvision.vision.frame.Frame;
 import org.photonvision.vision.frame.FrameStaticProperties;
 import org.photonvision.vision.frame.FrameThresholdType;
 import org.photonvision.vision.opencv.CVMat;
+import org.photonvision.vision.pipeline.UICalibrationData;
 import org.photonvision.vision.stereo.EurocStereoReplay;
 import org.photonvision.vision.stereo.TimingPerturbation;
 
@@ -188,6 +189,38 @@ public class VioManagerTest {
         // Saving the form keeps the calibration, whatever the browser sends for it
         manager.updateSettings(settings(true));
         assertNotNull(ConfigManager.getInstance().getConfig().getVioSettings().stereo);
+    }
+
+    @Test
+    void calibratesTheRig() throws InterruptedException {
+        var pictures = StereoCalibratorTest.pictures();
+        var chessboard = StereoCalibratorTest.settings();
+        chessboard.boardType = UICalibrationData.BoardType.CHESSBOARD;
+        assertThrows(IllegalArgumentException.class, () -> manager.startRigCalibration(chessboard));
+
+        manager.startRigCalibration(StereoCalibratorTest.settings());
+        assertEquals("RIG_CALIBRATION", manager.status().get("activity"));
+        assertThrows(IllegalStateException.class, manager::finishRigCalibration);
+        for (int i = 0; i < pictures.size(); i++) {
+            int wanted = i + 1;
+            showUntil(
+                    pictures.get(i),
+                    true,
+                    s -> rig(s).get("stereoViews") instanceof Integer n && n >= wanted);
+        }
+        assertThrows(IllegalStateException.class, manager::applyRigCalibration);
+        manager.finishRigCalibration();
+        showUntil(pictures.get(0), true, s -> "DONE".equals(rig(s).get("state")));
+        assertNull(ConfigManager.getInstance().getConfig().getVioSettings().stereo);
+        manager.applyRigCalibration();
+        assertEquals("OFF", manager.status().get("activity"));
+        var stereo = ConfigManager.getInstance().getConfig().getVioSettings().stereo;
+        assertEquals(0.12, stereo.baselineMeters, 1e-3);
+        assertEquals("R", stereo.rightCamera);
+    }
+
+    private static Map<?, ?> rig(Map<String, Object> status) {
+        return status.get("rig") instanceof Map<?, ?> r ? r : Map.of();
     }
 
     @Test
