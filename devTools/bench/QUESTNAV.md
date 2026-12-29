@@ -1,14 +1,14 @@
 # QuestNav against our VIO (2026-12-28)
 
 **On the only recordings that let us compare directly, a Quest 3 was more accurate than our VIO in all
-16 runs:** 2.6 cm against 8.6 cm in the median. We have no headset; the recordings are from
+16 runs:** 2.6 cm against 7.2 cm in the median. We have no headset; the recordings are from
 [a study at Duke](https://arxiv.org/abs/2508.08642) and show a person walking in a room, not a robot.
 Everything on robots, impacts and covered cameras below is still **modeled, not measured**.
 
 What the comparison supports:
 
 - **For odometry accuracy alone, a headset is the better choice.** Part of our gap on the Duke runs comes
-  from their start in motion, which our VIO is not made for. Started right, it was at 4.8 cm, still behind
+  from their start in motion, which our VIO handles less well than a start at rest. Started right, it was at 4.7 cm, still behind
   in all 16. The camera there is also weaker than the one we recommend
   ([below](#a-real-quest-3-on-the-same-runs)).
 - **Cameras covered: our VIO is known to carry on.** One second of black images left it 4.7 cm off,
@@ -17,6 +17,10 @@ What the comparison supports:
 - **Impacts: no verdict.** In 10 simulated matches with ramming, ours was 0.18 m off. A headset would be
   anywhere from 0.02 m to 0.59 m off, depending on whether a hit makes it lose its place, which nobody
   has published.
+- **AprilTags: our way of using them is better, but QuestNav as a whole may still be ahead.** We ran
+  QuestNav's own tag code on our simulated matches. On the same motion ours was 1.8 times as accurate. With
+  motion as good as a headset's (modeled), QuestNav equaled our whole system at its default settings and
+  beat it when tuned ([below](#questnavs-apriltag-code-against-ours)).
 - **Reliability matters more than these centimeters, and it can't be compared yet.** Several teams
   reported lost poses or lost connections, but not how often. Our own system hasn't been on a robot. A
   test with a real headset next to our cameras would settle more than further modeling.
@@ -30,36 +34,40 @@ headsets' own logs the same way. Scene 1: 16 runs of 16 to 36 s. RMS position er
 
 | Run | Quest 3 | Vision Pro | BASALT, same camera | Ours (VIO) | Ours, started right |
 |---|---:|---:|---:|---:|---:|
-| Inspecting, bare walls, 50 | 2.7 | 2.8 | 5.8 | 13.8 | 4.5 |
-| Inspecting, bare walls, 75 | 2.4 | 2.1 | 4.7 | 3.8 | 3.5 |
-| Inspecting, textured walls, 50 | 2.1 | 1.6 | 3.6 | 2.9 | 2.7 |
-| Inspecting, textured walls, 75 | 2.0 | 1.5 | 4.7 | 4.3 | 3.2 |
-| Patrolling, bare walls, 50 | 3.9 | 3.5 | 11.5 | 16.7 | 8.1 |
-| Patrolling, bare walls, 75 | 4.2 | 3.4 | 10.4 | 14.2 | 10.9 |
-| Patrolling, textured walls, 50 | 3.9 | 3.8 | 14.5 | 49.1 | 9.0 |
-| Patrolling, textured walls, 75 | 3.1 | 3.1 | 18.4 | 11.8 | 6.9 |
-| Turning, bare walls, 50 | 1.5 | 1.3 | 2.7 | 3.7 | 3.8 |
-| Turning, bare walls, 75 | 1.4 | 1.1 | 2.6 | 9.7 | 5.0 |
-| Turning, textured walls, 50 | 1.4 | 0.8 | 2.9 | 14.0 | 3.4 |
-| Turning, textured walls, 75 | 1.7 | 0.9 | diverged | 23.8 | 4.7 |
-| Sidestepping, bare walls, 50 | 3.6 | 4.2 | 5.8 | 7.0 | 6.7 |
-| Sidestepping, bare walls, 75 | 3.5 | 3.9 | 4.5 | 7.5 | 7.8 |
-| Sidestepping, textured walls, 50 | 2.7 | 3.3 | 3.9 | 3.9 | 4.1 |
-| Sidestepping, textured walls, 75 | 2.4 | 2.6 | 7.1 | 6.4 | 5.1 |
-| **Median** | **2.6** | **2.7** | **5.2** | **8.6** | **4.8** |
-| Mean | 2.7 | 2.5 | n/a | 12.0 | 5.6 |
+| Inspecting, bare walls, 50 | 2.7 | 2.8 | 5.6 | 8.4 | 4.4 |
+| Inspecting, bare walls, 75 | 2.4 | 2.1 | 4.5 | 3.6 | 3.4 |
+| Inspecting, textured walls, 50 | 2.1 | 1.6 | 3.6 | 2.9 | 2.6 |
+| Inspecting, textured walls, 75 | 2.0 | 1.5 | 4.7 | 3.0 | 3.2 |
+| Patrolling, bare walls, 50 | 3.9 | 3.5 | 11.2 | 17.3 | 8.9 |
+| Patrolling, bare walls, 75 | 4.2 | 3.4 | 10.7 | 10.7 | 11.5 |
+| Patrolling, textured walls, 50 | 3.9 | 3.8 | 15.2 | 20.9 | 9.7 |
+| Patrolling, textured walls, 75 | 3.1 | 3.1 | 18.0 | 9.5 | 7.8 |
+| Turning, bare walls, 50 | 1.5 | 1.3 | 2.8 | 3.6 | 3.8 |
+| Turning, bare walls, 75 | 1.4 | 1.1 | 2.6 | 12.7 | 5.0 |
+| Turning, textured walls, 50 | 1.4 | 0.8 | 2.9 | 2.8 | 2.5 |
+| Turning, textured walls, 75 | 1.7 | 0.9 | diverged | 3.7 | 4.2 |
+| Sidestepping, bare walls, 50 | 3.6 | 4.2 | 5.8 | 7.0 | 6.8 |
+| Sidestepping, bare walls, 75 | 3.5 | 3.9 | 4.6 | 7.4 | 7.8 |
+| Sidestepping, textured walls, 50 | 2.7 | 3.3 | 3.9 | 4.0 | 4.2 |
+| Sidestepping, textured walls, 75 | 2.4 | 2.6 | 7.1 | 15.5 | 5.2 |
+| **Median** | **2.6** | **2.7** | **5.1** | **7.2** | **4.7** |
+| Mean | 2.7 | 2.5 | n/a | 8.3 | 5.7 |
 
 - **BASALT** ran on the same images, as a check on them. One run diverged. In the median it was
-  better than ours (5.2 cm) but still twice as far off as the headsets, so a good part of the gap comes with this camera: two narrow
+  better than ours (5.1 cm) but still twice as far off as the headsets, so a good part of the gap comes with this camera: two narrow
   lenses 5 cm apart. In our [placement study](../placement/README.md) 6 cm gave 1.7 times the error of
   20 cm. The Quest 3 sees far more of the room.
 - **The start.** The recordings begin with the head already moving; our VIO expects to start at rest, as a
   robot does. The last column gives it the true pose and speed at the start and nothing after. That
-  cannot be had in practice; it shows what the start costs.
+  cannot be had in practice; it shows what the start costs. Our VIO now notices such a start and trusts
+  its first idea of "down" less, which took it from 8.6 to 7.2 cm in the median and from 49 to 21 cm in the
+  worst run; "Sidestepping, textured walls, 75" got worse (6.4 to 15.5 cm). These runs were looked at while the change was made, so
+  they are not an independent check of it. Starts at rest are unchanged. On a robot it also knows how the camera is mounted, which helps
+  more ([PHASE3_STATUS.md](../../vio-core/PHASE3_STATUS.md#starting-while-moving)).
 - **The headsets are probably better than 2.6 cm.** Their errors resemble each other (correlation 0.5 on
   average, above 0.7 in 9 runs), although they share no parts, and nearly everything fits the
   motion capture better when made 2 to 3% larger. Both point to an error in the reference. With the
-  scale fitted too, the Quest 3 is at 1.5 cm and ours at 7.5 cm, or 4.0 cm started right.
+  scale fitted too, the Quest 3 is at 1.5 cm and ours at 4.6 cm, or 4.0 cm started right.
 - **The study's own figure** for the Quest 3 is 4.5 cm. It scores differently, so the two are not to be mixed.
 - **In the headset's favor:** it had been on for about 20 s before the scored part and may have mapped the
   room. **In every system's favor:** a time offset per run and a lever arm per device were fitted to the
@@ -224,7 +232,64 @@ python -m pvbench.questnav library D:/frc-sim-library/v3 --out results/questnav
 | Setup | calibrate the cameras, the pair and the IMU | no calibration of cameras; walk the field to map it |
 | AprilTags | fused in the estimator, tested on real tags (PennCOSYVIO, 0.14 m) | in recent versions, about 7 cm on a bench |
 
-The two AprilTag figures were not taken under the same conditions and cannot be ranked.
+The two AprilTag figures were not taken under the same conditions and cannot be ranked. For the same
+conditions, see the next section.
+
+## QuestNav's AprilTag code against ours
+
+QuestNav's tag code is open (MIT), so we ran it: its estimator, compiled from commit `0ae59a71`
+(2026-12-22, newer than its last release), and PoseLib with its settings. All 49 of QuestNav's own tests
+of the estimator pass in this build. The headset's tracking is Meta's and closed, so the motion fed to it is
+either our VIO's, or a **model** of a headset's (the "reported" and "room" cases above).
+
+101 simulated matches, everyone told the start 5 cm and about 1.5° off. The even-numbered versions of
+each scenario chose the settings; these are the other 53. Horizontal RMS error on the field, cm, one
+camera for tags except in our whole system, which uses two:
+
+| Motion | Tags | Median | 90th percentile | Worst |
+|---|---|---:|---:|---:|
+| **Our VIO** | **Our whole system** | **4.9** | **14.4** | 95 |
+| | Our rules, outside the VIO | 5.2 | 12.7 | 68 |
+| | QuestNav, tuned | 8.9 | 23.1 | 207 |
+| | QuestNav, default | 15.7 | 36.1 | 198 |
+| | None | 16.3 | 38.6 | 390 |
+| **Headset, modeled as "reported"** | Our rules | 2.8 | 4.4 | 6 |
+| | QuestNav, tuned | 2.5 | 11.2 | 30 |
+| | QuestNav, default | 5.1 | 18.0 | 33 |
+| | None | 8.0 | 17.0 | 41 |
+| **Headset, modeled as "room"** | Our rules | 2.8 | 5.3 | 11 |
+| | QuestNav, tuned | 2.8 | 11.2 | 30 |
+| | QuestNav, default | 5.0 | 17.3 | 34 |
+| | None | 8.6 | 15.9 | 39 |
+
+"Our rules" is a small filter written for this test (`our_rules` in
+[questnav_tags.py](pvbench/questnav_tags.py)) that uses tags the way our VIO does, on any motion.
+
+- **Same motion:** our rules had 0.55 times the error of QuestNav tuned (95% interval 0.47 to 0.63) and
+  were better in 46 of 53 runs; 0.36 times its error at the defaults.
+- **Whole systems:** with modeled headset motion, QuestNav was level with ours at its defaults (1.0 to 1.1 times our error,
+  interval 0.8 to 1.45) and had 0.55 to 0.7 times our error when tuned. The better motion outweighs the weaker
+  use of tags.
+- **Headset motion with our rules** had half our error. Against tuned QuestNav on the same motion the
+  median is no better; what improves is the bad runs, from 11 to about 5 cm at the 90th percentile.
+- **QuestNav's defaults cost it the most.** It ignores tags more than 4 m away on average, and once aligned wants three
+  in one image. In 12 or 13 of 53 runs it never used a tag. Tuned means a 10 m limit, the
+  most its page allows; on our VIO's motion also the "permissive" preset.
+- **Why the rest differs.** On our VIO's motion, keeping the heading fixed after the first fix, as
+  QuestNav does, made our rules 1.9 times worse, and ignoring lone tags 1.4 times. On headset motion,
+  whose heading hardly drifts, they mattered little: 0.97 to 1.25 times, and 1.0 to 1.1 times. Lone tags
+  still decide the worst runs, 30 cm without them against 6 to 12 cm.
+
+What it does not show:
+
+- **A real headset.** The model has no lost tracking after impacts and no unknown delay. If either happens
+  often, QuestNav is worse than here.
+- **The headset's camera.** These are our global-shutter cameras' images. We expect a color
+  headset camera to find fewer tags at speed, but have not measured it.
+- **Real tags.** Nothing here ran on real images yet. PennCOSYVIO would allow it, for the same-motion test.
+
+Repeat it with the commands at the top of [questnav_tags.py](pvbench/questnav_tags.py). Data:
+[questnav_tags.csv](benchmarks/questnav_tags.csv).
 
 ## Reproduce
 
