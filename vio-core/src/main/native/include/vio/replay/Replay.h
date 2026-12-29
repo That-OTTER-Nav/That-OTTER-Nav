@@ -163,6 +163,7 @@ struct ReplayResult {
   double max_frame_ms = 0.0;
   double mean_features = 0.0;  // tracked per frame, and with stereo depth
   double mean_with_depth = 0.0;
+  int tight_refused = 0;
   int tight_frames = 0;  // whose motion InertialWindow gave
   double mean_window_ms = 0.0;
   double stereo_pitch_deg = 0.0;  // learned by stereo_autocal

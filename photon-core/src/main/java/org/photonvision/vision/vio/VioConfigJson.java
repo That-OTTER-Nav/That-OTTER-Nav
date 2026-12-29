@@ -141,6 +141,7 @@ final class VioConfigJson {
             out.set("imu_from_camera", matrix(s.imuToCamera.toTransform()));
             out.put("imu_noise_scale", s.imuNoiseScale);
             out.put("accel_noise_scale", s.accelNoiseScale);
+            out.put("tight", s.tightFusion);
             out.set("imu_preset", preset(s.imuPreset));
             if (s.level != null) out.set("level_up", mapper.valueToTree(s.level.up));
             if (s.imuCalibration != null) {

@@ -120,6 +120,7 @@ struct LiveVio::Impl {
 
   std::unique_ptr<Estimator> estimator;
   int restarts = 0;
+  int64_t tight_results = 0, tight_refused = 0;
   // Without tags: takes the start to the origin, heading along x
   std::optional<Pose> T_start_world;
   // For the speed in mode a, which has no filter state for it
@@ -277,6 +278,7 @@ LiveVio::LiveVio(const std::string& config_json)
   m.left.T_BS = BodyFromOptical(T_body_camera);
   m.right.T_BS = Rigid(m.left.T_BS * ReadPose(j, "left_from_right"));
   m.options.map_reuse = j.value("map_reuse", true);
+  m.options.tight = m.vio && j.value("tight", false);
   m.options.tracking_width = j.value("tracking_width", 0);
   m.options.background.on = j.value("background", true);
   if (j.contains("disparity") && !j.at("disparity").is_null()) {
@@ -485,6 +487,13 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
   out["onField"] = m.has_tags ? e.placed : m.told_place;
   out["fieldPoseId"] = m.applied_id;
   out["computeMs"] = e.total_ms;
+  if (m.options.tight) {
+    m.tight_results += e.tight;
+    m.tight_refused += e.tight_refused;
+    out["tightResults"] = m.tight_results;
+    out["tightRefused"] = m.tight_refused;
+    out["tightActive"] = m.estimator->tightActive();
+  }
   return out.dump();
 }
 

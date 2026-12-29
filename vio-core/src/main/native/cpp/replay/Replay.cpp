@@ -345,6 +345,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     map_ms += e.map_ms;
     window_ms += e.window_ms;
     if (e.tight) ++result.tight_frames;
+    result.tight_refused += e.tight_refused;
     result.max_rerun_ms = std::max(result.max_rerun_ms, e.rerun_ms);
     if (vio) {
       level.AddFrame(e);

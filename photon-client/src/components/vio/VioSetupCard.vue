@@ -183,6 +183,13 @@ const undo = () => {
         tooltip="Learns while driving what little the stereo calibration is off by, and keeps it for the next start. Turning this off forgets it, and so does a new stereo calibration."
         :switch-cols="8"
       />
+      <pv-switch
+        v-if="draft.mode === 'CAMERAS_AND_IMU'"
+        v-model="draft.tightFusion"
+        label="Tight Camera and IMU Fusion"
+        tooltip="While no AprilTags are seen, solves the last camera views and IMU readings together, about 12 times a second beside VIO. It makes VIO more accurate without tags and rests while they are in view. It uses part of one more processor core."
+        :switch-cols="8"
+      />
       <v-alert
         v-if="problem"
         class="mt-2"

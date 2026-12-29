@@ -89,6 +89,14 @@ class InertialWindow {
     // When a view leaves: put points that are still tracked into the prior
     // too, and start them again; else only drop that view of them
     bool consume_tracked = false;
+    double period_s = 0.08;  // between solves
+    // Only while no tag of the map has been seen for this long: with tags it
+    // gains nothing. Longer than a search for tags takes. 0: always.
+    double after_tags_s = 0.5;
+    // A result that turns or moves this much faster or slower than the filter
+    // did is refused, and the window begins again
+    double max_turn_error_dps = 5.0;
+    double max_speed_error = 0.5;  // m/s
     int min_points = 10;  // fewer in the new image: the motion is IMU alone
 
     bool Set(const std::string& name, double value);

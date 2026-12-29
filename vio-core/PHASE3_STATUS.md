@@ -386,6 +386,10 @@ What the rate changes, on six simulated drives with two calibration errors each 
 
 The Pigeon 2 and 3 differ mostly in constants that should matter little here, and each has one draw of random errors per drive. So read the three rows together: a higher rate does no harm and may help a little.
 
+## Tight fusion beside VIO
+
+**Tight Camera and IMU Fusion** (`tight`, off by default) solves the last views and IMU readings together every 80 ms on a third background thread, and corrects the filter with the motion. It rests while tags are seen and starts once none has been seen for 0.5 s. On 94 simulated drives it gives 0.87 of the error without AprilTags, and no change with them: [ABLATION.md](../devTools/bench/ABLATION.md#tight-fusion-at-a-slower-pace-in-the-background). Not timed on an Orange Pi 5.
+
 ## Refining the stereo calibration while driving
 
 Since 2026-12-29 the live path has two more settings, both on by default:

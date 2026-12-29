@@ -27,6 +27,7 @@ const settings = (imuSource: VioImuSource): VioSettings => {
     tagSizeMeters: 0.1651,
     mapReuse: true,
     learnStereoError: true,
+    tightFusion: false,
     trackingWidth: 640,
     stereo: null,
     imuCalibration: null,

@@ -98,9 +98,10 @@ void Usage() {
       "  --fusion KEY=VALUE   set one filter field (field_sigma_m, "
       "time_offset_sigma\n"
       "                       ...)\n"
-      "  --tight              mode vio: solve the last views, their points and\n"
-      "                       the IMU together (InertialWindow), an\n"
-      "                       experiment: no map, no --tags\n"
+      "  --tight              mode vio: solve the last views, points and IMU\n"
+      "                       readings together too, and follow that\n"
+      "                       (InertialWindow)\n"
+      "  --window-ms N        with --background: how long that takes\n"
       "  --window KEY=VALUE   set one of its options\n"
       "  --out-dir DIR        write estimate.csv and timing.csv (pvbench's "
       "format)\n"
@@ -160,8 +161,8 @@ void PrintResult(const vio::ReplayResult& r,
       r.mean_rectify_ms, r.mean_map_ms, r.p95_frame_ms, r.max_frame_ms,
       r.mean_features, r.mean_with_depth);
   if (options.tight) {
-    std::printf("TIGHT %d frames, %.2f ms/frame\n", r.tight_frames,
-                r.mean_window_ms);
+    std::printf("TIGHT %d frames, %d refused, %.2f ms/frame\n", r.tight_frames,
+                r.tight_refused, r.mean_window_ms);
   }
   if (options.vo.disparity_autocal) {
     std::printf("DISPARITY offset %+.3f px (+-%.3f), slope %+.3f px (+-%.3f)\n",
@@ -624,7 +625,8 @@ int main(int argc, char** argv) {
       }
     } else if (a == "--tight") {
       options.tight = true;
-      options.map_reuse = false;
+    } else if (a == "--window-ms") {
+      options.background.window_ms = std::atof(next().c_str());
     } else if (a == "--window") {
       const std::string field = next();
       const size_t eq = field.find('=');

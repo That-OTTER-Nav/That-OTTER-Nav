@@ -92,6 +92,10 @@ public class VioConfigTest {
         s.useTags = false;
         var json = VioConfigJson.estimator(s, LENS, LENS, null);
         assertEquals(10, json.get("accel_noise_scale").asDouble());
+        assertFalse(json.get("tight").asBoolean());
+        s.tightFusion = true;
+        json = VioConfigJson.estimator(s, LENS, LENS, null);
+        assertTrue(json.get("tight").asBoolean());
         assertTrue(json.get("disparity").isEmpty());
 
         var frame =

@@ -68,6 +68,7 @@ struct EstimatorOptions {
     // 0: as long as they do.
     double tags_ms = 0.0;
     double map_ms = 0.0;
+    double window_ms = 0.0;
   };
   Background background;
   // kVio on a robot: the direction in the body (IMU) frame that points up when
@@ -75,11 +76,12 @@ struct EstimatorOptions {
   // camera is mounted. Used only for a start in motion, when the accelerometer
   // does not show which way is up.
   std::optional<Vec3> level_up;
-  // kVio, an experiment (devTools/bench/ABLATION.md): the pose follows the
-  // motion of the last views, their points and the IMU solved together
-  // (InertialWindow). The Eskf runs beside it as ever: it starts the window,
-  // and its motion stands in where the window has none. Without tags and
-  // map_reuse only: nothing corrects this pose.
+  // kVio: every window.period_s, solve the last views, their points and the IMU
+  // together (InertialWindow), and let the filter's pose follow the motion that
+  // gives. The filter starts the window, checks it, and its own motion stands
+  // in where the window has none; tags and remembered views correct the filter
+  // as ever. It rests while tags are seen (window.after_tags_s). With
+  // Background, on a third thread.
   bool tight = false;
   InertialWindow::Options window;
 };
@@ -127,7 +129,8 @@ struct EstimatorFrame {
   UpdateResult vo_update = UpdateResult::kApplied;  // mode b
   double vo_nis = 0.0;
   bool stationary = false;
-  bool tight = false;  // the motion is InertialWindow's
+  bool tight = false;          // a result of InertialWindow has come in
+  bool tight_refused = false;  // ... and was not believed
   double window_ms = 0.0;
   // Mode b: neither the image nor the IMU shows motion. Unlike `stationary`,
   // it says nothing of what the filter was told.
@@ -199,6 +202,9 @@ class Estimator {
   const StereoRectifier& rectifier() const { return rectifier_; }
   const StationaryDetector& stillness() const { return still_; }
   StereoOdometry& vo() { return vo_; }
+  // The window (EstimatorOptions::tight) is at work, not resting or stopped.
+  // As of the last frame.
+  bool tightActive() const { return tight_active_; }
   size_t mapSize() const { return map_ ? map_->size() : 0; }
 
   static constexpr int64_t kLevelling_ns = 200'000'000;
@@ -230,6 +236,9 @@ class Estimator {
     std::optional<PoseMeasurement> map;
     bool map_reported = false;
 
+    std::optional<Pose> tight;  // chain_ here, by the window's motion
+
+    Pose chain = Pose::Identity();
     std::optional<Eskf> eskf;
     std::optional<PoseFilter> pose_filter;
     uint64_t next_imu = 0;
@@ -262,15 +271,23 @@ class Estimator {
   void ClearMap();  // the filter's frame moved
   void Forget();    // the filter was set to something else
 
-  // EstimatorOptions::tight. It takes no tags or map, so nothing comes in late
-  // and none of this is ever run again.
+  // EstimatorOptions::tight: what a solve gave
+  struct WindowResult {
+    std::optional<InertialWindow::Motion> motion;
+    double ms = 0.0;
+  };
   void AddWindowImu(const ImuSample& sample);
-  // The motion since the last frame from InertialWindow, if it has one
-  std::optional<Pose> SolveWindow(int64_t taken_ns, const VoFrame& vo,
-                                  EstimatorFrame* out);
-  // After the filter's step: start the window if it waits for that, and move
-  // the pose
-  void FollowWindow(const VoFrame& vo, const std::optional<Pose>& solved);
+  // A tag was seen shortly before this image, so the window rests
+  bool SeesTags(int64_t stamp_ns) const;
+  // Start the window, or give it this frame, when it is free and due
+  void HandOutWindow(int64_t stamp_ns, const VoFrame& vo);
+  void StartWindow(int64_t stamp_ns,
+                   const std::vector<InertialWindow::Sighting>& sightings);
+  // Put a result with its frame; none: it is of no use
+  Step* TakeWindow(WindowResult result, EstimatorFrame* out);
+  void ApplyTight(const Step& step);
+  // The filter moved from `before` to where it is: add that to chain_
+  void Chain(const Pose& before);
 
   EstimatorOptions options_;
   StereoRectifier rectifier_;
@@ -285,8 +302,14 @@ class Estimator {
   ImuSample last_imu_;
   bool has_imu_ = false;
   int64_t window_until_ns_ = 0;
-  std::vector<InertialWindow::Sighting> start_window_;
-  Pose tight_pose_ = Pose::Identity(), eskf_before_ = Pose::Identity();
+  // The motions of the filter and the window joined, without the jumps that
+  // tags and remembered views make
+  Pose chain_ = Pose::Identity();
+  // The last frame the window has, and chain_ there
+  int64_t window_from_ns_ = 0;
+  Pose window_from_ = Pose::Identity();
+  std::optional<int64_t> last_tag_ns_;  // the last image with a known tag
+  bool tight_active_ = false;
   int window_starved_ = 0;  // frames in a row with too few points
   StationaryDetector still_;
   // Readings from number imu_base_ on, counted from the first ever; the filter
@@ -316,6 +339,7 @@ class Estimator {
   // Last, so that their threads end before what they use
   Job<Step::Tags> tag_job_;
   Job<KeyframeMap::Found> map_job_;
+  Job<WindowResult> window_job_;
 };
 
 }  // namespace vio

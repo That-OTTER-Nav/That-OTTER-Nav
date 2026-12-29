@@ -39,6 +39,7 @@ Open **VIO** in the sidebar. Click **Save** after changing anything.
 | **Left Camera on the IMU** | From the IMU to the left camera. See {ref}`IMU Calibration <docs/vio/calibration:IMU Calibration>` |
 | **Use AprilTags**, **Tag Size (m)** | 0.1651 m is the FRC tag: the width of the black square, without the white border |
 | **Recognize Places** | Leave it on. It corrects drift when the robot comes back to a view it knows |
+| **Tight Camera and IMU Fusion** | Off by default. A second, slower calculation that corrects VIO about 12 times a second. When turned on, it works only while it helps: it starts when no AprilTag has been seen for half a second, and rests when one is seen. In our tests it made VIO about 13% more accurate without AprilTags, and no better with them. While working, it needs part of one more processor core |
 
 :::{note}
 Positions and angles follow WPILib: X forward, Y left, Z up. Turning left is a positive yaw. **A camera tilted up has a negative pitch.** The distances are to the *left* camera, not to the middle of the pair.

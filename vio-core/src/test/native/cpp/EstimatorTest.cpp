@@ -17,6 +17,7 @@
 
 #include "vio/Estimator.h"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <memory>
@@ -111,16 +112,18 @@ struct Scene {
     return s;
   }
 
-  std::unique_ptr<Estimator> Make(Mode mode,
-                                  EstimatorOptions::Background background,
-                                  bool map_reuse = false,
-                                  int tracking_width = 0) const {
+  std::unique_ptr<Estimator> Make(
+      Mode mode, EstimatorOptions::Background background,
+      bool map_reuse = false, int tracking_width = 0,
+      const InertialWindow::Options* tight = nullptr) const {
     EstimatorOptions o;
     o.mode = mode;
     o.vo.pixel_sigma = 0.15;
     o.map_reuse = map_reuse;
     o.tracking_width = tracking_width;
     o.background = background;
+    o.tight = tight != nullptr;
+    if (tight) o.window = *tight;
     Pose on_map = T_world_tag;
     on_map.translation() += Vec3(0.05, -0.04, 0.0);
     auto e = std::make_unique<Estimator>(
@@ -284,7 +287,9 @@ TEST(EstimatorTest, RunsBesideItsThreads) {
   std::set<int> tag_frames;
   for (int k = 10; k < 30; ++k) tag_frames.insert(k);
   for (const Mode mode : {Mode::kVo, Mode::kVio}) {
-    auto e = s.Make(mode, {true, 0.0, 0.0}, true);
+    const InertialWindow::Options w;
+    auto e = s.Make(mode, {true, 0.0, 0.0}, true, 0,
+                    mode == Mode::kVio ? &w : nullptr);
     const Outcome run = Drive(e.get(), tag_frames, mode);
     EXPECT_LT((run.frames.back().T_world_body.translation() -
                s.path.At((kFrames - 1) / kFps).translation())
@@ -293,6 +298,62 @@ TEST(EstimatorTest, RunsBesideItsThreads) {
     EXPECT_GE(e->mapSize(), 1u);
     e.reset();  // with work still going on
   }
+}
+
+// The window's motions arrive late, between tags: the filter must end up where
+// it would have with both on time
+TEST(EstimatorTest, ALateTightSolveCountsLikeOneOnTime) {
+  const std::set<int> tag_frames = {15, 18, 21, 24};
+  InertialWindow::Options w;
+  w.after_tags_s = 0.0;  // with tags too
+  const auto run = [&](EstimatorOptions::Background background,
+                       const InertialWindow::Options* tight) {
+    return Drive(TheScene().Make(Mode::kVio, background, false, 0, tight).get(),
+                 tag_frames, Mode::kVio);
+  };
+  const auto solves = [](const Outcome& o) {
+    return std::count_if(o.frames.begin(), o.frames.end(),
+                         [](const EstimatorFrame& f) { return f.tight; });
+  };
+  const Outcome on_time = run({}, &w);
+  const Outcome late = run({true, 30.0, 0.0, 60.0}, &w);
+  const Outcome loose = run({}, nullptr);
+  EXPECT_GE(solves(on_time), 5);
+  EXPECT_GE(solves(late), 5);
+  EXPECT_EQ(solves(loose), 0);
+  EXPECT_EQ(on_time.applied, 4);
+  EXPECT_EQ(late.applied, 4);
+  EXPECT_GT(Metres(on_time.frames.back(), loose.frames.back()), 1e-6);
+  for (int k = 0; k < kFrames; ++k) {
+    EXPECT_FALSE(on_time.frames[k].tight_refused) << k;
+    if (k < 27) continue;  // the last tag is still on its way
+    EXPECT_LT(Metres(late.frames[k], on_time.frames[k]), 5e-3) << k;
+  }
+
+  // Left to itself, it rests from the first tag on, and begins again once none
+  // has been seen for a while
+  w.after_tags_s = 0.1;
+  for (const EstimatorOptions::Background& background :
+       {EstimatorOptions::Background{},
+        EstimatorOptions::Background{true, 30.0, 0.0, 60.0}}) {
+    const Outcome rests = run(background, &w);
+    const auto any = [&](int from, int to) {
+      return std::any_of(rests.frames.begin() + from, rests.frames.begin() + to,
+                         [](const EstimatorFrame& f) { return f.tight; });
+    };
+    EXPECT_TRUE(any(0, 15)) << background.on;
+    EXPECT_FALSE(any(17, 27)) << background.on;
+    EXPECT_TRUE(any(27, kFrames)) << background.on;
+  }
+  w.after_tags_s = 0.0;
+
+  // One that is never believed changes nothing
+  w.max_turn_error_dps = w.max_speed_error = 0.0;
+  const Outcome refused = run({}, &w);
+  EXPECT_EQ(solves(refused), 0);
+  EXPECT_TRUE(std::any_of(refused.frames.begin(), refused.frames.end(),
+                          [](const auto& f) { return f.tight_refused; }));
+  EXPECT_LT(Metres(refused.frames.back(), loose.frames.back()), 1e-9);
 }
 
 // What was found before the filter was placed anew says nothing about it now
