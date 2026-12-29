@@ -73,12 +73,16 @@ You need the other calibrations first, and **Cameras and IMU** as the mode.
 
 If the robot cannot stand still, drive it around on the level floor for 20 seconds instead. It takes the average, so a little rocking does no harm. Carrying the robot does not work.
 
+Do not calibrate on a ramp or a bump: VIO would take the slope for level. Driving over a bump is fine. The page warns if the result is more than 5° from the camera's angles on the robot or, if you did not enter those, from the way an IMU usually sits.
+
 | Result | What to look for |
 |---|---|
 | **Tilting meanwhile** | Close to 0 when standing still. It does not show whether the floor was level |
 | **Away from the camera's angles on the robot** | How far the result is from the angles you entered under **Left Camera on the Robot**. More than a few degrees means that those angles are wrong, or that the robot did not stand level |
 
 The result is forgotten when you choose another IMU, or when a new IMU calibration finds that it sits differently. Without a result, VIO goes by the angles of **Left Camera on the Robot**.
+
+If VIO has to start while the robot drives over a bump, "level" is wrong for that moment. VIO notices the slope from the images within a second or two, and at once if it sees an AprilTag.
 
 Still, let the robot stand while VIO starts whenever you can.
 

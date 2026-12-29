@@ -325,7 +325,7 @@ Added 2026-12-28. VIO finds "down" from the accelerometer over its first 0.2 s, 
 
 Now, if the first images (within 150 ms) show motion, it starts over with "down":
 
-- **On a robot:** as the level calibration found it ([below](#level-calibration)), or without one as the left camera is mounted, to 0.05 rad. (`--robot` or `--level-up` in `vioReplay`.)
+- **On a robot:** as the level calibration found it ([below](#level-calibration)), or without one as the left camera is mounted, to 0.1 rad; until 2026-12-29 it was 0.05, which the table uses. (`--robot` or `--level-up` in `vioReplay`.)
 - **Otherwise:** as the accelerometer says, but only to 0.2 rad. The images then correct it.
 
 If the first images show no motion, nothing changes.
@@ -340,20 +340,20 @@ If the first images show no motion, nothing changes.
 - **Without the mounting there is no clear gain** in simulation (4% worse and 4% better), but there is on the head recordings, whose starts are further off level.
 - **Starts at rest:** the results of all 127 simulated drives that start at rest are identical to the last byte, with and without `--robot`. Not yet checked on real recordings.
 
-On `main`, where late tags make the filter go back and run frames again, the start in motion is part of what is run again. 124 real clips of 10 s from EuRoC, TUM-VI and PennCOSYVIO, 120 of them starting in motion: median error after 10 s 15.2 to 8.6 cm without knowing "down", 43% less per clip (95% range 34 to 50%), 87 better and 20 worse by over 5%.
+On `main`, where late tags make the filter go back and run frames again, the start in motion is part of what is run again. What it is worth there is [below](#slopes-and-a-bug-they-showed), together with a fix that was worth more.
 
 ## Level calibration
 
 Added 2026-12-29. "Down" can be learned before a match and kept in the settings, so that a start in motion doesn't have to find it (`LevelCalibration.h`, "Level Calibration" on the VIO page).
 
-What knowing it is worth, on the same clips (measured on the `that-otter-nav` build, change off to on):
+What knowing it is worth, on 124 real clips of 10 s (EuRoC, TUM-VI, PennCOSYVIO; measured on the `that-otter-nav` build, change off to on). These figures are from before the fix [below](#slopes-and-a-bug-they-showed), which brings "Nothing" to 8.2 cm on `main`, so knowing "down" gains less than this table says:
 
 | Known at the start | Median error after 10 s, cm | Per clip |
 |---|---:|---:|
 | Nothing | 14.0 to 9.6 | 37% less |
 | "Down", exactly | 6.8 to 7.3 | 5% more |
 | "Down", 2° off, trusted to 0.6° | 8.0 | |
-| "Down", 2° off, trusted to 0.05 rad (3°), as on a robot | 7.2 | 13% less than the row above |
+| "Down", 2° off, trusted to 0.05 rad (3°) | 7.2 | 13% less than the row above |
 
 "Down" came from the ground truth there, because in these recordings nothing drives on a floor. A calibration carried from one run to the next is only tested in simulation (`LiveVioTest.LearnsWhichWayIsUp`), not on a robot.
 
@@ -370,7 +370,45 @@ How far off it was against the ground truth, in the first 60 s of 37 real record
 | Standing still, 3 s | 12, in 5 EuRoC flights | 0.3° | 0.8° | 1.0° |
 | Moving, 20 s, carried or flown | 53, in 32 recordings | 0.6° | 2.2° | 3.2° |
 
-So the 3° that a start in motion allows covers it. The second row only checks the measurement of "up": most of these recordings would be refused for tilting. A sloping floor is not noticed, except as a difference from the camera's mounting.
+So the 0.1 rad (6°) that a start in motion allows covers it. The second row only checks the measurement of "up": most of these recordings would be refused for tilting. A slope is only noticed by comparing: with the camera's angles on the robot, or, if those are not set, with the IMU's nearest axis. The page warns above 5°.
+
+## Slopes, and a bug they showed
+
+Added 2026-12-29. The bumps of the 2026 field slope by 14.6°, and a robot that starts there in motion is not level. Checked on 15 of the simulated 2026 runs of [FRC-VIO-sim](https://huggingface.co/datasets/jnemecek/FRC-VIO-sim) (4 hard-bump matches, 11 autos): clips of 3 to 5 s that start in motion, 66 of them on a bump and 88 on the flat, from 14 runs. Images 640 wide, calibration errors as in the library benchmark, IMU noise x10. First without the two settings [below](#refining-the-stereo-calibration-while-driving):
+
+| Median position error after 3 s, cm | Bump, before | Bump, now | Flat, before | Flat, now |
+|---|---:|---:|---:|---:|
+| "Down" from the accelerometer, to 0.2 rad | 20.6 | 18.5 | 28.4 | 22.4 |
+| Level, to 0.05 rad (level calibration) | 15.8 | 15.5 | 19.4 | 19.4 |
+| The true "down", to 0.05 rad | 27.0 | **14.5** | 19.4 | 19.4 |
+
+- **The bug:** the true "down" gave the worst result. `InitializeFromGravity` took the tilt's uncertainty along the IMU's x and y axes. If the IMU is not level, part of that is yaw, which then turned by up to 10°, and one direction of the tilt was taken as known. `SetUp` did the same to a lesser degree. It is now taken across "up" (`EskfTest.AnUncertainTiltLeavesTheYawAlone`). An IMU mounted askew or on its side had this everywhere, not only on slopes: EuRoC's and others' do.
+- **On the 124 real clips** the fix alone brings the median error from 15.2 to 8.4 cm (43% less per clip, 95% range 34 to 51%). The start in motion adds 10% to that (5 to 15%), 8.2 cm. Without the fix it seemed to be worth 43%: it was mostly making up for the bug.
+- **Whole recordings** hardly change: ATE 2% less on EuRoC's 11, the same on TUM-VI's 6 (geometric means), none more than 8% worse. The published benchmarks stand.
+- **Level is wrong on a bump, but does little harm.** After 1 s the error is 41% larger than with the true "down"; after 3 s, 5% (-5 to +19%). The images and the IMU have found the slope by then: the tilt error is 10.7° after 0.2 s, 3.9° after 1 s, 1.5° after 3 s.
+- **Trusting level less, 0.1 rad instead of 0.05**, is now the default. Without the two settings below it is a trade: 9% better on a bump after 1 s, 5% worse on the flat, the same later. With them, as on a robot, the accelerometer counts for less, slopes are found later, and 0.05 made a start on a bump worse than no level calibration at all:
+
+| Median position error, cm, with both settings below | Bump, 1 s | Bump, 3 s | Flat, 1 s | Flat, 3 s |
+|---|---:|---:|---:|---:|
+| No level calibration | 13.7 | 14.9 | 8.2 | 15.2 |
+| Level, to 0.05 rad | 17.2 | 13.4 | 3.2 | 11.2 |
+| Level, to 0.1 rad | **11.7** | **10.9** | 3.6 | 11.5 |
+| The true "down", to 0.05 rad | 6.7 | 9.1 | | |
+
+- **With tags** level did do harm: a tag in the first image had shown the slope, and level then replaced it. Now a tag that came first keeps its say (`EstimatorTest.ATagKnowsTheSlopeBetterThanTheLevel`):
+
+| With tags, median per clip, cm | RMS | Largest error |
+|---|---:|---:|
+| Bump, before | 19.3 | 80 |
+| Bump, now | **13.6** | **39** |
+| Bump, without a level calibration | 12.0 | 35 |
+| Flat, before | 8.2 | 21 |
+| Flat, now | 8.2 | 21 |
+
+That is at 0.05 rad and without the settings below. With them, on a bump: 12.0 cm RMS at 0.05 rad, 10.9 at 0.1, 9.5 without a level calibration (0.1 against none: 6% more, -6 to +23%).
+
+- **Learning over bumps** is safe: from the ground truth of all the 2026 runs, stretches of 10 s that are not refused for tilting were at most 0.5° off. Learning while *standing* on a bump is not: it saves 14.6°. Hence the warning.
+- **Starting at rest on a bump** needs none of this: the accelerometer is used then, and right.
 
 ## Pigeon and navX3 at 400 Hz
 

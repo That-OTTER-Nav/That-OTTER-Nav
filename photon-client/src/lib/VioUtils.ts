@@ -59,3 +59,7 @@ export const trackingSizes = (
     ...widths.map((w) => ({ name: name(w), value: w }))
   ];
 };
+
+/** How far a direction in the IMU's axes is from the nearest of them (deg): 0 for an IMU mounted square */
+export const degreesFromAxis = (direction: number[]): number =>
+  (Math.acos(Math.min(1, Math.max(...direction.map(Math.abs)) / Math.hypot(...direction))) * 180) / Math.PI;

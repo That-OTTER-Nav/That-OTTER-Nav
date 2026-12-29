@@ -123,6 +123,11 @@ describe("VIO page", () => {
     expect(show({ ok: true, atRest: true, mountingDeg: 0.4 })).toContain("standing still");
     expect(show({ ok: true, atRest: true, mountingDeg: 0.4 })).not.toContain("That is a lot");
     expect(show({ ok: true, atRest: true, mountingDeg: 12 })).toContain("That is a lot");
+    // On a slope, with nothing entered to compare with
+    const slope = [0.252, 0, 0.968];
+    expect(show({ ok: true, atRest: true, up: slope })).toContain("stood on a slope");
+    expect(show({ ok: true, atRest: true, up: slope, mountingDeg: 0.4 })).not.toContain("stood on a slope");
+    expect(show({ ok: true, atRest: true })).not.toContain("stood on a slope");
   });
 
   it("says when the pose is not on the field", () => {
