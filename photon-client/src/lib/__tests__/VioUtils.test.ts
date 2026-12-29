@@ -5,7 +5,8 @@ import {
   formatDuration,
   mergeServerChanges,
   numbersComplete,
-  quaternionYawDeg
+  quaternionYawDeg,
+  trackingSizes
 } from "@/lib/VioUtils";
 
 describe("VioUtils", () => {
@@ -44,5 +45,36 @@ describe("sizes and times", () => {
     expect(formatBytes(3.44e9)).toBe("3.4 GB");
     expect(formatDuration(125.9)).toBe("2:05");
     expect(formatDuration(0)).toBe("0:00");
+  });
+});
+
+describe("trackingSizes", () => {
+  const camera = { width: 1280, height: 800 };
+
+  it("offers smaller sizes in the camera's proportions", () => {
+    expect(trackingSizes(camera, 0).map((s) => s.name)).toEqual([
+      "1280x800 (full size)",
+      "960x600",
+      "800x500",
+      "640x400",
+      "480x300",
+      "320x200"
+    ]);
+    expect(trackingSizes(camera, 0)[0].value).toBe(0);
+    expect(trackingSizes({ width: 640, height: 480 }, 0).map((s) => s.value)).toEqual([0, 480, 320]);
+  });
+
+  it("shows a saved width the cameras do not exceed as full size", () => {
+    expect(trackingSizes({ width: 640, height: 480 }, 640)).toEqual([
+      { name: "640x480 (full size)", value: 640 },
+      { name: "480x360", value: 480 },
+      { name: "320x240", value: 320 }
+    ]);
+    expect(trackingSizes({ width: 320, height: 240 }, 640)).toEqual([{ name: "320x240 (full size)", value: 640 }]);
+  });
+
+  it("keeps a saved size that is not in the list", () => {
+    expect(trackingSizes(camera, 700).map((s) => s.name)).toContain("700x438");
+    expect(trackingSizes(undefined, 640).map((s) => s.name)).toContain("640 wide");
   });
 });

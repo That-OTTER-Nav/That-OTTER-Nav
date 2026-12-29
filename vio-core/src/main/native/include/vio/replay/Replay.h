@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "vio/Estimator.h"
 #include "vio/StereoConfig.h"
 #include "vio/fusion/Fusion.h"
 #include "vio/replay/Euroc.h"
@@ -114,6 +115,11 @@ struct ReplayOptions {
   // Correct drift against remembered views (KeyframeMap), in both modes.
   // KITTI replays ignore it.
   bool map_reuse = true;
+  // EstimatorOptions::tracking_width. KITTI replays ignore it.
+  int tracking_width = 0;
+  // Look for tags and views beside VIO, as the server does. The replay does not
+  // wait between images, so give both times for a result that repeats.
+  EstimatorOptions::Background background;
 };
 
 // KITTI's own drift metric (devkit evaluate_odometry): relative pose errors
@@ -176,6 +182,11 @@ struct ReplayResult {
   int tag_position_applied = 0;
   int tag_position_rejected = 0;
   double mean_tag_ms = 0.0;
+  // Background: frames searched for tags, each search, and the longest time a
+  // frame took to apply what came in late
+  int tag_searches = 0;
+  double mean_detect_ms = 0.0;
+  double max_rerun_ms = 0.0;
   RelativeError rpe;
   bool has_kitti = false;  // KITTI sequences with ground truth
   KittiDrift kitti;

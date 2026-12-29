@@ -43,6 +43,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -312,11 +313,15 @@ VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left_in,
   if (static_cast<int>(features.size()) < config_.vo.features_min) {
     tracker_.TopUp(left, features, config_.vo.features_max);
   }
-  const auto match = [&] {
-    return share ? matcher_.Match(left_pyramid, right_pyramid, features.points)
-                 : matcher_.Match(left, right, features.points);
+  const auto match = [&](size_t enough) {
+    return share ? matcher_.Match(left_pyramid, right_pyramid, features.points,
+                                  enough)
+                 : matcher_.Match(left, right, features.points, enough);
   };
-  StereoMatches stereo = match();
+  constexpr size_t kAlways = std::numeric_limits<size_t>::max();
+  const size_t few = 3 * static_cast<size_t>(config_.vo.pnp_min_inliers);
+  StereoMatches stereo =
+      match(frame_count_ % config_.vo.stereo_rescue_every == 0 ? kAlways : few);
   if (config_.vo.refresh_depthless &&
       frame_count_ - last_refresh_ >= kRefreshFrames) {
     std::vector<bool> has_depth(features.size());
@@ -327,7 +332,7 @@ VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left_in,
         3 * config_.vo.pnp_min_inliers) {
       features.Filter(has_depth);
       tracker_.TopUp(left, features, config_.vo.features_max);
-      stereo = match();
+      stereo = match(kAlways);
       last_refresh_ = frame_count_;
     }
   }

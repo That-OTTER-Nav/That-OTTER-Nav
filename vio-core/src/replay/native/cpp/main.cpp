@@ -112,6 +112,13 @@ void Usage() {
       "  --map-reuse          correct drift against remembered views "
       "(default)\n"
       "  --no-map-reuse       do not\n"
+      "  --tracking-width W   track on images at most W pixels wide; tags are\n"
+      "                       still looked for in the full image (default 0:\n"
+      "                       the camera's size)\n"
+      "  --background T,M     look for tags and remembered views beside VIO,\n"
+      "                       as the server does, as if each search took T\n"
+      "                       and M ms. 0: as long as it does, which does not\n"
+      "                       repeat (default: VIO waits for both)\n"
       "  --live               a recording made by the server: run it as the\n"
       "                       server did, with live/config.json, and compare\n"
       "                       with its results (only --max-frames, --out-dir\n"
@@ -167,6 +174,12 @@ void PrintResult(const vio::ReplayResult& r,
   if (options.fusion.time_offset_sigma > 0.0) {
     std::printf("OFFSET image time = stamp %+.2f ms (+-%.2f)\n",
                 r.time_offset_ms, r.time_offset_sigma_ms);
+  }
+  if (options.background.on) {
+    std::printf(
+        "BACKGROUND %d tag searches, %.1f ms each; late results applied in up "
+        "to %.2f ms\n",
+        r.tag_searches, r.mean_detect_ms, r.max_rerun_ms);
   }
   if (options.tags) {
     std::printf("TAGS first fix after %.2f s; scored from there\n",
@@ -293,7 +306,11 @@ void ReplayLive(const std::string& dir, const vio::EurocDataset& dataset,
   }
   std::stringstream config;
   config << config_file.rdbuf();
-  vio::LiveVio live(config.str());
+  // Not in the background: pairs come faster here than they did live, so there
+  // would be fewer results in time
+  wpi::json settings = wpi::json::parse(config.str());
+  settings["background"] = false;
+  vio::LiveVio live(settings.dump());
 
   // What the server answered, by pair
   const bool tags = wpi::json::parse(config.str()).contains("tags");
@@ -513,6 +530,15 @@ int main(int argc, char** argv) {
       options.map_reuse = true;
     } else if (a == "--no-map-reuse") {
       options.map_reuse = false;
+    } else if (a == "--tracking-width") {
+      options.tracking_width = std::atoi(next().c_str());
+    } else if (a == "--background") {
+      auto& b = options.background;
+      b.on = true;
+      if (std::sscanf(next().c_str(), "%lf,%lf", &b.tags_ms, &b.map_ms) != 2) {
+        std::fprintf(stderr, "--background needs TAGS_MS,MAP_MS\n");
+        return 2;
+      }
     } else if (a == "--threads") {
       cv::setNumThreads(std::atoi(next().c_str()));
     } else if (a == "--vo") {

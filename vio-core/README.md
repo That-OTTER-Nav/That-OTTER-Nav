@@ -10,6 +10,7 @@ C++ stereo visual(-inertial) odometry library. Planned in [PLAN.md](../PLAN.md),
 
 | Path | What |
 |---|---|
+| `vio/Estimator.h` | The whole estimator, one stereo frame at a time. Tags and remembered views can be looked for on threads beside it (`Background`; on in the server) |
 | `vio/StereoOdometry.h`, `vio/frontend/`, `vio/motion/` | Stereo VO (mode a): FAST + KLT tracking, stereo matching, PnP with covariance |
 | `vio/backend/SlidingWindowBA.h` | Optional sliding-window bundle adjustment (GTSAM), off by default |
 | `vio/imu/Imu.h`, [imu-presets.json](imu-presets.json) | IMU device presets (SystemCore, Pigeon, navX, Canandgyro, ADI, Pinpoint) and simulator |
@@ -33,4 +34,4 @@ vio-core/build/install/viocoreTest/windowsx86-64/release/lib/viocoreTest.exe
 vio-core/build/install/vioReplay/windowsx86-64/vioReplay.bat <dataset> --mode vio --out traj.tum
 ```
 
-On Linux use `linuxx86-64` / `linuxarm64` in the task names, or `devTools/testing/linux/run.sh [amd64|arm64] cpp`. `vioReplay` reads the dataset layout in [devTools/datasets/FORMAT.md](../devTools/datasets/FORMAT.md), or a KITTI odometry sequence (`dataset/sequences/NN`, mode vo only), and prints ATE and RPE when there is ground truth, plus KITTI's segment drift for KITTI. [fetch_datasets.py](../devTools/datasets/fetch_datasets.py) downloads EuRoC and KITTI. `--ba` turns on bundle adjustment. `--live` runs a recording made by the server as the server did ([vio-jni/README.md](../vio-jni/README.md#recording-on-the-robot)). For `--mode vio` on a dataset without IMU noise in `imu0/sensor.yaml`, pass `--imu-preset` and `--presets vio-core/imu-presets.json`.
+On Linux use `linuxx86-64` / `linuxarm64` in the task names, or `devTools/testing/linux/run.sh [amd64|arm64] cpp`. `vioReplay` reads the dataset layout in [devTools/datasets/FORMAT.md](../devTools/datasets/FORMAT.md), or a KITTI odometry sequence (`dataset/sequences/NN`, mode vo only), and prints ATE and RPE when there is ground truth, plus KITTI's segment drift for KITTI. [fetch_datasets.py](../devTools/datasets/fetch_datasets.py) downloads EuRoC and KITTI. `--ba` turns on bundle adjustment. `--background T,M` looks for tags and remembered views beside VIO, as the server does, as if each search took T and M ms; without it, VIO waits for both. `--tracking-width W` tracks on images at most W pixels wide, as the server's **Video Motion Tracking Dimensions** do (640 there by default, full size here), and still looks for tags in the full ones. `--live` runs a recording made by the server as the server did ([vio-jni/README.md](../vio-jni/README.md#recording-on-the-robot)). For `--mode vio` on a dataset without IMU noise in `imu0/sensor.yaml`, pass `--imu-preset` and `--presets vio-core/imu-presets.json`.

@@ -52,6 +52,7 @@ public class VioConfigTest {
         s.mode = VioSettings.Mode.CAMERAS_AND_IMU;
         s.robotToCamera.pitchDeg = -20;
         s.imuToCamera.x = 0.1;
+        s.trackingWidth = 320;
         s.stereo = new VioSettings.StereoCalibration();
         s.stereo.width = 640;
         s.stereo.height = 480;
@@ -67,6 +68,7 @@ public class VioConfigTest {
         var json = VioConfigJson.estimator(settings(), LENS, LENS, layout);
         assertEquals("vio", json.get("mode").asText());
         assertEquals(0.012, json.get("time_offset_s").asDouble(), 1e-12);
+        assertEquals(320, json.get("tracking_width").asInt());
         try (var vio = new LiveVio(VioConfigJson.write(json))) {
             assertFalse(vio.ready(1_000_000));
             vio.addImu(new long[] {2_000_000_000L}, new double[] {0, 0, 0, 0, 0, 9.81});
@@ -107,6 +109,7 @@ public class VioConfigTest {
         var provider = new SqlConfigProvider(folder);
         provider.load();
         assertFalse(provider.getConfig().getVioSettings().enabled);
+        assertEquals(640, provider.getConfig().getVioSettings().trackingWidth);
         provider.getConfig().setVioSettings(settings());
         provider.saveToDisk();
 
@@ -115,6 +118,7 @@ public class VioConfigTest {
         var got = again.getConfig().getVioSettings();
         assertEquals(VioSettings.Mode.CAMERAS_AND_IMU, got.mode);
         assertEquals(-20, got.robotToCamera.pitchDeg);
+        assertEquals(320, got.trackingWidth);
         assertEquals(12, got.imuCalibration.timeOffsetMs);
         assertEquals(0.12, got.stereo.leftFromRight[3]);
     }

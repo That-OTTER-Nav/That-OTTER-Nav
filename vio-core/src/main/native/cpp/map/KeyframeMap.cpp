@@ -18,6 +18,7 @@
 #include "vio/map/KeyframeMap.h"
 
 #include <algorithm>
+#include <memory>
 #include <numbers>
 #include <utility>
 #include <vector>
@@ -52,6 +53,15 @@ std::optional<PoseMeasurement> KeyframeMap::Process(int64_t timestamp_ns,
                                                     const cv::Mat& right,
                                                     StereoMatcher& matcher,
                                                     const Pose& T_world_cam) {
+  const auto job = Plan(timestamp_ns, T_world_cam);
+  if (!job) return std::nullopt;
+  Found found = Run(*job, left, right, matcher);
+  if (found.view) Add(std::move(*found.view), T_world_cam);
+  return found.measurement;
+}
+
+std::optional<KeyframeMap::Job> KeyframeMap::Plan(int64_t timestamp_ns,
+                                                  const Pose& T_world_cam) {
   if (ran_ &&
       timestamp_ns - last_ns_ < static_cast<int64_t>(options_.period_s * 1e9)) {
     return std::nullopt;
@@ -61,39 +71,52 @@ std::optional<PoseMeasurement> KeyframeMap::Process(int64_t timestamp_ns,
 
   // Nearest keyframes that are old enough to hold a different drift
   bool crowded = false;
-  std::vector<std::pair<double, const Keyframe*>> candidates;
+  std::vector<std::pair<double, std::shared_ptr<const Keyframe>>> candidates;
   for (const auto& k : keyframes_) {
     const double metres =
-        (k.T_world_cam.translation() - T_world_cam.translation()).norm();
-    const double degrees = Degrees(k.T_world_cam, T_world_cam);
+        (k->T_world_cam.translation() - T_world_cam.translation()).norm();
+    const double degrees = Degrees(k->T_world_cam, T_world_cam);
     if (metres < options_.spacing_m && degrees < options_.spacing_deg) {
       crowded = true;
     }
-    if (timestamp_ns - k.timestamp_ns <
+    if (timestamp_ns - k->timestamp_ns <
         static_cast<int64_t>(options_.min_age_s * 1e9)) {
       continue;
     }
     if (metres < options_.search_m && degrees < options_.search_deg) {
       candidates.emplace_back(
-          metres / options_.search_m + degrees / options_.search_deg, &k);
+          metres / options_.search_m + degrees / options_.search_deg, k);
     }
   }
   if (candidates.empty() && crowded) return std::nullopt;
-
-  std::vector<cv::KeyPoint> corners;
-  cv::Mat descriptors;
-  orb_->detectAndCompute(left, cv::noArray(), corners, descriptors);
-  if (static_cast<int>(corners.size()) < options_.min_inliers) {
-    return std::nullopt;
-  }
 
   const size_t tries =
       std::min(candidates.size(), static_cast<size_t>(options_.max_candidates));
   std::partial_sort(
       candidates.begin(), candidates.begin() + tries, candidates.end(),
       [](const auto& a, const auto& b) { return a.first < b.first; });
+  Job job;
+  job.timestamp_ns = timestamp_ns;
   for (size_t c = 0; c < tries; ++c) {
-    const Keyframe& k = *candidates[c].second;
+    job.candidates.push_back(std::move(candidates[c].second));
+  }
+  job.store = !crowded && keyframes_.size() < options_.max_keyframes;
+  return job;
+}
+
+KeyframeMap::Found KeyframeMap::Run(const Job& job, const cv::Mat& left,
+                                    const cv::Mat& right,
+                                    StereoMatcher& matcher) {
+  Found found;
+  std::vector<cv::KeyPoint> corners;
+  cv::Mat descriptors;
+  orb_->detectAndCompute(left, cv::noArray(), corners, descriptors);
+  if (static_cast<int>(corners.size()) < options_.min_inliers) {
+    return found;
+  }
+
+  for (const auto& candidate : job.candidates) {
+    const Keyframe& k = *candidate;
     std::vector<std::vector<cv::DMatch>> matches;
     matcher_.knnMatch(descriptors, k.descriptors, matches, 2);
     std::vector<cv::Point3f> points;
@@ -111,22 +134,22 @@ std::optional<PoseMeasurement> KeyframeMap::Process(int64_t timestamp_ns,
     const auto motion =
         pnp_.Estimate(points, covariances, pixels, std::nullopt);
     if (!motion) continue;
-    PoseMeasurement out;
-    out.timestamp_ns = timestamp_ns;
+    PoseMeasurement& out = found.measurement.emplace();
+    out.timestamp_ns = job.timestamp_ns;
     out.T_world_body = Rigid(k.T_world_cam * motion->T_prev_curr);
     out.covariance = motion->covariance;
     out.covariance.diagonal().head<3>().array() +=
         options_.keyframe_sigma_rad * options_.keyframe_sigma_rad;
     out.covariance.diagonal().tail<3>().array() +=
         options_.keyframe_sigma_m * options_.keyframe_sigma_m;
-    return out;
+    return found;
   }
 
-  if (!crowded && keyframes_.size() < options_.max_keyframes) {
+  if (job.store) {
     std::vector<cv::Point2f> pixels;
     cv::KeyPoint::convert(corners, pixels);
     const StereoMatches stereo = matcher.Match(left, right, pixels);
-    Keyframe k{timestamp_ns, T_world_cam, {}, {}, {}};
+    Keyframe k{job.timestamp_ns, Pose::Identity(), {}, {}, {}};
     for (size_t i = 0; i < pixels.size(); ++i) {
       if (!stereo.HasDepth(i)) continue;
       const cv::Point3f& q = stereo.points_cam[i];
@@ -136,10 +159,15 @@ std::optional<PoseMeasurement> KeyframeMap::Process(int64_t timestamp_ns,
       k.descriptors.push_back(descriptors.row(static_cast<int>(i)));
     }
     if (static_cast<int>(k.points.size()) >= 2 * options_.min_inliers) {
-      keyframes_.push_back(std::move(k));
+      found.view = std::move(k);
     }
   }
-  return std::nullopt;
+  return found;
+}
+
+void KeyframeMap::Add(Keyframe view, const Pose& T_world_cam) {
+  view.T_world_cam = T_world_cam;
+  keyframes_.push_back(std::make_shared<const Keyframe>(std::move(view)));
 }
 
 }  // namespace vio

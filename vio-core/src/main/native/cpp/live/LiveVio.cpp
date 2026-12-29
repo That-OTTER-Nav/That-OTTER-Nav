@@ -123,6 +123,9 @@ struct LiveVio::Impl {
   std::optional<std::pair<int64_t, Pose>> last;
   Vec3 vo_velocity = Vec3::Zero();
   std::optional<int64_t> last_stamp;
+  // Of the last image whose tags are known
+  int tags_seen = 0, tags_used = 0;
+  std::string tag_outcome;
 
   // From robot code, to be applied with the first frame from its time on
   struct FieldPose {
@@ -158,6 +161,8 @@ struct LiveVio::Impl {
     first_imu.reset();
     last.reset();
     vo_velocity.setZero();
+    tags_seen = tags_used = 0;
+    tag_outcome.clear();
     applied_id = 0;
     told_place = false;
     track.clear();
@@ -242,6 +247,8 @@ LiveVio::LiveVio(const std::string& config_json)
   m.left.T_BS = BodyFromOptical(T_body_camera);
   m.right.T_BS = Rigid(m.left.T_BS * ReadPose(j, "left_from_right"));
   m.options.map_reuse = j.value("map_reuse", true);
+  m.options.tracking_width = j.value("tracking_width", 0);
+  m.options.background.on = j.value("background", true);
   if (j.contains("tags") && !j.at("tags").is_null()) {
     const wpi::json& t = j.at("tags");
     m.layout = ParseTagLayout(t.at("layout").dump());
@@ -337,6 +344,14 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
     m.needed_offset = m.estimator->ImageTime(0);
   }
 
+  if (e.tags) {
+    m.tags_seen = e.tags->result.detections;
+    m.tags_used = e.tags->update && e.tags->update != UpdateResult::kRejected
+                      ? e.tags->result.known
+                      : 0;
+    m.tag_outcome = e.tags->outcome;
+  }
+
   // From the body (the IMU in mode b) to the robot
   const Pose T_before = Rigid(e.T_world_body * m.T_body_robot);
   if (!m.vio) {
@@ -389,12 +404,9 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
   out["inliers"] = e.vo.pnp_inliers;
   out["voLost"] = e.vo.pnp_failed;
   out["stationary"] = e.stationary;
-  out["tagsSeen"] = e.tags ? e.tags->result.detections : 0;
-  out["tagsUsed"] =
-      e.tags && e.tags->update && e.tags->update != UpdateResult::kRejected
-          ? e.tags->result.known
-          : 0;
-  out["tagOutcome"] = e.tags ? e.tags->outcome : "";
+  out["tagsSeen"] = m.tags_seen;
+  out["tagsUsed"] = m.tags_used;
+  out["tagOutcome"] = m.tag_outcome;
   out["mapViews"] = m.estimator->mapSize();
   out["gyroBias"] = List(s.gyro_bias);
   out["accelBias"] = List(s.accel_bias);

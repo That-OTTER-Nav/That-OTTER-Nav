@@ -253,10 +253,10 @@ TEST(AblationOptionsTest, RescueFindsNearObjects) {
   for (const bool patch : {false, true}) {
     VoConfig config;
     config.patch_flow = patch;
-    const auto count = [&](bool rescue) {
+    const auto count = [&](bool rescue, size_t enough = 1000) {
       config.stereo_rescue = rescue;
       const StereoMatches m =
-          StereoMatcher(camera, config).Match(left, right, points);
+          StereoMatcher(camera, config).Match(left, right, points, enough);
       int right_ones = 0;
       for (size_t i = 0; i < points.size(); ++i) {
         if (std::abs(points[i].x - m.right_u[i] - 130) < 0.5) ++right_ones;
@@ -266,6 +266,9 @@ TEST(AblationOptionsTest, RescueFindsNearObjects) {
     const int all = static_cast<int>(points.size());
     EXPECT_LT(count(false), all / 4) << "patch_flow " << patch;
     EXPECT_GT(count(true), all * 9 / 10) << "patch_flow " << patch;
+    // Not when it has enough without
+    EXPECT_EQ(count(true, 0), count(false)) << "patch_flow " << patch;
+    EXPECT_EQ(count(true, all / 4), count(true)) << "patch_flow " << patch;
   }
 }
 

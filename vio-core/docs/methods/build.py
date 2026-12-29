@@ -258,7 +258,26 @@ on the Orange Pi 5 must be measured on the board.</p>
     b.append("<h2>8. Slower computers</h2>")
     b.append("""<p>With frames skipped as a slow computer would, tagged accuracy held: 0.112 m using every frame, 0.108 m at 70 ms per frame and 0.106 m at 120 ms, where more than half
 the frames are skipped. These recordings are slower than a robot, so this says the filter copes with gaps, not that 120 ms is enough. Results were measured before the
-final time-offset rules.</p>""")
+final time-offset rules.</p>
+<h3>Tags and familiar views, looked for beside VIO</h3>
+<p><b>Symptom.</b> Looking for tags took about 37 of the 47 ms per 1280×816 frame on a desktop, and the pose waited for it. <b>Change.</b> Tags and familiar views are now looked for
+on separate threads, so their results come in a few frames late. The filter keeps its state for those frames. It goes back to the frame the tag was seen in, applies it there, and runs the later
+IMU readings and camera motions again. Nothing is approximated, and a pose already given never changes.</p>""")
+    b.append(table(["Frames searched for tags", "Applied on time (m)", "Applied late (m)"], [
+        ["Every one; 1 frame late", "0.101", "0.102"], ["Every 3rd; 150 ms late", "0.119", "0.121"], ["Every 5th; 250 ms late", "0.115", "0.119"]], (1, 2)))
+    b.append("""<p class="note">Geometric mean over the seven recordings with tags, without familiar views. Late costs at most 4 mm on any of them. The rise with fewer frames is almost all
+from <i>bf</i> (0.23 to 0.44 m), which jumps between those values with any small change, such as another corner threshold; its median error stays at 0.08 m.</p>
+<h3>The size of the images VIO tracks on</h3>
+<p><b>Symptom.</b> With tags out of the way, preparing and matching 1280×816 images was the largest cost. <b>Change.</b> VIO can track on a smaller image, while tags are still looked for in the full one.
+Features without a left-right match are searched for along the row every fifth frame, not every frame, unless fewer than 90 have a match.</p>""")
+    b.append(table(["Tracking image", "Error (m)", "Time per frame, V1_02 (ms)"], [
+        ["1280×816, row search every frame", "0.074", "12.2"], ["1280×816", "0.076", "10.3"], ["960×612", "0.056", "7.2"], ["800×510", "0.036", "6.4"],
+        ["640×408", "0.036", "5.9"], ["480×306", "0.036", "4.9"], ["320×204", "0.052", "not timed"]], (1, 2)))
+    b.append("""<p class="note">Geometric mean over eight EuRoC recordings enlarged to 1280×816. Full size lost track in the fast V1_03 (2.7 m).</p>
+<p><b>Decision.</b> The server tracks at 640 wide by default; narrower cameras keep their size. On the original 752×480 recordings, 640 gave 0.061 m against 0.071 m (11 EuRoC)
+and 0.113 m against 0.164 m (4 PennCOSYVIO with tags). Three recordings make most of that difference; on the others the two sizes are about equal.</p>
+<p><b>Tried and left out: cropping.</b> Rectification already leaves only the view both cameras share at a distance. Removing the strip that only one sees up close (3 % of the image at 2 m)
+changed nothing measurable. Keeping only the middle 85 % or 70 %, for more detail in as many pixels, lost track 1.6 to 3.5 times as often. All figures: devTools/bench/SPEED.md.</p>""")
 
     b.append("<h2>9. Earlier decisions</h2><p>Made before this round, with the evidence recorded at the time. Details: PHASE3_STATUS.md and devTools/bench/ABLATION.md.</p>")
     b.append(table(["Method", "What led to it", "Effect measured then"], [

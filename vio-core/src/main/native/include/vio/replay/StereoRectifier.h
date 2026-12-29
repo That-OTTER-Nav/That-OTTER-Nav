@@ -33,12 +33,17 @@ class StereoRectifier {
  public:
   // Throws std::invalid_argument for an unsupported model or a bad
   // calibration (no baseline, right camera not to the right).
-  StereoRectifier(const EurocSensor& cam0, const EurocSensor& cam1);
+  // max_width: a wider rectified pair is made this wide, in proportion (0: as
+  // large as the camera's images; else at least kMinWidth).
+  StereoRectifier(const EurocSensor& cam0, const EurocSensor& cam1,
+                  int max_width = 0);
+
+  static constexpr int kMinWidth = 160;
 
   const StereoCamera& camera() const { return camera_; }
   // Rectified left optical frame -> body
   const Pose& bodyFromRectifiedLeft() const { return T_B_rect_; }
-  // True when the input is already rectified (maps skipped)
+  // True when the input is already rectified (maps skipped; only shrunk)
   bool passthrough() const { return passthrough_; }
 
   void Rectify(const cv::Mat& left, const cv::Mat& right, cv::Mat& left_out,
@@ -48,6 +53,7 @@ class StereoRectifier {
   StereoCamera camera_;
   Pose T_B_rect_ = Pose::Identity();
   bool passthrough_ = false;
+  int shrink_ = 1;  // the raw images are shrunk by this before the maps
   cv::Mat map_lx_, map_ly_, map_rx_, map_ry_;
 };
 

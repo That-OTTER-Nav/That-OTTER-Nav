@@ -97,6 +97,12 @@ public class VioSettings {
     public double tagSizeMeters = 0.1651;
     public boolean mapReuse = true;
 
+    /**
+     * VIO follows its features in images at most this wide, shrunk in proportion; 0: the cameras' own
+     * size. AprilTags are always looked for in the full image. Why 640: devTools/bench/SPEED.md.
+     */
+    public int trackingWidth = 640;
+
     /** Null until calibrated. */
     public StereoCalibration stereo = null;
 

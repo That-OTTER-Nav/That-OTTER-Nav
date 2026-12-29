@@ -22,6 +22,8 @@ Accuracy and cost of vio-core's options, with board picks: [ABLATION.md](ABLATIO
 (`ablation.py`, `ablation_cost.py`).
 Results against published VIO systems, and PhotonVision's tag detector against NAPA:
 [BENCHMARKS.md](BENCHMARKS.md).
+Where VIO spends its time, and what to speed up: [SPEED.md](SPEED.md).
+
 QuestNav, modeled from published reports, against our VIO: [QUESTNAV.md](QUESTNAV.md).
 
 ## Modes

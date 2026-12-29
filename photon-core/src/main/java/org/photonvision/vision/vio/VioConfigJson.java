@@ -113,6 +113,7 @@ final class VioConfigJson {
         out.put("mode", imu ? "vio" : "vo");
         out.set("robot_from_camera", matrix(s.robotToCamera.toTransform()));
         out.put("map_reuse", s.mapReuse);
+        out.put("tracking_width", s.trackingWidth);
         if (imu) {
             out.set("imu_from_camera", matrix(s.imuToCamera.toTransform()));
             out.put("imu_noise_scale", s.imuNoiseScale);

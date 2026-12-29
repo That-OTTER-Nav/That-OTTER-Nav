@@ -44,6 +44,10 @@
 //    "imu_noise_scale": default 10, "time_offset_s", "time_offset_sigma_s":
 //                       the camera's, if calibrated,
 //    "map_reuse": default true,
+//    "tracking_width": default 0: track on images at most this wide
+//                      (EstimatorOptions::tracking_width),
+//    "background": default true: tags and remembered views are looked for on
+//                  threads of their own (EstimatorOptions::Background),
 //    "tags": {"size_m", "layout": WPILib field layout}, optional}
 namespace vio {
 
@@ -80,9 +84,10 @@ class LiveVio {
   //    "accelBias", "timeOffsetMs", "timeOffsetSigmaMs", "restarts",
   //    "onField", "fieldPoseId", "computeMs"}
   // The pose is the robot's, on the field if "onField": after a tag or
-  // SetFieldPose. Without a tag layout it is until then from where the robot
-  // started, level, facing x. "fieldPoseId" is the last one applied, 0 if none.
-  // Throws std::exception for images of the wrong size.
+  // SetFieldPose. The tag values are of the last image whose tags are known,
+  // with "background" an earlier one. Without a tag layout it is until then
+  // from where the robot started, level, facing x. "fieldPoseId" is the last
+  // one applied, 0 if none. Throws std::exception for images of the wrong size.
   std::string Process(int64_t stamp_ns, const cv::Mat& left,
                       const cv::Mat& right);
 

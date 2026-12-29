@@ -48,6 +48,8 @@ export interface VioSettings {
   useTags: boolean;
   tagSizeMeters: number;
   mapReuse: boolean;
+  /** 0: the cameras' own size */
+  trackingWidth: number;
   stereo: VioStereoCalibration | null;
   imuCalibration: VioImuCalibration | null;
 }

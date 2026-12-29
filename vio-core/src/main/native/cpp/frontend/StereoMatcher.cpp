@@ -127,7 +127,8 @@ void EpipolarCalibrator::Update(const std::vector<cv::Point2f>& left,
 }
 
 StereoMatches StereoMatcher::Match(cv::InputArray left, cv::InputArray right,
-                                   const std::vector<cv::Point2f>& points) {
+                                   const std::vector<cv::Point2f>& points,
+                                   size_t enough) {
   const size_t n = points.size();
   StereoMatches m;
   m.right_u.assign(n, std::numeric_limits<float>::quiet_NaN());
@@ -178,7 +179,7 @@ StereoMatches StereoMatcher::Match(cv::InputArray left, cv::InputArray right,
       missed.push_back(i);
       from.push_back(points[i]);
     }
-    if (!missed.empty()) {
+    if (!missed.empty() && n - missed.size() < enough) {
       std::vector<cv::Point2f> to = ScanRows(left, right, from, kMaxDisparity);
       std::vector<cv::Point2f> returned;
       std::vector<uchar> found, found_back;

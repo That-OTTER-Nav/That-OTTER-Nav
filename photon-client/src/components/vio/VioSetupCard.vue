@@ -8,7 +8,7 @@ import PvNumberInput from "@/components/common/pv-number-input.vue";
 import VioMountInput from "@/components/vio/VioMountInput.vue";
 import { useVioStore } from "@/stores/VioStore";
 import { useCameraSettingsStore } from "@/stores/settings/CameraSettingsStore";
-import { mergeServerChanges, numbersComplete } from "@/lib/VioUtils";
+import { mergeServerChanges, numbersComplete, trackingSizes } from "@/lib/VioUtils";
 import type { VioSettings } from "@/types/VioTypes";
 
 const theme = useTheme();
@@ -33,6 +33,13 @@ const cameras = computed(() =>
     .filter((c) => c.uniqueName !== "Placeholder Name")
     .map((c) => ({ name: c.nickname, value: c.uniqueName }))
 );
+// What the cameras send: as calibrated, else as they are set now
+const cameraSize = computed(() => {
+  const d = draft.value;
+  if (d?.stereo && d.stereo.leftCamera === d.leftCamera) return { width: d.stereo.width, height: d.stereo.height };
+  const camera = d && useCameraSettingsStore().cameras[d.leftCamera];
+  return camera?.validVideoFormats[camera.pipelineSettings.cameraVideoModeIndex]?.resolution;
+});
 const problem = computed(() => {
   const d = draft.value;
   if (!d) return undefined;
@@ -75,6 +82,13 @@ const undo = () => {
         tooltip="Images taken farther apart than this are not used as a pair. Keep it small: a moving robot sees something else a few milliseconds later."
         :label-cols="4"
         :disabled="vio.calibrating"
+      />
+      <pv-select
+        v-model="draft.trackingWidth"
+        label="Video Motion Tracking Dimensions"
+        tooltip="For VIO only: the image size in which it follows the video's motion. Smaller is faster. The default, 640 wide, was also the more accurate with wide images in our tests; much below 480 is less so. AprilTags are always looked for in the full image."
+        :select-cols="8"
+        :items="trackingSizes(cameraSize, draft.trackingWidth)"
       />
       <vio-mount-input
         v-model="draft.robotToCamera"

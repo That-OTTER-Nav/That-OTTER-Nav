@@ -21,6 +21,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <random>
@@ -194,6 +195,8 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   EstimatorOptions estimator_options;
   estimator_options.vo = options.vo;
   estimator_options.map_reuse = options.map_reuse;
+  estimator_options.tracking_width = options.tracking_width;
+  estimator_options.background = options.background;
   estimator_options.tag_gyro_yaw_deg = options.tag_gyro_yaw_deg;
   if (vio) {
     if (imu.empty()) throw std::runtime_error("mode b needs imu0 data");
@@ -294,6 +297,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   int64_t free_at = 0;  // when a live computer would be done with its frame
   int processed = 0;
   bool had_fix = estimator.placed();
+  std::map<int64_t, int64_t> taken;  // stamp -> when the image was taken
   for (int k = 0; k < n; ++k) {
     const StereoFrame& f = frames[k0 + k];
     if (compute_ns > 0) {
@@ -316,6 +320,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
       stamp = std::max(stamp, last_stamp + 1'000'000);
     }
     last_stamp = stamp;
+    taken[stamp] = f.timestamp_ns;
     cv::Mat left = dataset.Left(f), right = dataset.Right(f);
     const double since_start = (f.timestamp_ns - frames[0].timestamp_ns) * 1e-9;
     if (since_start >= options.blackout_start_s &&
@@ -329,6 +334,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     rectify_ms += e.rectify_ms;
     tag_ms += e.tag_ms;
     map_ms += e.map_ms;
+    result.max_rerun_ms = std::max(result.max_rerun_ms, e.rerun_ms);
     if (vio) {
       if (e.vo_update == UpdateResult::kRejected) ++result.rejected_updates;
       if (e.vo_update == UpdateResult::kRelocalized) ++result.recoveries;
@@ -362,6 +368,10 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     }
     if (e.tags) {
       const TagLocalizer::Result& tr = e.tags->result;
+      // With Background, of an earlier image than this one
+      const int64_t tag_time = taken.at(e.tags->stamp_ns);
+      ++result.tag_searches;
+      result.mean_detect_ms += e.tags->detect_ms;
       if (tr.known) ++result.tag_frames;
       using Kind = TagUpdate::Kind;
       const auto& update = e.tags->update;
@@ -380,9 +390,9 @@ ReplayResult RunReplay(const EurocDataset& dataset,
         had_fix = true;
       }
       if (tag_trace.is_open() && tr.detections > 0) {
-        const GroundTruth* g = Nearest(gt, f.timestamp_ns);
+        const GroundTruth* g = Nearest(gt, tag_time);
         const bool g_ok =
-            g && std::llabs(g->timestamp_ns - f.timestamp_ns) < 20'000'000;
+            g && std::llabs(g->timestamp_ns - tag_time) < 20'000'000;
         const Pose& est = e.after_tags.T_world_body;
         const Pose& before = e.before_tags.T_world_body;
         double pos_err = -1.0, yaw_err = -1.0, nees = -1.0;
@@ -412,9 +422,9 @@ ReplayResult RunReplay(const EurocDataset& dataset,
               180.0 / std::numbers::pi;
         }
         tag_trace
-            << (f.timestamp_ns - t0) * 1e-9 << ',' << tr.detections << ','
-            << tr.known << ',' << tr.rms_px << ',' << tr.ambiguity << ','
-            << e.tags->outcome << ',' << pos_err << ',' << yaw_err << ','
+            << (tag_time - t0) * 1e-9 << ',' << tr.detections << ',' << tr.known
+            << ',' << tr.rms_px << ',' << tr.ambiguity << ',' << e.tags->outcome
+            << ',' << pos_err << ',' << yaw_err << ','
             << (g_ok
                     ? (g->T_world_body.translation() - est.translation()).norm()
                     : -1.0)
@@ -469,6 +479,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   result.frames = processed;
   result.mean_frame_ms = total_ms / processed;
   result.mean_tag_ms = tag_ms / processed;
+  result.mean_detect_ms /= std::max(result.tag_searches, 1);
   result.mean_map_ms = map_ms / processed;
   result.mean_rectify_ms = rectify_ms / processed;
   result.mean_features /= processed;
