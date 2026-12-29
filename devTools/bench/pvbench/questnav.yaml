@@ -1,7 +1,8 @@
-# What is known about QuestNav's pose errors, for pvbench/questnav.py. Read 2026-12-26.
+# What is known about QuestNav's pose errors, for pvbench/questnav.py. Read 2026-12-28.
 # kind: measured (against a reference), reported (a team's or the project's observation, no
 # reference), claimed (no method given), assumed (nobody has published it; our choice).
-# Nothing here was measured by us.
+# The headset's poses come from others. Only room_m and room_time_s were computed by us, from the
+# recordings of the duke source (pvbench/duke.py).
 sources:
   site: https://questnav.gg/
   about: https://questnav.gg/docs/getting-started/about
@@ -13,6 +14,7 @@ sources:
   cd_worth: https://www.chiefdelphi.com/t/is-it-worth-the-time-price-to-invest-in-questnav/498951
   sensors2026: https://pmc.ncbi.nlm.nih.gov/articles/PMC13119968/
   arxiv2412: https://arxiv.org/html/2412.06116v1
+  duke: https://arxiv.org/abs/2508.08642
   androidcentral: https://www.androidcentral.com/gaming/virtual-reality/meta-quest-3s
 
 parameters:
@@ -21,6 +23,10 @@ parameters:
   slow_m: {value: 0.005, kind: measured, source: arxiv2412, note: "Quest 2 2.3-3.2 mm, Quest Pro 3.1-5.3 mm RMSE in 3D, moving within 0.13 m^3; Quest 3 0.6 mm at 40 mm/s (sensors2026)"}
   slow_deg: {value: 0.26, kind: measured, source: sensors2026, note: "Quest 3 yaw RMSE at 11 deg/s, one axis at a time"}
   slow_time_s: {value: 1.0, kind: assumed, source: null, note: "correlation time of the two above"}
+  # The same error on a person walking and turning in a room, 16 runs of 16 to 36 s. It holds the motion
+  # capture's own error too: two different headsets erred alike (QUESTNAV.md), so this is an upper bound
+  room_m: {value: 0.027, kind: measured, source: duke, note: "Quest 3, mean RMSE in 3D by our scoring; 4.5 cm by the study's"}
+  room_time_s: {value: 2.0, kind: measured, source: duke, note: "the error's correlation falls to 0.58 after 1 s"}
   jitter_m: {value: 0.005, kind: reported, source: cd_feedback, note: "a team saw +/- 0.01 m, read as 2 sigma per axis"}
   drift_m: {value: 0.03, kind: reported, source: cd_worth, note: "the project saw 2-4 cm while trying AprilTag anchors; no distance given"}
   drift_over_m: {value: 100, kind: assumed, source: null, note: "distance over which drift_m builds up, as a random walk"}
@@ -32,3 +38,4 @@ parameters:
 cases:
   claimed: {uses: [slow], about: "as accurate over a field as in the small-volume studies"}
   reported: {uses: [slow, jitter, drift], about: "with the jitter and drift that users report"}
+  room: {uses: [room], about: "as measured on a person in a room"}

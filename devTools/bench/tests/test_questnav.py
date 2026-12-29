@@ -25,6 +25,8 @@ def test_the_errors_have_the_sizes_of_the_spec():
     gt, par = line(), Q.parameters()
     claimed = np.concatenate([Q.model(gt, "claimed", s).p - gt.interp(Q.model(gt, "claimed", s).t).p for s in range(20)])
     assert np.sqrt((claimed**2).sum(1).mean()) == pytest.approx(par["slow_m"], rel=0.15)
+    room = np.concatenate([Q.model(gt, "room", s).p - gt.interp(Q.model(gt, "room", s).t).p for s in range(20)])
+    assert np.sqrt((room**2).sum(1).mean()) == pytest.approx(par["room_m"], rel=0.15)
     # 40 m of drift on the floor: drift_m * sqrt(40 / 100), and jitter and tracking on top
     end = np.array([Q.model(gt, "reported", s).p[-1] - gt.p[-1] for s in range(400)])[:, 1]
     want = np.sqrt(par["drift_m"] ** 2 / 2 * 0.4 + par["slow_m"] ** 2 / 3 + par["jitter_m"] ** 2)

@@ -1,24 +1,70 @@
 # QuestNav against our VIO (2026-12-28)
 
-**The QuestNav side is modeled, not measured.** We have no headset. The model adds errors of the sizes
-people have published to the true motion of our test recordings, so its results are only as good as
-those reports, and they are thin: nobody has published drift over meters, latency, or how often
-tracking is lost.
+**On the only recordings that let us compare directly, a Quest 3 was more accurate than our VIO in all
+16 runs:** 2.6 cm against 8.6 cm in the median. We have no headset; the recordings are from
+[a study at Duke](https://arxiv.org/abs/2508.08642) and show a person walking in a room, not a robot.
+Everything on robots, impacts and covered cameras below is still **modeled, not measured**.
 
 What the comparison supports:
 
-- **Open space, nothing going wrong: a headset that performs as reported would beat our VIO without
-  tags.** 1.4 cm against 10.3 cm on EuRoC on average (6.4 cm in our median run), 1.6 cm against
-  2.0 cm in TUM-VI's rooms. Our VIO should not be chosen over QuestNav for its odometry accuracy.
+- **For odometry accuracy alone, a headset is the better choice.** Part of our gap on the Duke runs comes
+  from their start in motion, which our VIO is not made for. Started right, it was at 4.8 cm, still behind
+  in all 16. The camera there is also weaker than the one we recommend
+  ([below](#a-real-quest-3-on-the-same-runs)).
 - **Cameras covered: our VIO is known to carry on.** One second of black images left it 4.7 cm off,
   against 3.6 cm over the same stretch uncovered. What a headset does is not published. By our
   assumptions it is either right again at once or off by the distance it missed, 1.2 m.
 - **Impacts: no verdict.** In 10 simulated matches with ramming, ours was 0.18 m off. A headset would be
-  anywhere from 0.01 m to 0.59 m off, depending on whether a hit makes it lose its place, which nobody
+  anywhere from 0.02 m to 0.59 m off, depending on whether a hit makes it lose its place, which nobody
   has published.
 - **Reliability matters more than these centimeters, and it can't be compared yet.** Several teams
   reported lost poses or lost connections, but not how often. Our own system hasn't been on a robot. A
   test with a real headset next to our cameras would settle more than further modeling.
+
+## A real Quest 3 on the same runs
+
+The study put a Quest 3, a Vision Pro and a RealSense D435i on one helmet, under motion capture. We ran
+our VIO on the D435i's images and IMU, with the settings used everywhere else here, and scored the
+headsets' own logs the same way. Scene 1: 16 runs of 16 to 36 s. RMS position error in cm;
+50 and 75 are the study's slower and faster runs:
+
+| Run | Quest 3 | Vision Pro | BASALT, same camera | Ours (VIO) | Ours, started right |
+|---|---:|---:|---:|---:|---:|
+| Inspecting, bare walls, 50 | 2.7 | 2.8 | 5.8 | 13.8 | 4.5 |
+| Inspecting, bare walls, 75 | 2.4 | 2.1 | 4.7 | 3.8 | 3.5 |
+| Inspecting, textured walls, 50 | 2.1 | 1.6 | 3.6 | 2.9 | 2.7 |
+| Inspecting, textured walls, 75 | 2.0 | 1.5 | 4.7 | 4.3 | 3.2 |
+| Patrolling, bare walls, 50 | 3.9 | 3.5 | 11.5 | 16.7 | 8.1 |
+| Patrolling, bare walls, 75 | 4.2 | 3.4 | 10.4 | 14.2 | 10.9 |
+| Patrolling, textured walls, 50 | 3.9 | 3.8 | 14.5 | 49.1 | 9.0 |
+| Patrolling, textured walls, 75 | 3.1 | 3.1 | 18.4 | 11.8 | 6.9 |
+| Turning, bare walls, 50 | 1.5 | 1.3 | 2.7 | 3.7 | 3.8 |
+| Turning, bare walls, 75 | 1.4 | 1.1 | 2.6 | 9.7 | 5.0 |
+| Turning, textured walls, 50 | 1.4 | 0.8 | 2.9 | 14.0 | 3.4 |
+| Turning, textured walls, 75 | 1.7 | 0.9 | diverged | 23.8 | 4.7 |
+| Sidestepping, bare walls, 50 | 3.6 | 4.2 | 5.8 | 7.0 | 6.7 |
+| Sidestepping, bare walls, 75 | 3.5 | 3.9 | 4.5 | 7.5 | 7.8 |
+| Sidestepping, textured walls, 50 | 2.7 | 3.3 | 3.9 | 3.9 | 4.1 |
+| Sidestepping, textured walls, 75 | 2.4 | 2.6 | 7.1 | 6.4 | 5.1 |
+| **Median** | **2.6** | **2.7** | **5.2** | **8.6** | **4.8** |
+| Mean | 2.7 | 2.5 | n/a | 12.0 | 5.6 |
+
+- **BASALT** ran on the same images, as a check on them. One run diverged. In the median it was
+  better than ours (5.2 cm) but still twice as far off as the headsets, so a good part of the gap comes with this camera: two narrow
+  lenses 5 cm apart. In our [placement study](../placement/README.md) 6 cm gave 1.7 times the error of
+  20 cm. The Quest 3 sees far more of the room.
+- **The start.** The recordings begin with the head already moving; our VIO expects to start at rest, as a
+  robot does. The last column gives it the true pose and speed at the start and nothing after. That
+  cannot be had in practice; it shows what the start costs.
+- **The headsets are probably better than 2.6 cm.** Their errors resemble each other (correlation 0.5 on
+  average, above 0.7 in 9 runs), although they share no parts, and nearly everything fits the
+  motion capture better when made 2 to 3% larger. Both point to an error in the reference. With the
+  scale fitted too, the Quest 3 is at 1.5 cm and ours at 7.5 cm, or 4.0 cm started right.
+- **The study's own figure** for the Quest 3 is 4.5 cm. It scores differently, so the two are not to be mixed.
+- **In the headset's favor:** it had been on for about 20 s before the scored part and may have mapped the
+  room. **In every system's favor:** a time offset per run and a lever arm per device were fitted to the
+  truth, because neither is published.
+- **Not covered:** driving speeds, impacts, a field's size, a robot's vibration, AprilTags.
 
 ## What has been published
 
@@ -26,6 +72,7 @@ What the comparison supports:
 |---|---|---|---|
 | Position, small volume | 2.3-3.2 mm RMS (Quest 2), 3.1-5.3 mm (Quest Pro), head motion within 0.13 m³ | measured | [arXiv 2412.06116](https://arxiv.org/html/2412.06116v1) |
 | | 0.6 mm RMS (Quest 3), 20 cm moves at 40 mm/s, good light; reference good to about 0.55 mm | measured | [Sensors 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC13119968/) |
+| Position, in a room | 4.5 cm (Quest 3), a person walking and turning, by the study's scoring; 2.7 cm by ours ([above](#a-real-quest-3-on-the-same-runs)) | measured | [arXiv 2508.08642](https://arxiv.org/abs/2508.08642) |
 | Position, on a field | "sub-centimeter", no method given | claimed | [questnav.gg](https://questnav.gg/) |
 | Position with AprilTags | within about 7 cm of hand measurements, limited by the tag survey | measured | [PR 194](https://github.com/QuestNav/QuestNav/pull/194) |
 | Heading | 0.26° RMS in yaw (Quest 3), at 11°/s | measured | [Sensors 2026](https://pmc.ncbi.nlm.nih.gov/articles/PMC13119968/) |
@@ -64,6 +111,10 @@ include it.
 |---|---|
 | claimed | Slowly varying: 5 mm and 0.26° (1 sigma). This takes the small-volume studies to hold over a whole field, which nobody has shown |
 | reported | The same, with 5 mm of jitter per axis (± 1 cm as 2 sigma) and drift that reaches 3 cm after 100 m (**the 100 m are assumed**) |
+| room | Slowly varying: 2.7 cm, over about 2 s, as measured on the Duke runs. An upper bound, since it holds the motion capture's error too. **The most realistic of the three** |
+
+"Claimed" and "reported" were set before we knew of the Duke study, and it does not support them: the
+headset was 2 to 5 times further off than they say.
 
 **When the cameras are covered** (all assumed): the position stands still until 0.5 s after the images
 return. Then the headset either finds its place again from its map, or goes on from where it stood.
@@ -83,6 +134,9 @@ sequences. Modeled figures are the median of 20 random draws per sequence.
 | QuestNav, reported, stamps 10 ms off | modeled | 0.016 m | 0.018 m | 0.021 m |
 | QuestNav, reported, stamps 30 ms off | modeled | 0.028 m | 0.029 m | 0.043 m |
 
+- **With the room case** the QuestNav figures would be about 2.5 cm in every column, since the model does not
+  depend on the scene. That is still well ahead of ours on EuRoC, but **no better than ours in TUM-VI's
+  rooms** (2.0 cm). It was not run on these recordings.
 - **EuRoC's mean** is pulled up by V2_03 (0.49 m), a dark and violent flight. The model knows nothing of
   darkness or violence, so it cannot do badly there, whatever a headset would do.
 - **PennCOSYVIO** is 150 m of walking from outdoors into a glass building. No published figure covers
@@ -126,12 +180,15 @@ after an SE(3) alignment, without tags; modeled figures are the median of 20 ran
 |---|---|---:|---:|---:|---:|---:|
 | Ours (VIO) | measured in simulation | 0.089 m | 0.275 m | 0.178 m | | |
 | QuestNav, reported, impacts do nothing | modeled | 0.011 m | 0.012 m | 0.011 m | 0 | 0 |
+| QuestNav, room, impacts do nothing | modeled | 0.020 m | 0.024 m | 0.022 m | 0 | 0 |
+| QuestNav, room, finds its place again | modeled | 0.027 m | 0.253 m | 0.157 m | 34 | 4 |
+| QuestNav, room, goes on from where it stood | modeled | 0.045 m | 0.801 m | 0.587 m | 51 | 9 |
 | QuestNav, reported, finds its place again | modeled | 0.016 m | 0.253 m | 0.156 m | 33 | 4 |
 | QuestNav, reported, goes on from where it stood | modeled | 0.037 m | 0.801 m | 0.586 m | 51 | 9 |
 
-In the last two rows, every speed change above 1 m/s within 0.1 s loses tracking for 0.5 s, during which
+In the rows where it loses its place or finds it again, every speed change above 1 m/s within 0.1 s loses tracking for 0.5 s, during which
 the position stands still. **Both numbers are assumed, and the first one decides the outcome.** Over the
-10 hard runs (5 draws each), against our 0.178 m:
+10 hard runs (reported case, 5 draws each), against our 0.178 m:
 
 | Speed change that loses tracking | Runs with one, of 112 | Finds its place again | Ours better in | Goes on from where it stood | Ours better in |
 |---:|---:|---:|---:|---:|---:|
@@ -150,7 +207,7 @@ the position stands still. **Both numbers are assumed, and the first one decides
 - **Not modeled:** the shaking and the blurred images of a hit reach our VIO through the simulation, but
   the headset only through the assumed threshold.
 
-To repeat it (`benchmarks/questnav_simulation.csv`, about 90 s; it needs only the ground truth):
+To repeat it (`benchmarks/questnav_simulation.csv`, about 30 s; it needs only the ground truth):
 
 ```
 python -m pvbench.questnav library D:/frc-sim-library/v3 --out results/questnav
@@ -175,7 +232,10 @@ The two AprilTag figures were not taken under the same conditions and cannot be 
 python -m pvbench.questnav compare --euroc F:/vio-data/euroc --tumvi F:/vio-data/tumvi --penn F:/vio-data/penncosyvio --out results/questnav
 ```
 
-Data: [questnav.csv](benchmarks/questnav.csv), [questnav_blackout.csv](benchmarks/questnav_blackout.csv).
+The Duke runs: `Datasets.zip` (5.5 GB) from the study's project page, then the commands at the top of
+[duke.py](pvbench/duke.py). BASALT was run separately, with the same calibration and IMU noise.
+
+Data: [questnav_duke.csv](benchmarks/questnav_duke.csv), [questnav.csv](benchmarks/questnav.csv), [questnav_blackout.csv](benchmarks/questnav_blackout.csv).
 Our runs use the defaults with 10 times the IMU noise and two threads, so PennCOSYVIO differs slightly
 from BENCHMARKS.md (0.950 m there). To replace the model with measurements, record a headset's poses on
 a robot next to a [recording of our cameras](../../vio-jni/README.md#recording-on-the-robot).

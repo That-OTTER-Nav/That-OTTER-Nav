@@ -3,7 +3,7 @@
     python -m pvbench.questnav compare --euroc DIR --tumvi DIR --penn DIR --out results/questnav
     python -m pvbench.questnav library LIBRARY --out results/questnav   # the simulated matches
 
-No headset was tested. The model takes a run's true motion and adds errors of the sizes in
+No headset was tested here; pvbench.duke scores a real one on others' recordings. The model takes a run's true motion and adds errors of the sizes in
 questnav.yaml, where each figure has its source or is marked as assumed. So its results say what
 those figures would mean on our runs, and nothing about how a headset really does on them.
 
@@ -19,7 +19,7 @@ import csv
 import os
 import subprocess
 import zlib
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -96,6 +96,8 @@ def model(gt: T.Trajectory, case: str, seed: int, outages=(), recovers=True, sta
         turn = np.zeros((len(t), 3))
         turn[:, 2] = np.radians(_slow(rng, len(t), dt, par["slow_time_s"], par["slow_deg"], 1)[:, 0])
         q = _turn(q, turn)
+    if "room" in uses:
+        p += _slow(rng, len(t), dt, par["room_time_s"], par["room_m"] / np.sqrt(3), 3)
     if "drift" in uses:
         step = np.linalg.norm(np.diff(true.p, axis=0, prepend=true.p[:1]), axis=1)
         sigma = par["drift_m"] / np.sqrt(2) * np.sqrt(step / par["drift_over_m"])  # on the floor
@@ -237,22 +239,29 @@ def compare(a):
 # ---- On the simulated matches ---------------------------------------------------------------------
 
 
-def library(a):
+def _simulation(src):
     from . import simlib
 
     par, rows = parameters(), []
-    for src in simlib.simulations(a.library):
-        gt, win = _gt(src), simlib.continuous_window(src)
-        gt = T.Trajectory(*(x[(gt.t >= win[0]) & (gt.t <= win[1])] for x in (gt.t, gt.p, gt.q)))
-        hits = impacts(gt, par["impact_mps"])
-        lost = [(h, 0.0) for h in hits]
-        for case, outages, recovers, what in [(c, (), True, "") for c in load_spec()["cases"]] + [
-                ("reported", lost, True, ", impacts, finds its place again"),
-                ("reported", lost, False, ", impacts, goes on from where it stood")]:
-            s = [score(model(gt, case, k, outages, recovers), gt) for k in range(SEEDS)]
-            rows.append({"scenario": Path(src).parent.name, "sim": Path(src).name, "system": f"QuestNav, {case}{what}",
-                         "kind": "modeled", "impacts": len(hits),
-                         **{m: float(np.median([x[m] for x in s])) for m in s[0]}})
+    gt, win = _gt(src), simlib.continuous_window(src)
+    gt = T.Trajectory(*(x[(gt.t >= win[0]) & (gt.t <= win[1])] for x in (gt.t, gt.p, gt.q)))
+    hits = impacts(gt, par["impact_mps"])
+    lost = [(h, 0.0) for h in hits]
+    todo = [(c, (), True, "") for c in load_spec()["cases"]]
+    for case in ("reported", "room"):
+        todo += [(case, lost, True, ", impacts, finds its place again"), (case, lost, False, ", impacts, goes on from where it stood")]
+    for case, outages, recovers, what in todo:
+        s = [score(model(gt, case, k, outages, recovers), gt) for k in range(SEEDS)]
+        rows.append({"scenario": Path(src).parent.name, "sim": Path(src).name, "system": f"QuestNav, {case}{what}",
+                     "kind": "modeled", "impacts": len(hits), **{m: float(np.median([x[m] for x in s])) for m in s[0]}})
+    return rows
+
+
+def library(a):
+    from . import simlib
+
+    with ProcessPoolExecutor(a.jobs) as ex:
+        rows = [r for rows in ex.map(_simulation, simlib.simulations(a.library)) for r in rows]
     Path(a.out).mkdir(parents=True, exist_ok=True)
     write_rows(Path(a.out) / "questnav_simulation.csv", rows)
     print(len(rows), "rows")
@@ -264,13 +273,13 @@ def main(argv=None):
     c = sub.add_parser("compare")
     for name in ("euroc", "tumvi", "penn", "replay"):
         c.add_argument("--" + name)
-    c.add_argument("--jobs", type=int, default=5)
     c.set_defaults(run=compare)
     lib = sub.add_parser("library")
     lib.add_argument("library")
     lib.set_defaults(run=library)
     for p in (c, lib):
         p.add_argument("--out", required=True)
+        p.add_argument("--jobs", type=int, default=5)
     a = ap.parse_args(argv)
     a.run(a)
 

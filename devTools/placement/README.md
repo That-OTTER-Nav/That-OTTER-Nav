@@ -88,6 +88,30 @@ Error of a pose from tags alone, 70° lens, while driving: median, then 90th per
 
 `python -m placement.report` prints all tables, also for the other lenses.
 
+## Two devices on one robot
+
+What if two Orange Pis with their own cameras each send a pose and the robot averages them? No new
+rendering was needed: two of the setups above stand for two devices, each with a calibration error of
+its own. Five setups that were not clearly worse than the control, on six drives, 480 pairs per row:
+
+| | How alike the errors are (correlation) | Error of the average, against one device (90% range) | Better than both |
+|---|---:|---:|---:|
+| VIO, an IMU each | 0.26 | 0.72 (0.63 to 0.83) | 37% of pairs |
+| VIO, one shared IMU | 0.41 | 0.78 (0.70 to 0.86) | 32% |
+| VIO + tags, an IMU each | 0.35 | 0.79 (0.74 to 0.85) | 25% |
+| VIO + tags, one shared IMU | 0.45 | 0.82 (0.77 to 0.87) | 22% |
+
+- **Expect 20 to 30% less error than from one device picked at random**, a little more if each has its
+  own IMU. Independent errors would give 0.71.
+- **It isn't better than the better of the two** (1.02 to 1.30 times its error). A plain average is
+  pulled off by the worse device, and nobody knows during a match which one that is. Weighting by each
+  device's own uncertainty was not tried.
+- **All these cameras face forward** and see much the same scene. A pair facing front and back should
+  err less alike and see tags more often; that needs new renders. Nor does this show the other gain, one device
+  carrying on when the other loses its way.
+
+`python -m placement.fuse run DIR`, then `python -m placement.fuse report DIR`.
+
 ## Limits
 
 - **Simulated.** Nothing here was checked on a real robot.
