@@ -43,13 +43,18 @@ Bias toward action, and productionizable code. Limit the number of active PR's t
 
 Finally, be sure to embody the ethos of Gracious Professionalism in all your actions, on all platforms in the project. See more in our [code of conduct](https://github.com/PhotonVision/.github/blob/738dfcb792fdbfc2e8408c0135e389179fc483c0/codeofcoduct.md)
 
-### AI Usage
+### AI-Generated Code
 
-Coding assistants driven by Large Language Models ("AI") are extremely powerful tools, and have been used on more than one occasion to accelerate development.
+Code written with AI tools is welcome here, whether a tool helped with a few lines or wrote the whole change. Much of this project's own code was written that way. The same goes for tests and documentation.
 
-PhotonVision still maintains a fundamental philosophy that the human submitting the pull request is responsible for the code and its behavior, regardless of the tools used to create it.
+A pull request is judged by what it does, not by how it was written. Whoever submits it is responsible for it, so before you open one:
 
-These tools can also generate a large volume of code changes, very rapidly. The above guidelines on PR quality still apply - large, undirected, or overly-scoped PR's are likely to be ignored, regardless of tooling used to generate them.
+* **Understand it.** Read the whole change, and be ready to explain it and answer review questions.
+* **Test it.** Run it, and say in the description what you tested and what you could not. Do not pass on a tool's claim that something works without checking it.
+* **Keep it focused.** AI tools can produce a lot of code quickly. Reviewers still read all of it, so split large work into separate changes.
+* **Check where it comes from.** Do not submit code copied from a project whose license does not allow it here.
+
+You do not have to say that you used AI, but it helps reviewers if a tool wrote most of the change. A `Co-Authored-By` line in the commit message is enough.
 
 ### Violations
 
