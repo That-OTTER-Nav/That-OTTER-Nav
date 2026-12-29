@@ -1,8 +1,7 @@
-name: Build and Distribute PhotonLibPy
+name: Build PhotonLibPy
 
 permissions:
   contents: read  # photonvision-vio: checkout needs this in a private repository
-  id-token: write  # IMPORTANT: this permission is mandatory for trusted publishing
 
 on:
   # photonvision-vio: push trigger turned off for now (Actions minutes in a private repo).
@@ -125,24 +124,3 @@ jobs:
             echo $folder
             ./run.sh $folder
           done
-
-  deploy:
-    needs: [test-py, build-python-examples]
-    runs-on: ubuntu-24.04
-    # Only upload on tags
-    if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'PhotonVision/photonvision'
-
-    steps:
-      - name: Download artifacts
-        uses: actions/download-artifact@v6
-        with:
-          name: dist
-          path: dist/
-
-      - name: Publish package distributions to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: ./dist/
-
-    permissions:
-      id-token: write  # IMPORTANT: this permission is mandatory for trusted publishing

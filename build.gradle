@@ -28,6 +28,10 @@ allprojects {
 ext.localMavenURL = file("$project.buildDir/outputs/maven")
 ext.allOutputsFolder = file("$project.buildDir/outputs")
 
+// PLACEHOLDER: where robot projects will download our PhotonLib from once we have our own release.
+// ".invalid" addresses never exist, so until then nothing can be downloaded or updated from here.
+ext.releaseMavenURL = "https://maven.photonvision-vio.invalid/releases"
+
 // Configure the version number.
 apply from: "versioningHelper.gradle"
 
@@ -44,7 +48,6 @@ ext {
     mrcalVersion = "v2026.0.0";
 
     pubVersion = versionString
-    isDev = pubVersion.startsWith("dev")
 
     wpilibNativeName = wpilibTools.platformMapper.currentPlatform.platformName;
     jniPlatform = wpilibTools.platformMapper.wpilibClassifier;
@@ -52,10 +55,6 @@ ext {
     println("Building for platform " + jniPlatform + " wpilib: " + wpilibNativeName)
     println("Using Wpilib: " + wpilibVersion)
     println("Using OpenCV: " + openCVversion)
-
-
-    photonMavenURL = 'https://maven.photonvision.org/' + (isDev ? 'snapshots' : 'releases');
-    println("Publishing Photonlib to " + photonMavenURL)
 }
 
 spotless {
