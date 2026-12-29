@@ -79,6 +79,12 @@ public class VioManager {
     private static final long SOLVE_PERIOD_NANOS = 1_500_000_000L;
     private static final long RETRY_NANOS = 2_000_000_000L;
 
+    /** Robots are switched off without warning, so what is learned is saved while driving. */
+    private static final long KEEP_LEARNED_NANOS = 10_000_000_000L;
+
+    /** px of the camera's own size. A careful calibration is not this far off: something moved. */
+    private static final double MOVED_CAMERAS = 2.0;
+
     public enum Activity {
         OFF,
         RUNNING,
@@ -144,6 +150,9 @@ public class VioManager {
     private JsonNode imuResult;
     private JsonNode levelResult;
     private long lastSolve = 0;
+    // The calibration the estimator runs on, which what it learns belongs to
+    private VioSettings.StereoCalibration stereoInUse;
+    private long lastKept = 0;
     private String error = null;
     private long failedAt = 0;
     private JsonNode lastFrame;
@@ -217,9 +226,13 @@ public class VioManager {
         if (!(s.imuNoiseScale > 0)) {
             throw new IllegalArgumentException("The IMU noise scale has to be above zero.");
         }
+        if (!(s.accelNoiseScale > 0)) {
+            throw new IllegalArgumentException("The accelerometer noise scale has to be above zero.");
+        }
         synchronized (lock) {
             var old = settings();
             s.stereo = old.stereo;
+            if (!s.learnStereoError && s.stereo != null) s.stereo.learned = null;
             s.imuCalibration = old.imuCalibration;
             s.level = old.level;
             s.dropStaleLevel(old);
@@ -604,7 +617,7 @@ public class VioManager {
     }
 
     /** Robot clock less ours (us), once the time synchronization has heard from the robot. */
-    private static long timeSyncOffset() {
+    static long timeSyncOffset() {
         var nt = NetworkTablesManager.getInstance();
         long sincePong = nt.getTimeSinceLastPong();
         return sincePong >= 0 && sincePong < 10_000_000 ? nt.getOffset() : Long.MIN_VALUE;
@@ -686,7 +699,19 @@ public class VioManager {
         publishStatus();
     }
 
+    /** Saves what the estimator learned about the stereo calibration, if that is still in use. */
+    private void keepLearned() {
+        var s = settings();
+        if (vio == null || !s.learnStereoError || s.stereo == null || s.stereo != stereoInUse) return;
+        var learned = VioConfigJson.learned(lastFrame, s.stereo.learned);
+        if (learned == null) return;
+        s.stereo.learned = learned;
+        // Not save(): the settings the page shows are the same
+        ConfigManager.getInstance().requestSave();
+    }
+
     private void closeEstimators() {
+        keepLearned();
         var v = vio;
         vio = null;
         if (v != null) v.close();
@@ -789,6 +814,10 @@ public class VioManager {
                     publisher.notOnField();
                 }
                 publisher.status(state);
+                if (MathUtils.wpiNanoTime() - lastKept > KEEP_LEARNED_NANOS) {
+                    keepLearned();
+                    lastKept = MathUtils.wpiNanoTime();
+                }
             }
             case STEREO_CALIBRATION -> {
                 boardView = stereoCalibrator.look(left.gray, right.gray);
@@ -840,7 +869,10 @@ public class VioManager {
     private LiveVio createEstimator() throws IOException {
         var s = settings();
         checkStereo(s);
-        return new LiveVio(VioConfigJson.write(estimatorConfig(s)));
+        var created = new LiveVio(VioConfigJson.write(estimatorConfig(s)));
+        stereoInUse = s.stereo;
+        lastFrame = null; // An earlier estimator's
+        return created;
     }
 
     private ObjectNode estimatorConfig(VioSettings s) throws IOException {
@@ -987,6 +1019,11 @@ public class VioManager {
         if (lastFrame != null && activity == Activity.RUNNING && error == null) {
             if (lastFrame.path("voLost").asBoolean()) {
                 out.add("Too little to see: the cameras cannot measure the motion.");
+            }
+            if (Math.abs(lastFrame.path("disparityOffsetPx").asDouble()) > MOVED_CAMERAS) {
+                out.add(
+                        "The cameras are no longer as they were calibrated. Check that they are mounted"
+                                + " firmly, then repeat the stereo calibration.");
             }
             if (lastFrame.path("restarts").asInt() > 0) {
                 out.add("The estimator failed and started over " + lastFrame.path("restarts") + " times.");

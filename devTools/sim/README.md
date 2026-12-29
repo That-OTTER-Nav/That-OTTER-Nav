@@ -415,6 +415,10 @@ only in MP4. Sizes are within 3% of FFV1.
 12 variations are ~98k stereo frames, ~170 GB and ~1 day on an RTX 5070 Ti, all rendered in Isaac.
 `library_log.jsonl` records each dataset's outcome and time.
 
+The library is published at [jnemecek/FRC-VIO-sim](https://huggingface.co/datasets/jnemecek/FRC-VIO-sim), where one
+simulation at a time can be streamed or downloaded. `huggingface/publish.py` prepares and uploads it (resumable; new
+runs in the library are added), `huggingface/frc_vio_sim.py` is the reader and `huggingface/CARD.md` the dataset card.
+
 ## Layout
 
 ```

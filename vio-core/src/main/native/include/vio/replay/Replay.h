@@ -25,7 +25,9 @@
 
 #include "vio/Estimator.h"
 #include "vio/StereoConfig.h"
+#include "vio/backend/InertialWindow.h"
 #include "vio/calib/LevelCalibration.h"
+#include "vio/frontend/StereoMatcher.h"
 #include "vio/fusion/Fusion.h"
 #include "vio/replay/Euroc.h"
 #include "vio/replay/Metrics.h"
@@ -118,6 +120,9 @@ struct ReplayOptions {
   // Correct drift against remembered views (KeyframeMap), in both modes.
   // KITTI replays ignore it.
   bool map_reuse = true;
+  // EstimatorOptions::tight
+  bool tight = false;
+  InertialWindow::Options window;
   // EstimatorOptions::tracking_width. KITTI replays ignore it.
   int tracking_width = 0;
   // Look for tags and views beside VIO, as the server does. The replay does not
@@ -158,8 +163,12 @@ struct ReplayResult {
   double max_frame_ms = 0.0;
   double mean_features = 0.0;  // tracked per frame, and with stereo depth
   double mean_with_depth = 0.0;
+  int tight_frames = 0;  // whose motion InertialWindow gave
+  double mean_window_ms = 0.0;
   double stereo_pitch_deg = 0.0;  // learned by stereo_autocal
   double stereo_roll_deg = 0.0;
+  DisparityError disparity;  // learned by disparity_autocal
+  Eigen::Vector2d disparity_sigma = Eigen::Vector2d::Zero();
   int map_keyframes = 0;
   int map_applied = 0;
   int map_rejected = 0;

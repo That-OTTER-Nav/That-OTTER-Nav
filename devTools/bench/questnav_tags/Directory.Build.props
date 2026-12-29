@@ -1,0 +1,22 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CS1591;CS1574;CS1573;CS0618;NU1701</NoWarn>
+    <!-- a checkout of github.com/QuestNav/QuestNav: -p:QuestNav=DIR -->
+    <QN>$(QuestNav)/unity/Assets</QN>
+    <BaseIntermediateOutputPath>$(BuildDir)/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <OutputPath>$(BuildDir)/$(MSBuildProjectName)/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shims.cs" />
+    <Compile Include="$(QN)/QuestNav/Estimation/*.cs" />
+    <Compile Include="$(QN)/QuestNav/Geometry/*.cs" />
+    <!-- the versions in QuestNav's packages.config -->
+    <PackageReference Include="MathNet.Filtering.Kalman" Version="0.7.0" />
+    <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+  </ItemGroup>
+</Project>

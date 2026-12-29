@@ -87,6 +87,40 @@ public class VioConfigTest {
     }
 
     @Test
+    void whatWasLearnedIsWhereTheNextStartBegins() throws IOException {
+        var s = settings();
+        s.useTags = false;
+        var json = VioConfigJson.estimator(s, LENS, LENS, null);
+        assertEquals(10, json.get("accel_noise_scale").asDouble());
+        assertTrue(json.get("disparity").isEmpty());
+
+        var frame =
+                "{\"disparityPairs\":%d,\"disparityOffsetPx\":%s,\"disparityOffsetSigmaPx\":%s,"
+                        + "\"disparitySlopePx\":-0.1,\"disparitySlopeSigmaPx\":0.6}";
+        // Nothing yet, or an estimator that does not learn
+        assertNull(VioConfigJson.learned(null, null));
+        assertNull(VioConfigJson.learned(VioConfigJson.read("{}"), null));
+        assertNull(VioConfigJson.learned(VioConfigJson.read(frame.formatted(0, 0.3, 0.2)), null));
+        var unsure = VioConfigJson.learned(VioConfigJson.read(frame.formatted(1, 0.3, 0.5)), null);
+        assertEquals(new VioSettings.LearnedError(0.3, 0.5, -0.1, 0.6), unsure);
+        var sure = VioConfigJson.learned(VioConfigJson.read(frame.formatted(9, 0.4, 0.05)), unsure);
+        assertEquals(new VioSettings.LearnedError(0.4, 0.2, -0.1, 0.6), sure);
+        // Not worth writing to the disk
+        assertNull(VioConfigJson.learned(VioConfigJson.read(frame.formatted(20, 0.41, 0.03)), sure));
+
+        s.stereo.learned = sure;
+        json = VioConfigJson.estimator(s, LENS, LENS, null);
+        assertEquals(0.4, json.get("disparity").get("offset_px").asDouble());
+        assertEquals(0.2, json.get("disparity").get("offset_sigma_px").asDouble());
+        assertEquals(-0.1, json.get("disparity").get("slope_px").asDouble());
+        assertEquals(0.6, json.get("disparity").get("slope_sigma_px").asDouble());
+        new LiveVio(VioConfigJson.write(json)).close();
+
+        s.learnStereoError = false;
+        assertFalse(VioConfigJson.estimator(s, LENS, LENS, null).has("disparity"));
+    }
+
+    @Test
     void explainsWhatIsMissing() {
         var noTags = new AprilTagFieldLayout(List.of(), 16, 8);
         assertThrows(
@@ -137,7 +171,9 @@ public class VioConfigTest {
         provider.load();
         assertFalse(provider.getConfig().getVioSettings().enabled);
         assertEquals(640, provider.getConfig().getVioSettings().trackingWidth);
-        provider.getConfig().setVioSettings(settings());
+        var saved = settings();
+        saved.stereo.learned = new VioSettings.LearnedError(-0.3, 0.2, 0.1, 0.4);
+        provider.getConfig().setVioSettings(saved);
         provider.saveToDisk();
 
         var again = new SqlConfigProvider(folder);
@@ -149,5 +185,6 @@ public class VioConfigTest {
         assertEquals(12, got.imuCalibration.timeOffsetMs);
         assertEquals(0.8, got.level.up[2]);
         assertEquals(0.12, got.stereo.leftFromRight[3]);
+        assertEquals(saved.stereo.learned, got.stereo.learned);
     }
 }

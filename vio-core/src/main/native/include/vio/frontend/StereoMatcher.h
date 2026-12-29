@@ -51,11 +51,33 @@
 
 namespace vio {
 
+// By how much disparities are off, all over the image: what small errors in the
+// stereo calibration do along the rows (DisparityCalibrator).
+struct DisparityError {
+  // px in the middle. From the angle between the cameras (yaw), or an image
+  // center; either grows toward the edges, a center only as far as the lens
+  // distorts.
+  double offset = 0.0;
+  // px over one focal length to the right: from the ratio of the focal lengths
+  double slope = 0.0;
+
+  // The two's shapes, at a column of the left image
+  static Eigen::Vector2d Shape(const StereoCamera& camera, double left_u) {
+    const double x = (left_u - camera.cx) / camera.fx;
+    return {1.0 + x * x, x};
+  }
+  double At(const StereoCamera& camera, double left_u) const {
+    return Shape(camera, left_u).dot(Eigen::Vector2d(offset, slope));
+  }
+};
+
 // Where each left-image feature was found in the right image, and the 3D
 // point that gives.
 struct StereoMatches {
   std::vector<float> right_u;           // column in the right image; NaN = none
   std::vector<cv::Point3f> points_cam;  // left optical frame (m); z = 0: none
+
+  DisparityError disparity_error;  // already taken off
 
   bool HasDepth(size_t i) const { return points_cam[i].z > 0.0f; }
 };
@@ -108,6 +130,11 @@ class StereoMatcher {
 
   const EpipolarCalibrator& calibrator() const { return calibrator_; }
 
+  // Taken off every disparity from now on (DisparityCalibrator). It is
+  // already off StereoMatches::right_u.
+  void SetDisparityError(const DisparityError& e) { error_ = e; }
+  const DisparityError& disparityError() const { return error_; }
+
  private:
   StereoCamera camera_;
   double max_depth_;
@@ -120,6 +147,7 @@ class StereoMatcher {
   bool rescue_ = false;
   float max_round_trip_ = 1.0f;  // px
   EpipolarCalibrator calibrator_;
+  DisparityError error_;
 };
 
 }  // namespace vio

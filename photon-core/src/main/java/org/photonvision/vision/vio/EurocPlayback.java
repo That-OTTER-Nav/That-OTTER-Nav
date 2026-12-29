@@ -20,6 +20,7 @@ package org.photonvision.vision.vio;
 import edu.wpi.first.math.Matrix;
 import edu.wpi.first.math.Nat;
 import edu.wpi.first.math.geometry.Rotation3d;
+import edu.wpi.first.networktables.NetworkTable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,8 +33,10 @@ import java.util.regex.Pattern;
 import org.opencv.core.Size;
 import org.photonvision.common.configuration.CameraConfiguration;
 import org.photonvision.common.configuration.ConfigManager;
+import org.photonvision.common.dataflow.networktables.NetworkTablesManager;
 import org.photonvision.common.logging.LogGroup;
 import org.photonvision.common.logging.Logger;
+import org.photonvision.common.util.TimedTaskManager;
 import org.photonvision.common.util.math.MathUtils;
 import org.photonvision.vision.calibration.CameraCalibrationCoefficients;
 import org.photonvision.vision.calibration.CameraLensModel;
@@ -54,6 +57,9 @@ public final class EurocPlayback {
 
     /** A break between laps, so that the jump back does not look like motion. */
     private static final long PAUSE_NANOS = 2_000_000_000L;
+
+    /** Under the photonvision/vio table: see {@link #timeline}. */
+    static final String TIMELINE_TOPIC = "playbackTimeline";
 
     private final Path root;
     private final EurocStereoReplay replay;
@@ -205,6 +211,34 @@ public final class EurocPlayback {
                 .filter(s -> !s.isEmpty())
                 .mapToDouble(Double::parseDouble)
                 .toArray();
+    }
+
+    /**
+     * What another computer needs to send the recorded IMU readings when they are due: the recorded
+     * time of the first image (ns), when that image is played first on the robot's clock (us), and
+     * how long a lap takes (us).
+     *
+     * @param offsetMicros the robot's clock less ours
+     */
+    long[] timeline(long offsetMicros) {
+        return new long[] {first, start / 1000 + offsetMicros, (length + PAUSE_NANOS) / 1000};
+    }
+
+    /**
+     * Leaves the IMU to another computer, which sends its readings over NetworkTables as robot code
+     * does (devTools/benchimu). Tells it the timeline.
+     */
+    public void expectImuFromNetwork() {
+        NetworkTable vio = NetworkTablesManager.getInstance().kRootTable.getSubTable("vio");
+        var publisher = vio.getIntegerArrayTopic(TIMELINE_TOPIC).publish();
+        TimedTaskManager.getInstance()
+                .addTask(
+                        "VioPlaybackTimeline",
+                        () -> {
+                            long offset = VioManager.timeSyncOffset();
+                            if (offset != Long.MIN_VALUE) publisher.set(timeline(offset));
+                        },
+                        500);
     }
 
     /** Hands the recorded IMU readings to the VIO manager when they are due. */

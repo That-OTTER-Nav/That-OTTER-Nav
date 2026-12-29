@@ -24,7 +24,7 @@ Results against published VIO systems, and PhotonVision's tag detector against N
 [BENCHMARKS.md](BENCHMARKS.md).
 Where VIO spends its time, and what to speed up: [SPEED.md](SPEED.md).
 
-QuestNav, modeled from published reports, against our VIO: [QUESTNAV.md](QUESTNAV.md).
+QuestNav against our VIO, with a real Quest 3 on others' recordings and modeled on ours: [QUESTNAV.md](QUESTNAV.md).
 
 ## Modes
 
@@ -88,7 +88,7 @@ picks parts: `tags` (detections, simulated IMUs, tag baselines), `yaw` (`gyro_ta
 `wheels_tags_yaw`, after `tags`), `ours` (VIO and VO, plus `vio_tags_drop`, which drops ambiguous
 tags). `tagtrust` reads the tag traces that `ours` saves and shows which factors (distance, speed,
 turning, vibration...) make tags worse than their stated uncertainty. `VIO_PRESETS` must point at
-`vio-core/imu-presets.json`. Every simulation gets nine device models driven by its own motion,
+`vio-core/imu-presets.json`. Every simulation gets ten device models driven by its own motion,
 vibration and hits (`frcsim/imudevices.py`). Runs whose path jumps are scored up to the jump.
 
 ## IMU presets

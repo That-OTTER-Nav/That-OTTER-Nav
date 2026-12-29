@@ -4,30 +4,33 @@ import type { ThemeDefinition } from "vuetify/lib/composables/theme";
 import { createVuetify } from "vuetify";
 
 const CommonColors = {
-  photonBlue: "#006492",
-  photonYellow: "#FFD843",
-  lightBlue: "#39A4D5",
-  darkGray: "#151515",
-  gray: "#1c232c",
-  lightGray: "#232C37"
+  // From the logo
+  otterBlue: "#0189CD",
+  rayYellow: "#FFD843",
+  ink: "#000A11",
+  // Between them
+  brightBlue: "#2BA6E6",
+  deepBlue: "#004A73",
+  darkWater: "#0B1C28",
+  slate: "#1B3142"
 };
 
 export const DarkTheme: ThemeDefinition = {
   dark: true,
   colors: {
-    background: CommonColors.darkGray,
-    sidebar: CommonColors.darkGray,
+    background: CommonColors.ink,
+    sidebar: CommonColors.ink,
 
-    surface: CommonColors.gray,
-    primary: CommonColors.lightBlue,
-    secondary: CommonColors.photonYellow,
-    accent: CommonColors.photonBlue,
+    surface: CommonColors.darkWater,
+    primary: CommonColors.brightBlue,
+    secondary: CommonColors.rayYellow,
+    accent: CommonColors.otterBlue,
 
-    toggle: CommonColors.photonBlue,
-    logsBackground: CommonColors.darkGray,
+    toggle: CommonColors.otterBlue,
+    logsBackground: CommonColors.ink,
 
-    buttonActive: CommonColors.photonYellow,
-    buttonPassive: CommonColors.lightBlue,
+    buttonActive: CommonColors.rayYellow,
+    buttonPassive: CommonColors.brightBlue,
 
     "surface-variant": "#485b70",
     "on-surface-variant": "#f0f0f0",
@@ -42,19 +45,19 @@ export const DarkTheme: ThemeDefinition = {
 export const LightTheme: ThemeDefinition = {
   dark: false,
   colors: {
-    background: CommonColors.lightGray,
-    sidebar: CommonColors.photonBlue,
+    background: CommonColors.slate,
+    sidebar: CommonColors.ink,
 
-    surface: CommonColors.photonBlue,
-    primary: CommonColors.photonYellow,
-    secondary: CommonColors.lightBlue,
-    accent: CommonColors.photonYellow,
+    surface: CommonColors.deepBlue,
+    primary: CommonColors.rayYellow,
+    secondary: CommonColors.brightBlue,
+    accent: CommonColors.rayYellow,
 
-    toggle: CommonColors.lightBlue,
-    logsBackground: CommonColors.lightGray,
+    toggle: CommonColors.brightBlue,
+    logsBackground: CommonColors.slate,
 
-    buttonActive: CommonColors.photonYellow,
-    buttonPassive: CommonColors.lightBlue,
+    buttonActive: CommonColors.rayYellow,
+    buttonPassive: CommonColors.brightBlue,
 
     "surface-variant": "#8f8f8fff",
 

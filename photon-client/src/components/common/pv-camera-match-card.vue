@@ -131,6 +131,6 @@ const cameraInfoFor = (camera: PVCameraInfo): any => {
 
 <style scoped>
 .mismatch {
-  background: #39a4d546 !important;
+  background: #2ba6e646 !important;
 }
 </style>

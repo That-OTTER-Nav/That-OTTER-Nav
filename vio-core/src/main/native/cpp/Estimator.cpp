@@ -21,7 +21,9 @@
 #include <chrono>
 #include <cmath>
 #include <future>
+#include <limits>
 #include <numbers>
+#include <stdexcept>
 #include <utility>
 
 namespace vio {
@@ -69,6 +71,21 @@ Estimator::Estimator(const EurocSensor& cam0, const EurocSensor& cam1,
       X_inv_(X_.inverse()),
       Ad_X_(Adjoint(X_)) {
   if (vio()) eskf_.emplace(options_.imu);
+  if (options_.tight) {
+    if (!vio() || tags_ || options_.map_reuse) {
+      throw std::invalid_argument(
+          "tight needs the IMU, and does not take tags or a map yet");
+    }
+    const Eskf::Options& o = options_.imu;
+    Preintegration::Noise noise;
+    noise.gyro = o.noise_inflation * o.gyro_noise_density;
+    noise.accel = o.noise_inflation * o.accel_inflation * o.accel_noise_density;
+    noise.gyro_scale = o.gyro_scale_error;
+    noise.gyro_misalignment = o.gyro_misalignment;
+    noise.scale_correlation_s = o.gyro_scale_correlation_s;
+    window_.emplace(rectifier_.camera(), X_, options_.window, noise,
+                    o.gyro_bias_random_walk, o.accel_bias_random_walk);
+  }
   if (options_.map_reuse) {
     map_.emplace(rectifier_.camera(), KeyframeMap::Options{});
   }
@@ -228,8 +245,20 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
   first_ = false;
   out.vo = vo_.Process(stamp_ns, left_, right_, predicted);
 
+  // Before MakeStep, which settles whether the start was in motion
+  std::optional<Pose> solved;
+  if (window_) {
+    const auto t_window = Clock::now();
+    solved = SolveWindow(eskf_->timestamp_ns(), out.vo, &out);
+    out.window_ms = MsSince(t_window);
+  }
   Step step = MakeStep(stamp_ns, out.vo);
   ApplyVo(step, &out);
+  if (window_) {
+    const auto t_window = Clock::now();
+    FollowWindow(out.vo, solved);
+    out.window_ms += MsSince(t_window);
+  }
   out.after_vo = state();
   double waited_ms = 0.0;
   if (options_.background.on && (tags_ || map_)) {
@@ -263,6 +292,7 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
 
   const FilterState s = state();
   out.T_world_body = previous_ = s.T_world_body;
+  if (window_) out.T_world_body = tight_pose_;
   out.velocity = s.velocity;
   if (vio()) {
     out.covariance = eskf_->poseCovariance();
@@ -286,6 +316,7 @@ void Estimator::PropagateImu(int64_t stamp_ns) {
     if (s.timestamp_ns > taken) break;
     if (next_imu_ >= next_still_) {
       if (s.timestamp_ns > start_ns_) still_.Add(s);
+      if (window_) AddWindowImu(s);
       next_still_ = next_imu_ + 1;
     }
     eskf_->Propagate(s);
@@ -359,6 +390,99 @@ void Estimator::ApplyVo(const Step& step, EstimatorFrame* out) {
   out->stationary = step.still_gyro.has_value();
   out->at_rest = step.at_rest;
   out->vo_nis = eskf_->lastNis();
+}
+
+void Estimator::AddWindowImu(const ImuSample& s) {
+  if (!s.has_gyro || !s.has_accel) return;
+  const double dt =
+      static_cast<double>(s.timestamp_ns - window_until_ns_) * 1e-9;
+  if (has_imu_ && window_until_ns_ > 0 && dt > 0.0) {
+    // As the Eskf takes them: the mean of two readings between them
+    window_steps_.push_back({0.5 * (last_imu_.gyro + s.gyro),
+                             0.5 * (last_imu_.accel + s.accel), dt});
+  }
+  if (dt > 0.0) window_until_ns_ = s.timestamp_ns;
+  last_imu_ = s;
+  has_imu_ = true;
+}
+
+std::optional<Pose> Estimator::SolveWindow(int64_t taken_ns, const VoFrame& vo,
+                                           EstimatorFrame* out) {
+  // Up to the image, holding the last reading
+  if (has_imu_ && taken_ns > window_until_ns_) {
+    if (window_until_ns_ > 0) {
+      window_steps_.push_back({last_imu_.gyro, last_imu_.accel,
+                               (taken_ns - window_until_ns_) * 1e-9});
+    }
+    window_until_ns_ = taken_ns;
+  }
+  std::vector<Preintegration::Step> steps;
+  std::swap(steps, window_steps_);
+  std::vector<InertialWindow::Sighting> sightings;
+  const Features& f = vo_.features();
+  const StereoMatches& m = vo_.matches();
+  sightings.reserve(f.size());
+  for (size_t i = 0; i < f.size(); ++i) {
+    const double u = f.points[i].x;
+    sightings.push_back(
+        {f.ids[i], u, f.points[i].y,
+         m.HasDepth(i)
+             ? u - m.right_u[i] + m.disparity_error.At(vo_.config().camera, u)
+             : std::numeric_limits<double>::quiet_NaN()});
+  }
+  constexpr double kMaxGap = 0.5;  // s, as in the Eskf
+  double length = 0.0;
+  for (const auto& s : steps) length = std::fmax(length, s.dt);
+  if (length > kMaxGap) window_->Stop();
+  if (window_->running()) {
+    auto motion =
+        window_->Add(steps, sightings, vo_.matcher().disparityError());
+    if (motion && motion->points >= options_.window.min_points) {
+      window_starved_ = 0;
+      out->tight = true;
+      return motion->T_prev_curr;
+    }
+    if (motion && ++window_starved_ < 5) return std::nullopt;
+    window_->Stop();
+    return std::nullopt;
+  }
+  // Begin once the start is settled and VO has measured the speed
+  if (vo.first || vo.pnp_failed || check_start_) return std::nullopt;
+  start_window_ = std::move(sightings);
+  return std::nullopt;
+}
+
+void Estimator::FollowWindow(const VoFrame& vo,
+                             const std::optional<Pose>& solved) {
+  if (!start_window_.empty()) {
+    InertialWindow::State s;
+    const Pose pose = eskf_->pose();
+    s.R = pose.linear();
+    s.p = pose.translation();
+    s.v = eskf_->velocity();
+    s.bg = eskf_->gyroBias();
+    s.ba = eskf_->accelBias();
+    InertialWindow::StartSigma sigma;
+    const auto largest = [this](int at) {
+      return std::sqrt(
+          eskf_->covariance().block<3, 3>(at, at).diagonal().maxCoeff());
+    };
+    sigma.tilt = std::fmax(eskf_->tiltSigma(), 1e-3);
+    sigma.speed = largest(3);
+    sigma.gyro_bias = largest(9);
+    sigma.accel_bias = largest(12);
+    window_->Start(s, sigma, start_window_);
+    window_starved_ = 0;
+    start_window_.clear();
+  }
+  const Pose now = eskf_->pose();
+  if (vo.first) {
+    tight_pose_ = now;
+  } else {
+    tight_pose_ =
+        Rigid(tight_pose_ * (solved ? *solved : eskf_before_.inverse() * now));
+  }
+  eskf_before_ = now;
 }
 
 bool Estimator::ShowsMovingStart(int64_t stamp_ns, const VoFrame& vo) {

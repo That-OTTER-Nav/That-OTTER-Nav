@@ -1,18 +1,24 @@
-# PhotonVision
+<p align="center">
+  <img src="branding/that-otter-nav.svg" alt="That OTTER Nav" width="640" />
+</p>
 
-> **photonvision-vio** is a hard fork of PhotonVision (base `v2026.3.4`) adding stereo visual-inertial odometry for the Orange Pi 5. It is not affiliated with the PhotonVision project. See [PLAN.md](PLAN.md), [project_goals.md](project_goals.md) and [FORK_BASE.md](FORK_BASE.md).
+# That OTTER Nav
 
-[![Discord](https://img.shields.io/discord/725836368059826228?color=%23738ADB&label=Join%20our%20Discord&logo=discord&logoColor=white)](https://discord.gg/wYxTwym)
+**O**ptical **T**racking and **T**ag-based **E**stimation for **R**eal-time Nav: a robot's position on the field from two cameras, an IMU and AprilTags, for the *FIRST* Robotics Competition. It runs on a coprocessor such as the Orange Pi 5.
 
-PhotonVision is the free, fast, and easy-to-use computer vision solution for the *FIRST* Robotics Competition. You can read an overview of our features [on our website](https://photonvision.org). You can find our comprehensive documentation [here](https://docs.photonvision.org).
+> **Built on [PhotonVision](https://photonvision.org).** That OTTER Nav is a hard fork of PhotonVision (base `v2026.3.4`) that adds stereo visual-inertial odometry. Cameras, pipelines, AprilTag detection, calibration and PhotonLib are the work of the [PhotonVision contributors](https://github.com/PhotonVision/photonvision/graphs/contributors). This is a separate project, not affiliated with or endorsed by PhotonVision, so please don't ask their team for help with it.
 
-The latest release of platform-specific jars and images is found [here](https://github.com/PhotonVision/photonvision/releases).
+- [Setting up the odometry](vio-jni/README.md), including where to mount the cameras
+- [Plan and status](PLAN.md), [goals](project_goals.md), and [what differs from PhotonVision](FORK_BASE.md)
+- [The logo and its fonts](branding/README.md)
 
-If you are interested in contributing code or documentation to the project, please [read our getting started page for contributors](https://docs.photonvision.org/en/latest/docs/contributing/index.html) and **[join the Discord](https://discord.gg/wYxTwym) to introduce yourself!** We hope to provide a welcoming community to anyone who is interested in helping.
+The repository, Java packages, PhotonLib, NetworkTables names, the default hostname (`photonvision.local`) and the file names of releases keep their PhotonVision names, so existing robot code and devices keep working.
+
+The rest of this page is PhotonVision's own. Its documentation also applies to everything this fork didn't change.
 
 ## Documentation
 
-- Our main documentation page: [docs.photonvision.org](https://docs.photonvision.org)
+- PhotonVision's main documentation page: [docs.photonvision.org](https://docs.photonvision.org)
 - Photon UI demo: [demo.photonvision.org](https://demo.photonvision.org)
 - Javadocs: [javadocs.photonvision.org](https://javadocs.photonvision.org)
 - C++ Doxygen: [cppdocs.photonvision.org](https://cppdocs.photonvision.org)
@@ -25,7 +31,7 @@ If you are interested in contributing code or documentation to the project, plea
 
 ## Building
 
-Gradle is used for all C++ and Java code, and pnpm is used for the web UI. Instructions to compile PhotonVision yourself can be found [in our docs](https://docs.photonvision.org/en/latest/docs/contributing/building-photon.html#compiling-instructions).
+Gradle is used for all C++ and Java code, and pnpm is used for the web UI. Instructions to compile the project yourself can be found [in PhotonVision's docs](https://docs.photonvision.org/en/latest/docs/contributing/building-photon.html#compiling-instructions).
 
 You can run one of the many built in examples straight from the command line, too! They contain a fully featured robot project, and some include simulation support. The projects can be found inside the [`photonlib-java-examples`](photonlib-java-examples) and [`photonlib-cpp-examples`](photonlib-cpp-examples) subdirectories, respectively. Instructions for running these examples directly from the repo are found [in the docs](https://docs.photonvision.org/en/latest/docs/contributing/building-photon.html#running-examples).
 

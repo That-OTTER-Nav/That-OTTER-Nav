@@ -18,6 +18,8 @@ export interface VioStereoCalibration {
   rmsPixels: number;
   rowErrorPixels: number;
   snapshots: number;
+  /** What driving showed it to be off by; null until then */
+  learned: { offset: number; offsetSigma: number; slope: number; slopeSigma: number } | null;
 }
 
 export interface VioImuCalibration {
@@ -56,11 +58,13 @@ export interface VioSettings {
   imuToCamera: VioMount;
   imuPreset: string;
   imuNoiseScale: number;
+  accelNoiseScale: number;
   imuSource: VioImuSource;
   imuTopic: string;
   useTags: boolean;
   tagSizeMeters: number;
   mapReuse: boolean;
+  learnStereoError: boolean;
   /** 0: the cameras' own size */
   trackingWidth: number;
   stereo: VioStereoCalibration | null;
@@ -95,6 +99,9 @@ export interface VioFrame {
   tagsUsed?: number;
   timeOffsetMs?: number;
   timeOffsetSigmaMs?: number;
+  /** Learned: what the stereo calibration is off by, in the middle of the image; pixels of the camera's own size */
+  disparityOffsetPx?: number;
+  disparityOffsetSigmaPx?: number;
   /** The pose is on the field, not measured from where VIO started */
   onField?: boolean;
   computeMs?: number;

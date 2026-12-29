@@ -540,6 +540,11 @@ def score_file(path, gt, frames, field_frame, window):
         est = read_tum(path)
     except (OSError, ValueError):
         est = T.Trajectory(np.zeros(0), np.zeros((0, 3)), np.zeros((0, 4)))
+    return score_trajectory(est, gt, frames, field_frame, window)
+
+
+def score_trajectory(est, gt, frames, field_frame, window):
+    """score_file for a trajectory in memory."""
     k = (gt.t >= window[0] - 1e-6) & (gt.t <= window[1] + 1e-6)
     gt = T.Trajectory(gt.t[k], gt.p[k], gt.q[k])
     t = frames[(frames >= gt.t[0]) & (frames <= gt.t[-1])]

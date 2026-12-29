@@ -231,7 +231,9 @@ void Eskf::Propagate(const ImuSample& s) {
 
   const double k = options_.noise_inflation * options_.noise_inflation;
   Cov Q = Cov::Zero();
-  Q.block<3, 3>(V, V) = Mat3::Identity() * k * options_.accel_noise_density *
+  Q.block<3, 3>(V, V) = Mat3::Identity() * k * options_.accel_inflation *
+                        options_.accel_inflation *
+                        options_.accel_noise_density *
                         options_.accel_noise_density * dt;
   const double s2 = options_.gyro_scale_error * options_.gyro_scale_error;
   const double m2 = options_.gyro_misalignment * options_.gyro_misalignment;

@@ -153,6 +153,16 @@ struct LiveVio::Impl {
   int64_t needed_offset = 0;
   Vec3 gyro = Vec3::Zero();
 
+  // Pixels that VIO tracks in, per pixel of the camera's images. Disparity
+  // errors go in and out in the latter, so that what was learned still holds
+  // when the tracking width changes.
+  double TrackingScale() const {
+    const int width = options.tracking_width;
+    return width > 0 && width < left.width
+               ? static_cast<double>(width) / left.width
+               : 1.0;
+  }
+
   void Build() {
     std::unique_ptr<TagLocalizer> tags;
     if (has_tags) {
@@ -251,6 +261,7 @@ LiveVio::LiveVio(const std::string& config_json)
     m.options.mode = EstimatorOptions::Mode::kVio;
     m.options.imu = Eskf::Options::FromPreset(preset);
     m.options.imu.noise_inflation = j.value("imu_noise_scale", 10.0);
+    m.options.imu.accel_inflation = j.value("accel_noise_scale", 1.0);
     // Datasheets give the bias left after the device has calibrated itself at
     // rest. One that was moving then, or gives its raw readings uncorrected,
     // is far beyond that, and the filter cannot know: start as wide as the
@@ -268,6 +279,18 @@ LiveVio::LiveVio(const std::string& config_json)
   m.options.map_reuse = j.value("map_reuse", true);
   m.options.tracking_width = j.value("tracking_width", 0);
   m.options.background.on = j.value("background", true);
+  if (j.contains("disparity") && !j.at("disparity").is_null()) {
+    const wpi::json& d = j.at("disparity");
+    VoConfig& vo = m.options.vo;
+    vo.disparity_autocal = true;
+    const double k = m.TrackingScale();
+    vo.disparity_offset = k * d.value("offset_px", 0.0);
+    vo.disparity_offset_sigma =
+        k * d.value("offset_sigma_px", vo.disparity_offset_sigma);
+    vo.disparity_slope = k * d.value("slope_px", 0.0);
+    vo.disparity_slope_sigma =
+        k * d.value("slope_sigma_px", vo.disparity_slope_sigma);
+  }
   if (j.contains("tags") && !j.at("tags").is_null()) {
     const wpi::json& t = j.at("tags");
     m.layout = ParseTagLayout(t.at("layout").dump());
@@ -446,6 +469,15 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
   out["tagsUsed"] = m.tags_used;
   out["tagOutcome"] = m.tag_outcome;
   out["mapViews"] = m.estimator->mapSize();
+  if (m.options.vo.disparity_autocal) {
+    const DisparityCalibrator& d = m.estimator->vo().disparityCalibrator();
+    const double k = m.TrackingScale();
+    out["disparityOffsetPx"] = d.error().offset / k;
+    out["disparityOffsetSigmaPx"] = d.sigma().x() / k;
+    out["disparitySlopePx"] = d.error().slope / k;
+    out["disparitySlopeSigmaPx"] = d.sigma().y() / k;
+    out["disparityPairs"] = d.pairs();
+  }
   out["gyroBias"] = List(s.gyro_bias);
   out["accelBias"] = List(s.accel_bias);
   out["timeOffsetMs"] = s.time_offset_s * 1e3;

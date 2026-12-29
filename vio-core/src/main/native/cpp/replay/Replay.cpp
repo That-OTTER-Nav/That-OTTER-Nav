@@ -195,6 +195,8 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   EstimatorOptions estimator_options;
   estimator_options.vo = options.vo;
   estimator_options.map_reuse = options.map_reuse;
+  estimator_options.tight = options.tight;
+  estimator_options.window = options.window;
   estimator_options.tracking_width = options.tracking_width;
   estimator_options.background = options.background;
   estimator_options.tag_gyro_yaw_deg = options.tag_gyro_yaw_deg;
@@ -206,6 +208,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
         degraded_options ? *degraded_options : ImuOptions(dataset, options);
     imu_options.noise_inflation = options.imu_noise_scale;
     const Eskf::Options& fo = options.fusion;
+    imu_options.accel_inflation = fo.accel_inflation;
     imu_options.field_sigma_m = fo.field_sigma_m;
     imu_options.field_sigma_rad = fo.field_sigma_rad;
     imu_options.field_correlation_s = fo.field_correlation_s;
@@ -280,7 +283,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   }
   std::vector<double> frame_ms;
   frame_ms.reserve(n);
-  double rectify_ms = 0.0, map_ms = 0.0;
+  double rectify_ms = 0.0, map_ms = 0.0, window_ms = 0.0;
   double total_ms = 0.0, ba_ms = 0.0, tag_ms = 0.0;
   std::ofstream trace;
   if (vio && !options.trace_path.empty()) {
@@ -340,6 +343,8 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     rectify_ms += e.rectify_ms;
     tag_ms += e.tag_ms;
     map_ms += e.map_ms;
+    window_ms += e.window_ms;
+    if (e.tight) ++result.tight_frames;
     result.max_rerun_ms = std::max(result.max_rerun_ms, e.rerun_ms);
     if (vio) {
       level.AddFrame(e);
@@ -487,6 +492,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   result.frames = processed;
   result.mean_frame_ms = total_ms / processed;
   result.mean_tag_ms = tag_ms / processed;
+  result.mean_window_ms = window_ms / processed;
   result.mean_detect_ms /= std::max(result.tag_searches, 1);
   result.mean_map_ms = map_ms / processed;
   result.mean_rectify_ms = rectify_ms / processed;
@@ -501,6 +507,8 @@ ReplayResult RunReplay(const EurocDataset& dataset,
       estimator.vo().matcher().calibrator().pitch() * 180.0 / std::numbers::pi;
   result.stereo_roll_deg =
       estimator.vo().matcher().calibrator().roll() * 180.0 / std::numbers::pi;
+  result.disparity = estimator.vo().matcher().disparityError();
+  result.disparity_sigma = estimator.vo().disparityCalibrator().sigma();
   result.map_keyframes = static_cast<int>(estimator.mapSize());
   result.mean_ba_ms = ba_ms / processed;
   result.mean_stereo_factors /= processed;

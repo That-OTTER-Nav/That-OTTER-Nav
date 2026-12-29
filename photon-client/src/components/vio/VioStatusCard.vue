@@ -76,6 +76,12 @@ const rates = computed(() => {
     rows.push({ name: "Speed", value: `${fixed(speed.value, 2)} m/s` });
     rows.push({ name: "Matched features", value: `${f.inliers ?? "–"} of ${f.features ?? "–"}` });
     if (vio.settings?.useTags) rows.push({ name: "AprilTags used", value: `${f.tagsUsed ?? 0} of ${f.tagsSeen ?? 0}` });
+    if (f.disparityOffsetPx !== undefined) {
+      rows.push({
+        name: "Stereo correction",
+        value: `${fixed(f.disparityOffsetPx, 2)} ± ${fixed(f.disparityOffsetSigmaPx, 2)} px`
+      });
+    }
     rows.push({ name: "Compute time", value: `${fixed(f.computeMs, 0)} ms` });
     rows.push({ name: "Latency", value: `${fixed(s.latencyMs, 0)} ms` });
     if (usesImu.value) {

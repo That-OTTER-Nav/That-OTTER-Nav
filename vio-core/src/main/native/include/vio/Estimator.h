@@ -29,6 +29,7 @@
 
 #include "vio/StereoConfig.h"
 #include "vio/StereoOdometry.h"
+#include "vio/backend/InertialWindow.h"
 #include "vio/fusion/Fusion.h"
 #include "vio/imu/Imu.h"
 #include "vio/map/KeyframeMap.h"
@@ -74,6 +75,13 @@ struct EstimatorOptions {
   // camera is mounted. Used only for a start in motion, when the accelerometer
   // does not show which way is up.
   std::optional<Vec3> level_up;
+  // kVio, an experiment (devTools/bench/ABLATION.md): the pose follows the
+  // motion of the last views, their points and the IMU solved together
+  // (InertialWindow). The Eskf runs beside it as ever: it starts the window,
+  // and its motion stands in where the window has none. Without tags and
+  // map_reuse only: nothing corrects this pose.
+  bool tight = false;
+  InertialWindow::Options window;
 };
 
 // The filter at one point of a frame's processing. Mode a has no velocity,
@@ -119,6 +127,8 @@ struct EstimatorFrame {
   UpdateResult vo_update = UpdateResult::kApplied;  // mode b
   double vo_nis = 0.0;
   bool stationary = false;
+  bool tight = false;  // the motion is InertialWindow's
+  double window_ms = 0.0;
   // Mode b: neither the image nor the IMU shows motion. Unlike `stationary`,
   // it says nothing of what the filter was told.
   bool at_rest = false;
@@ -252,6 +262,16 @@ class Estimator {
   void ClearMap();  // the filter's frame moved
   void Forget();    // the filter was set to something else
 
+  // EstimatorOptions::tight. It takes no tags or map, so nothing comes in late
+  // and none of this is ever run again.
+  void AddWindowImu(const ImuSample& sample);
+  // The motion since the last frame from InertialWindow, if it has one
+  std::optional<Pose> SolveWindow(int64_t taken_ns, const VoFrame& vo,
+                                  EstimatorFrame* out);
+  // After the filter's step: start the window if it waits for that, and move
+  // the pose
+  void FollowWindow(const VoFrame& vo, const std::optional<Pose>& solved);
+
   EstimatorOptions options_;
   StereoRectifier rectifier_;
   StereoOdometry vo_;
@@ -259,6 +279,15 @@ class Estimator {
   std::optional<Eskf> eskf_;               // kVio
   std::optional<PoseFilter> pose_filter_;  // kVo with tags or a map
   std::optional<KeyframeMap> map_;
+  std::optional<InertialWindow> window_;  // EstimatorOptions::tight
+  // The readings since the last frame, for it
+  std::vector<Preintegration::Step> window_steps_;
+  ImuSample last_imu_;
+  bool has_imu_ = false;
+  int64_t window_until_ns_ = 0;
+  std::vector<InertialWindow::Sighting> start_window_;
+  Pose tight_pose_ = Pose::Identity(), eskf_before_ = Pose::Identity();
+  int window_starved_ = 0;  // frames in a row with too few points
   StationaryDetector still_;
   // Readings from number imu_base_ on, counted from the first ever; the filter
   // has had those before next_imu_, and still_ those before next_still_

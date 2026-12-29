@@ -354,9 +354,9 @@ public class RequestHandler {
 
             ctx.status(200);
             ctx.result(
-                    "Offline update successfully complete. PhotonVision will restart in the background.");
+                    "Offline update successfully complete. That OTTER Nav will restart in the background.");
             logger.info(
-                    "Offline update successfully complete. PhotonVision will restart in the background.");
+                    "Offline update successfully complete. That OTTER Nav will restart in the background.");
             restartProgram();
         } catch (FileNotFoundException e) {
             ctx.result("The current program jar file couldn't be found.");

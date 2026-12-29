@@ -36,6 +36,9 @@ import org.photonvision.vision.pipe.impl.FindBoardCornersPipe.FindCornersPipePar
 final class VioConfigJson {
     private static final ObjectMapper mapper = new ObjectMapper();
 
+    /** px of the camera's own size, as tested (devTools/bench/ABLATION.md). */
+    static final double MIN_LEARNED_SIGMA = 0.2;
+
     private VioConfigJson() {}
 
     /** An IMU the estimator has a noise model for. */
@@ -123,10 +126,21 @@ final class VioConfigJson {
         out.put("mode", imu ? "vio" : "vo");
         out.set("robot_from_camera", matrix(s.robotToCamera.toTransform()));
         out.put("map_reuse", s.mapReuse);
+        if (s.learnStereoError) {
+            var disparity = out.putObject("disparity");
+            var learned = s.stereo.learned;
+            if (learned != null) {
+                disparity.put("offset_px", learned.offset());
+                disparity.put("offset_sigma_px", learned.offsetSigma());
+                disparity.put("slope_px", learned.slope());
+                disparity.put("slope_sigma_px", learned.slopeSigma());
+            }
+        }
         out.put("tracking_width", s.trackingWidth);
         if (imu) {
             out.set("imu_from_camera", matrix(s.imuToCamera.toTransform()));
             out.put("imu_noise_scale", s.imuNoiseScale);
+            out.put("accel_noise_scale", s.accelNoiseScale);
             out.set("imu_preset", preset(s.imuPreset));
             if (s.level != null) out.set("level_up", mapper.valueToTree(s.level.up));
             if (s.imuCalibration != null) {
@@ -145,6 +159,33 @@ final class VioConfigJson {
             tags.set("layout", mapper.valueToTree(layout));
         }
         return out;
+    }
+
+    /**
+     * What a frame's result says the stereo calibration is off by, to start from next time.
+     *
+     * @return null if nothing was learned since the start, or nothing that differs from {@code known}
+     */
+    static VioSettings.LearnedError learned(JsonNode frame, VioSettings.LearnedError known) {
+        if (frame == null || frame.path("disparityPairs").asInt() == 0) return null;
+        // Never surer than this: a bump may move the cameras before the next start
+        var now =
+                new VioSettings.LearnedError(
+                        frame.get("disparityOffsetPx").asDouble(),
+                        Math.max(frame.get("disparityOffsetSigmaPx").asDouble(), MIN_LEARNED_SIGMA),
+                        frame.get("disparitySlopePx").asDouble(),
+                        Math.max(frame.get("disparitySlopeSigmaPx").asDouble(), MIN_LEARNED_SIGMA));
+        if (!Double.isFinite(now.offset() + now.offsetSigma() + now.slope() + now.slopeSigma())) {
+            return null;
+        }
+        if (known != null
+                && Math.abs(now.offset() - known.offset()) < 0.02
+                && Math.abs(now.offsetSigma() - known.offsetSigma()) < 0.02
+                && Math.abs(now.slope() - known.slope()) < 0.02
+                && Math.abs(now.slopeSigma() - known.slopeSigma()) < 0.02) {
+            return null;
+        }
+        return now;
     }
 
     /** An estimator that finds {@link VioSettings#level}. It needs no field for that. */

@@ -83,9 +83,16 @@ StereoOdometry::StereoOdometry(const StereoConfig& config)
     : config_(config),
       tracker_(config.vo),
       matcher_(config.camera, config.vo),
+      disparity_(
+          config.camera,
+          {.prior = {config.vo.disparity_offset, config.vo.disparity_slope},
+           .prior_sigma = {config.vo.disparity_offset_sigma,
+                           config.vo.disparity_slope_sigma}}),
       pnp_(config.camera, PnpConfig(config.vo)) {
   config_.camera.Validate();
   config_.vo.Validate();
+  matcher_.SetDisparityError(
+      {config_.vo.disparity_offset, config_.vo.disparity_slope});
   if (config_.vo.bundle_adjustment) {
     ba_ = std::make_unique<SlidingWindowBA>(config_.camera, config_.vo);
   }
@@ -337,6 +344,17 @@ VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left_in,
     }
   }
   if (config_.vo.local_map) UpdateLandmarks(features, stereo);
+
+  if (config_.vo.disparity_autocal) {
+    // As matched, before the present error was taken off
+    std::vector<float> right_u = stereo.right_u;
+    for (size_t i = 0; i < right_u.size(); ++i) {
+      right_u[i] -= static_cast<float>(
+          stereo.disparity_error.At(config_.camera, features.points[i].x));
+    }
+    disparity_.Update(features, right_u, pose_, out.first || out.pnp_failed);
+    matcher_.SetDisparityError(disparity_.error());
+  }
 
   // ---------- 4. refine with bundle adjustment
   if (ba_) {

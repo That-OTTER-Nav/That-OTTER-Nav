@@ -201,3 +201,5 @@ In test mode the server plays a recording in the EuRoC layout as two calibrated 
 ```
 java -jar photonvision-<version>.jar --test-mode --vio-dataset F:/vio-data/euroc/V1_01_easy
 ```
+
+To have the IMU readings come over NetworkTables instead, as from a robot, add `--vio-imu-from-network` and run [benchimu](../devTools/benchimu/README.md) on another computer.

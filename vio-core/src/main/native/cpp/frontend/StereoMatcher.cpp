@@ -133,6 +133,7 @@ StereoMatches StereoMatcher::Match(cv::InputArray left, cv::InputArray right,
   StereoMatches m;
   m.right_u.assign(n, std::numeric_limits<float>::quiet_NaN());
   m.points_cam.assign(n, cv::Point3f(0.0f, 0.0f, 0.0f));
+  m.disparity_error = error_;
   if (n == 0) return m;
 
   // Left -> right, starting at the same pixel, then back as a check
@@ -206,6 +207,10 @@ StereoMatches StereoMatcher::Match(cv::InputArray left, cv::InputArray right,
     }
     calibrator_.Update(l, r);
     for (auto& p : in_right) p = calibrator_.Correct(p);
+  }
+  // A smaller disparity: the right pixel moves right
+  for (size_t i = 0; i < n; ++i) {
+    in_right[i].x += static_cast<float>(error_.At(camera_, points[i].x));
   }
 
   for (size_t i = 0; i < n; ++i) {

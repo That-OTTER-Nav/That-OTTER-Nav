@@ -70,6 +70,7 @@ public class Main {
     private static boolean isSmoketest = false;
     private static Path testModeFolder = null;
     private static Path vioDataset = null;
+    private static boolean vioImuFromNetwork = false;
     private static boolean printDebugLogs;
 
     private static boolean handleArgs(String[] args) throws ParseException {
@@ -88,6 +89,11 @@ public class Main {
                 "vio-dataset",
                 true,
                 "In test mode, play a stereo recording in the EuRoC layout as two cameras and an IMU");
+        options.addOption(
+                null,
+                "vio-imu-from-network",
+                false,
+                "With --vio-dataset, expect the recording's IMU readings over NetworkTables instead (devTools/benchimu)");
         options.addOption("n", "disable-networking", false, "Disables control device network settings");
         options.addOption(
                 "c",
@@ -120,6 +126,7 @@ public class Main {
 
                 if (cmd.hasOption("vio-dataset")) {
                     vioDataset = Path.of(cmd.getOptionValue("vio-dataset"));
+                    vioImuFromNetwork = cmd.hasOption("vio-imu-from-network");
                 }
 
                 if (cmd.hasOption("path")) {
@@ -175,7 +182,8 @@ public class Main {
             ConfigManager.getInstance().unloadCameraConfigs();
             cameras.forEach(ConfigManager.getInstance()::addCameraConfiguration);
             VisionSourceManager.getInstance().registerLoadedConfigs(cameras);
-            playback.playImu();
+            if (vioImuFromNetwork) playback.expectImuFromNetwork();
+            else playback.playImu();
         } catch (IOException | IllegalArgumentException e) {
             logger.error("Could not play the recording " + vioDataset, e);
             System.exit(1);
@@ -275,7 +283,7 @@ public class Main {
         logger.info("Logging initialized in debug mode.");
 
         logger.info(
-                "Starting PhotonVision version "
+                "Starting That OTTER Nav (built on PhotonVision) version "
                         + PhotonVersion.versionString
                         + " on platform "
                         + Platform.getPlatformName()

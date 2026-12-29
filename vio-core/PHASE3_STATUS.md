@@ -33,10 +33,11 @@ Tables below this section were measured before these changes. Current numbers: [
 | Preset | Device | Reports | Notes |
 |---|---|---|---|
 | `systemcore` | Limelight SystemCore onboard IMU | raw gyro and accel, fused yaw and quaternion, 400 Hz, timestamped | Rate, ranges and outputs from Limelight's spec sheet (6-15-2025 alpha) and WPILib's HAL. **The IMU part is not published**, so its noise is assumed for the class. |
-| `pigeon2` | CTRE Pigeon 2.0 | raw and fused | Ranges, resolution and yaw drift from the User's Guide (rev 1.2) |
+| `pigeon2`, `pigeon3` | CTRE Pigeon 2.0 and 3.0 | raw and fused | 400 Hz since 2026-12-28, for SystemCore's CAN FD (assumed); results from before that date used 100 Hz. Pigeon 2: ranges, resolution and yaw drift from the User's Guide (rev 1.2) |
 | `pigeon1` | CTRE Pigeon (v1) | raw and fused, not timestamped | Drift from the Pigeon 2 guide's comparison table |
 | `navx-mxp` | Kauai navX-MXP | raw and fused | MPU-9250, 4–200 Hz, ~1°/min drift from the datasheet |
 | `navx2-mxp` | navX2-MXP | raw and fused | ISM330DHCX |
+| `navx3` | Studica navX3-CAN | raw and fused | Added 2026-12-28 at 400 Hz. The device goes to 1000 Hz, but Studica limits it to 200 Hz on SystemCore for now. Noise not published: the navX2's is assumed |
 | `canandgyro` | Redux Canandgyro | raw and fused | |
 | `adxrs450` | ADXRS450 (single-axis) | z rate only | Heading-only path |
 | `adis16448`, `adis16470` | Analog Devices FRC IMU boards | raw | EuRoC's IMU is an ADIS16448 |
@@ -370,3 +371,26 @@ How far off it was against the ground truth, in the first 60 s of 37 real record
 | Moving, 20 s, carried or flown | 53, in 32 recordings | 0.6° | 2.2° | 3.2° |
 
 So the 3° that a start in motion allows covers it. The second row only checks the measurement of "up": most of these recordings would be refused for tilting. A sloping floor is not noticed, except as a difference from the camera's mounting.
+
+## Pigeon and navX3 at 400 Hz
+
+Since 2026-12-28 the Pigeon 2, Pigeon 3 and navX3 presets send at 400 Hz, for SystemCore's CAN FD buses. That is an assumption: CTRE publishes no highest rate that we found, and Studica [limits the navX3 to 200 Hz on SystemCore for now](https://learn.studica.com/docs/frc/navx3/code). Results made with these presets before that used 100 Hz for the Pigeons, and are not redone.
+
+What the rate changes, on six simulated drives with two calibration errors each (12 runs per row, IMU noise x10):
+
+| Device | Rate | Median error | Against the lower rate | Better / worse |
+|---|---|---:|---:|---:|
+| Pigeon 2 | 100 to 400 Hz | 3.9 to 3.9 cm | x0.98 | 5 / 5 |
+| Pigeon 3 | 100 to 400 Hz | 4.8 to 3.9 cm | x0.77 | 9 / 1 |
+| navX3 | 200 to 400 Hz | 4.4 to 4.0 cm | x0.96 | 6 / 5 |
+
+The Pigeon 2 and 3 differ mostly in constants that should matter little here, and each has one draw of random errors per drive. So read the three rows together: a higher rate does no harm and may help a little.
+
+## Refining the stereo calibration while driving
+
+Since 2026-12-29 the live path has two more settings, both on by default:
+
+- **Refine Stereo Calibration** learns what little the stereo calibration is off by (`DisparityCalibrator`), and PhotonVision saves it for the next start, in pixels of the cameras' own size, so that it still holds when the tracking size changes. A drive teaches it; standing still does not. A new stereo calibration, or turning it off, forgets it. Beyond 2 px the VIO page asks for a new stereo calibration.
+- **Accelerometer Noise** (10) multiplies the accelerometer's noise on top of the IMU's Noise Scale (10).
+
+Together they give 0.52 of the earlier error on 94 simulated drives, 0.70 with AprilTags, and no clear change on real recordings with good calibrations: [ABLATION.md](../devTools/bench/ABLATION.md#calibration-accelerometer-noise-and-tight-fusion-2026-12-29). A whole server was tested with a EuRoC recording as its cameras and its power cut: it started again from what it had learned. No robot has driven with it yet.

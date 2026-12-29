@@ -355,6 +355,61 @@ TEST(LiveVioTest, APoseStandsInForTheFirstTag) {
   EXPECT_TRUE(j.at("onField").get<bool>());
 }
 
+TEST(LiveVioTest, LearnsWhatTheCalibrationIsOffByAndStartsFromIt) {
+  const Robot robot;
+  wpi::json config = robot.Config("vio");
+  // As if calibrated with the right camera turned by half a pixel
+  Pose right = Pose::Identity();
+  right.translation().x() = robot.rig.camera.baseline;
+  right.linear() = ExpSO3(Vec3(0, -0.5 / robot.rig.camera.fx, 0));
+  config["left_from_right"] = Matrix(right);
+  const auto run = [&](const wpi::json& c, int frames) {
+    LiveVio live(c.dump());
+    wpi::json last;
+    int imu = 0;
+    for (int k = 0; k < frames; ++k) {
+      const double t = 0.3 + k / kFps;
+      for (; imu / 400.0 <= t; ++imu) live.AddImu(robot.Imu(imu / 400.0));
+      last = wpi::json::parse(live.Process(
+          Ns(t), robot.rig.Render(robot.room, robot.path.At(t), false),
+          robot.rig.Render(robot.room, robot.path.At(t), true)));
+    }
+    return last;
+  };
+  EXPECT_FALSE(run(config, 1).contains("disparityOffsetPx"));
+  config["disparity"] = wpi::json::object();
+  const wpi::json learned = run(config, 240);
+  EXPECT_GT(learned.at("disparityPairs").get<int>(), 3);
+  EXPECT_NEAR(learned.at("disparityOffsetPx").get<double>(), 0.5, 0.25);
+  EXPECT_LT(learned.at("disparityOffsetSigmaPx").get<double>(), 0.5);
+
+  config["disparity"]["offset_px"] = learned.at("disparityOffsetPx");
+  config["disparity"]["offset_sigma_px"] = 0.2;
+  config["disparity"]["slope_px"] = learned.at("disparitySlopePx");
+  const wpi::json next = run(config, 1);
+  EXPECT_EQ(next.at("disparityOffsetPx"), learned.at("disparityOffsetPx"));
+  EXPECT_EQ(next.at("disparitySlopePx"), learned.at("disparitySlopePx"));
+  EXPECT_NEAR(next.at("disparityOffsetSigmaPx").get<double>(), 0.2, 1e-9);
+  EXPECT_EQ(next.at("disparityPairs").get<int>(), 0);
+
+  // The same on images shrunk for tracking: in and out it stays in pixels of
+  // the camera's own
+  config["tracking_width"] = robot.rig.camera.width / 2;
+  const wpi::json small = run(config, 1);
+  for (const char* key : {"disparityOffsetPx", "disparitySlopePx",
+                          "disparityOffsetSigmaPx", "disparitySlopeSigmaPx"}) {
+    EXPECT_NEAR(small.at(key).get<double>(), next.at(key).get<double>(), 1e-9)
+        << key;
+  }
+  // Fewer pixels say less, so here the start must not hold it back
+  config["disparity"] = {{"offset_sigma_px", 1.4}, {"slope_sigma_px", 1.4}};
+  const wpi::json shrunk = run(config, 240);
+  const double error = shrunk.at("disparityOffsetPx").get<double>() - 0.5;
+  EXPECT_LT(std::abs(error), 0.25);
+  EXPECT_LT(std::abs(error),
+            shrunk.at("disparityOffsetSigmaPx").get<double>());
+}
+
 // Learned standing still, then used by one that starts while it drives
 TEST(LiveVioTest, LearnsWhichWayIsUp) {
   const Robot robot;
