@@ -1,5 +1,9 @@
 # AprilTags and PhotonPoseEstimator
 
+:::{tip}
+With two cameras side by side, {ref}`VIO <docs/vio/index:Visual-Inertial Odometry (VIO)>` can also track the robot while no tag is in view.
+:::
+
 :::{note}
 For more information on how to methods to get AprilTag data, look {ref}`here <docs/programming/photonlib/getting-target-data:Getting AprilTag Data From A Target>`.
 :::

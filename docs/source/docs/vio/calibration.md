@@ -1,0 +1,69 @@
+# Calibrating VIO
+
+There are three calibrations, and they build on each other. Do them in this order:
+
+| | What it finds | Repeat it when |
+|---|---|---|
+| **1. Each camera** | The lens | You change the resolution or the lens |
+| **2. Stereo** | How the right camera sits next to the left one | A camera has moved, or was calibrated again |
+| **3. IMU** | How the left camera is turned against the IMU, and the delay between the two | The IMU or the cameras have moved, or you change how robot code reads the IMU |
+
+The first is the {ref}`normal camera calibration <docs/calibration/calibration:Calibrating Your Camera>`, done once for each camera at the resolution you will use. VIO is only as good as this step, so take your time with it.
+
+## Stereo Calibration
+
+Choose both cameras on the VIO page and save. Then, on the **Stereo Calibration** card:
+
+1. **Describe the board.** Measure **Pattern Spacing** on the print with calipers. It sets the scale of everything VIO measures: if it is 1 % wrong, so is every distance.
+2. Click **Start Calibration**. Both cameras' images appear.
+3. **Hold the board where both cameras see it.** The page counts the corners seen by each camera and by both, and says when the board is ready.
+4. **Hold it still** and click **Take Snapshot**. Better, lean it on something.
+5. **Repeat at least 8 times.** Move the board to another part of the images, tilt it, and change its distance each time. More snapshots help. **Remove Last** drops a bad one.
+6. Click **Finish Calibration**.
+
+Then check the result:
+
+- **Distance between the cameras:** measure it between the centers of the lenses. It should agree within a few millimeters.
+- **Row error:** how well the two images line up.
+
+| Row error | |
+|---|---|
+| Below 0.5 px | Good |
+| 0.5 to 1 px | Usable, but worth repeating |
+| Above 1 px | Repeat it |
+
+If you are told that left and right are swapped, exchange the two cameras in the setup.
+
+## IMU Calibration
+
+You need the stereo calibration, and robot code that is sending {ref}`readings you have checked <docs/vio/imu:Checking the Readings>`.
+
+The cameras and the IMU have to turn as one. Turn the whole robot, or take off the plate if both are mounted on it. Driving is not enough, because it turns the robot about one axis only.
+
+1. Choose **Cameras and IMU**, choose the IMU, enter the distances from the IMU to the left camera, and save.
+2. Point the cameras at something with detail, in good light, and click **Start Calibration**.
+3. **Turn it back and forth** in all three directions at a steady pace: nod up and down, turn left and right, tilt side to side. Avoid jerks and blur.
+4. **Go on until all three bars are full.** The page shows a result earlier, but it still gets better.
+5. Click **Finish Calibration**. The angles are filled in for you.
+
+```{image} images/imu-calibration.png
+:alt: The IMU calibration while it runs, with a bar for each direction and the result so far
+:width: 600
+```
+
+| Result | What to look for |
+|---|---|
+| **Camera on the IMU** | Do the angles match how the parts are mounted? An IMU lying flat with X forward, and cameras looking straight ahead, give angles near 0 |
+| **Repeatability of the angles** | How well the measurements agree. In our tests the true error was larger, 0.1 to 0.25° |
+| **Added to the images' time** | The delay between images and IMU readings. VIO keeps correcting it while it runs |
+| **Left over between camera and gyro** | What the calibration cannot explain. It was 0.45 °/s in the example above, in the middle of a run |
+
+If the angles look wrong by 90° or 180°, that may be how your IMU sits: its axes are its own. If they change a lot when you repeat the calibration, check the units and signs of the readings.
+
+## Is It Good?
+
+Switch VIO on with **Use AprilTags** off, drive a loop, and stop exactly where you began. The pose should come back close to where it started. If it does not:
+
+- **Distances are all too long or too short:** the board's pattern spacing was wrong, or the camera calibrations are poor.
+- **The path bends when the robot drives straight:** repeat the stereo calibration.
+- **It is good while driving straight and bad in turns:** check **Left Camera on the Robot**, then the IMU calibration.

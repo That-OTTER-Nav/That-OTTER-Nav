@@ -1,0 +1,64 @@
+# How Accurate Is VIO?
+
+In short: a few centimeters in a room or on a simulated field, and about 14 cm on long walks with tags in view now and then. Without tags, the error grows with distance.
+
+:::{warning}
+None of this was measured on a robot or an Orange Pi 5. The recordings were processed on a desktop computer. The robots in the simulated matches, their calibration errors and their collisions are models.
+:::
+
+## On Real Recordings
+
+These are public test recordings made with a drone or a hand-held camera pair, not with a robot. The error is the usual one for comparing such systems: the typical (RMS) distance from the true path, after the two paths are laid on top of each other as well as possible.
+
+| Recordings | Cameras and IMU | Also with AprilTags |
+|---|---:|---:|
+| Drone in a machine hall and a room (EuRoC, 8 flights) | 5.5 cm | |
+| The same, plus a second room with a dark, violent flight (11 flights) | 10.3 cm | |
+| Walking around one room (TUM-VI, 6 recordings) | 2.0 cm | |
+| 150 m walks from outdoors into a glass building (PennCOSYVIO, 4 walks) | 95 cm | 13.9 cm |
+
+What this means on a robot:
+
+- **In one space, seen again and again,** VIO stays within centimeters, partly because it recognizes places.
+- **Over a long way through new places, errors add up.** There the tags made it about seven times better.
+- **Darkness together with violent motion is the weak spot.** One flight had an error of 49 cm.
+
+ORB-SLAM3, a leading research system, is more accurate on these recordings: 3.9 cm on the first row and 1.0 cm on the third. On the simulated matches below it lost track in 31 of 112 runs, where VIO lost one.
+
+## In Simulated Matches
+
+Rendered autonomous and teleoperated runs, with simulated FRC IMUs:
+
+| | Runs | Median error | 1 run in 10 is worse than |
+|---|---:|---:|---:|
+| VIO with AprilTags | 101 | 4.4 cm | 14.9 cm |
+| VIO without tags | 112 | 8.9 cm | 27.5 cm |
+| Cameras only, without tags | 112 | 12.3 cm | 70.6 cm |
+
+In the ten hardest matches, where opponents ram the robot, VIO with tags had a median error of 10.7 cm. The error with tags is the position on the field. The other two are measured as in the recordings above.
+
+## When the Cameras Are Covered
+
+Both images were blacked out for a while in the EuRoC recordings, at three moments in each. One second after the images came back, the median error picked up was:
+
+| Covered for | Error | Without covering |
+|---|---:|---:|
+| 0.5 s | 3.2 cm | 3.1 cm |
+| 1 s | 4.7 cm | 3.6 cm |
+| 2 s | 8.0 cm | 4.5 cm |
+
+This was with cameras and IMU. The IMU carries the estimate while the cameras see nothing.
+
+## Speed
+
+On an Orange Pi 5 we estimate 22 to 29 ms of computing for each pair of images at about 752x480, without looking for AprilTags. We scaled this from desktop timings. Plan for 20 pairs a second until it has been measured.
+
+## Compared With QuestNav
+
+We have not tested a headset. From what has been published, a Quest that performs as reported would be more accurate than VIO without tags. How often each of them fails in a match is not known. The [comparison](https://github.com/DCNemesis/photonvision-vio/blob/main/devTools/bench/QUESTNAV.md) lists every source and assumption.
+
+## More Detail
+
+- [All results, with the other systems and how they were measured](https://github.com/DCNemesis/photonvision-vio/blob/main/devTools/bench/BENCHMARKS.md)
+- [What each part of VIO adds, and what it costs](https://github.com/DCNemesis/photonvision-vio/blob/main/devTools/bench/ABLATION.md)
+- [How the filter works and how its settings were chosen (PDF)](https://github.com/DCNemesis/photonvision-vio/blob/main/vio-core/docs/vio-methods.pdf)

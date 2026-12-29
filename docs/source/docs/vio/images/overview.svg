@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 330" font-family="sans-serif" font-size="15">
+  <rect width="820" height="330" fill="#ffffff"/>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#333"/></marker></defs>
+  <rect x="190" y="15" width="400" height="300" rx="10" fill="#eef4f8" stroke="#006492"/>
+  <text x="390" y="40" text-anchor="middle" font-weight="bold" fill="#111">PhotonVision on the coprocessor</text>
+  <rect x="640" y="15" width="165" height="300" rx="10" fill="#fbf6e6" stroke="#8a6d00"/>
+  <text x="722" y="40" text-anchor="middle" font-weight="bold" fill="#111">Robot code</text>
+  <g fill="#ffffff" stroke="#333">
+    <rect x="15" y="65" width="125" height="45" rx="6"/><rect x="15" y="130" width="125" height="45" rx="6"/>
+    <rect x="215" y="85" width="150" height="65" rx="6"/><rect x="215" y="215" width="150" height="65" rx="6"/>
+    <rect x="420" y="140" width="145" height="75" rx="6"/>
+    <rect x="655" y="70" width="135" height="65" rx="6"/><rect x="655" y="215" width="135" height="65" rx="6"/>
+  </g>
+  <g fill="#111" text-anchor="middle">
+    <text x="77" y="93">Right camera</text><text x="77" y="158">Left camera</text>
+    <text x="290" y="113">Motion between</text><text x="290" y="133">stereo pairs</text>
+    <text x="290" y="243">AprilTags in the</text><text x="290" y="263">left image</text>
+    <text x="492" y="173">Filter: position,</text><text x="492" y="193">speed, heading</text>
+    <text x="722" y="98">WPILib pose</text><text x="722" y="118">estimator</text>
+    <text x="722" y="243">IMU: turning</text><text x="722" y="263">and acceleration</text>
+  </g>
+  <g stroke="#333" stroke-width="2" fill="none" marker-end="url(#a)">
+    <path d="M140 88L213 108"/><path d="M140 152L213 128"/>
+    <path d="M140 160L213 235"/>
+    <path d="M365 118L418 158"/><path d="M365 247L418 197"/>
+    <path d="M565 160L653 108"/><path d="M655 247L567 197"/>
+  </g>
+</svg>

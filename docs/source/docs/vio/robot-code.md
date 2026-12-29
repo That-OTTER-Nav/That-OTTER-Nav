@@ -1,0 +1,82 @@
+# Using VIO in Robot Code
+
+PhotonLib's `PhotonVio` class receives VIO's poses, and {ref}`sends the IMU's readings <docs/vio/imu:Sending IMU Readings>`. Create one per robot.
+
+:::{note}
+`PhotonVio` is only in this project's own build of PhotonLib, which has no release yet. Build it yourself as described in {ref}`Using PhotonLib Builds <docs/contributing/building-photon:Using PhotonLib Builds>`.
+:::
+
+## Adding VIO to a Pose Estimator
+
+VIO's estimates go into WPILib's pose estimator as vision measurements:
+
+```{eval-rst}
+.. tab-set-code::
+
+    .. code-block:: java
+
+        @Override
+        public void robotPeriodic() {
+          poseEstimator.update(gyroAngle, wheelPositions);
+          for (var e : vio.getAllUnreadEstimates()) {
+            if (e.onField()) {
+              poseEstimator.addVisionMeasurement(
+                  e.estimatedPose().toPose2d(), e.timestampSeconds(), e.stdDevs());
+            }
+          }
+        }
+
+    .. code-block:: c++
+
+        void RobotPeriodic() override {
+          poseEstimator.Update(gyroAngle, wheelPositions);
+          for (const auto& e : vio.GetAllUnreadEstimates()) {
+            if (e.onField) {
+              poseEstimator.AddVisionMeasurement(
+                  e.estimatedPose.ToPose2d(), e.timestamp, e.stdDevs);
+            }
+          }
+        }
+
+    .. code-block:: python
+
+        def robotPeriodic(self):
+            self.poseEstimator.update(gyroAngle, wheelPositions)
+            for e in self.vio.getAllUnreadEstimates():
+                if e.onField:
+                    self.poseEstimator.addVisionMeasurement(
+                        e.estimatedPose.toPose2d(), e.timestampSeconds, e.stdDevs)
+```
+
+- **Always check `onField`.** Until VIO has seen a tag, or with AprilTags off, the pose is measured from where VIO started. Giving that to a pose estimator would throw the robot across the field.
+- **Call it once per loop.** It hands out each estimate once, and keeps only the latest 20.
+- **Is the estimator following VIO too closely?** Multiply the standard deviations, by 2 or 3 to begin with. WPILib treats every measurement as independent, but successive VIO poses share their errors.
+- **Using `PhotonPoseEstimator` too?** If VIO uses AprilTags, the same tags then count twice. VIO looks for tags with the left camera, so leave that one out of `PhotonPoseEstimator`, or raise the standard deviations.
+
+## What an Estimate Contains
+
+| Java | Meaning |
+|---|---|
+| `estimatedPose()` | The robot's `Pose3d` |
+| `timestampSeconds()` | When the images were taken, on the clock that WPILib's pose estimators use |
+| `stdDevs()` | Expected error of x (m), y (m) and heading (rad) |
+| `velocity()` | Speed in m/s, along the pose's axes |
+| `onField()` | Whether the pose is on the field |
+
+## Watching the Status
+
+`getStatus()` says what VIO is doing. Show it on your dashboard, and check it before a match.
+
+| Status | Meaning |
+|---|---|
+| `UNAVAILABLE` | PhotonVision is not connected, or VIO has not been on since it started |
+| `OFF` | Switched off, or calibrating |
+| `STARTING` | Waiting for the first images |
+| `WAITING_FOR_IMU` | No usable IMU readings yet |
+| `WAITING_FOR_TAG` | AprilTags are on, and none has been seen yet |
+| `RUNNING` | Giving estimates |
+| `ERROR` | Something is wrong. The VIO page says what |
+
+## Without PhotonLib
+
+The NetworkTables topics are described in [vio-jni/README.md](https://github.com/DCNemesis/photonvision-vio/blob/main/vio-jni/README.md#the-networktables-topics).
