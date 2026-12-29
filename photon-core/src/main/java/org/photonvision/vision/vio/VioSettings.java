@@ -90,12 +90,18 @@ public class VioSettings {
     /** Datasheet noise is for a still sensor; a driving robot shakes. */
     public double imuNoiseScale = 10.0;
 
+    /** The accelerometer's, on top of {@link #imuNoiseScale}: it feels the shaking most. */
+    public double accelNoiseScale = 10.0;
+
     public ImuSource imuSource = ImuSource.ROBOT;
     public String imuTopic = ImuTopic.DEFAULT_NAME;
 
     public boolean useTags = true;
     public double tagSizeMeters = 0.1651;
     public boolean mapReuse = true;
+
+    /** Learn while driving what the stereo calibration is off by, and keep it for the next start. */
+    public boolean learnStereoError = true;
 
     /** Null until calibrated. */
     public StereoCalibration stereo = null;
@@ -123,7 +129,19 @@ public class VioSettings {
         public double rowErrorPixels;
 
         public int snapshots;
+
+        /** Null until learned. It is part of the calibration, so that a new one starts without. */
+        public LearnedError learned = null;
     }
+
+    /**
+     * By how much the distances between matching points (px, along the row) are off, from errors in
+     * the angle between the cameras, the image centers and the focal lengths. Found while driving.
+     *
+     * @param offset in the middle of the image
+     * @param slope its change over one focal length to the right
+     */
+    public record LearnedError(double offset, double offsetSigma, double slope, double slopeSigma) {}
 
     /** The result of the camera-to-IMU calibration that is not in {@link #imuToCamera}. */
     public static class ImuCalibration {

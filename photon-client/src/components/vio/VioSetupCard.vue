@@ -128,6 +128,13 @@ const undo = () => {
           :label-cols="4"
           :disabled="vio.calibrating"
         />
+        <pv-number-input
+          v-model="draft.accelNoiseScale"
+          label="Accelerometer Noise"
+          tooltip="How many times noisier still the accelerometer is, which feels the robot's shaking most"
+          :label-cols="4"
+          :disabled="vio.calibrating"
+        />
         <vio-mount-input
           v-model="draft.imuToCamera"
           label="Left Camera on the IMU"
@@ -154,6 +161,12 @@ const undo = () => {
         v-model="draft.mapReuse"
         label="Recognize Places"
         tooltip="Corrects drift when the robot comes back to a place it has seen"
+        :switch-cols="8"
+      />
+      <pv-switch
+        v-model="draft.learnStereoError"
+        label="Refine Stereo Calibration"
+        tooltip="Learns while driving what little the stereo calibration is off by, and keeps it for the next start. Turning this off forgets it, and so does a new stereo calibration."
         :switch-cols="8"
       />
       <v-alert

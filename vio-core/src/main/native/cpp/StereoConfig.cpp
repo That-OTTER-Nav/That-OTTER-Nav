@@ -82,6 +82,8 @@ void VoConfig::Validate() const {
   require(ba_ransac_px > 0.0, "ba_ransac_px must be > 0");
   require(covariance_scale > 0.0, "covariance_scale must be > 0");
   require(max_row_diff > 0.0, "max_row_diff must be > 0");
+  require(disparity_offset_sigma > 0.0, "disparity_offset_sigma must be > 0");
+  require(disparity_slope_sigma > 0.0, "disparity_slope_sigma must be > 0");
   require(fast_threshold_low > 0 && fast_threshold_low <= fast_threshold,
           "need 0 < fast_threshold_low <= fast_threshold");
   require(robust_sigma_px > 0.0, "robust_sigma_px must be > 0");
@@ -111,6 +113,7 @@ bool VoConfig::Set(const std::string& name, double value) {
   const std::pair<const char*, bool*> flags[] = {
       {"bundle_adjustment", &bundle_adjustment},
       {"stereo_autocal", &stereo_autocal},
+      {"disparity_autocal", &disparity_autocal},
       {"grid_detection", &grid_detection},
       {"clahe", &clahe},
       {"predict_flow", &predict_flow},
@@ -141,6 +144,10 @@ bool VoConfig::Set(const std::string& name, double value) {
       {"ba_ransac_px", &ba_ransac_px},
       {"covariance_scale", &covariance_scale},
       {"max_row_diff", &max_row_diff},
+      {"disparity_offset", &disparity_offset},
+      {"disparity_offset_sigma", &disparity_offset_sigma},
+      {"disparity_slope", &disparity_slope},
+      {"disparity_slope_sigma", &disparity_slope_sigma},
       {"robust_sigma_px", &robust_sigma_px},
       {"patch_round_trip_px", &patch_round_trip_px},
   };

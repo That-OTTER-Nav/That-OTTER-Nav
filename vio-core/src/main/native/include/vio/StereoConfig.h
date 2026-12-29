@@ -95,6 +95,15 @@ struct VoConfig {
   // themselves (EpipolarCalibrator): a bumped camera bracket otherwise puts
   // the matches outside max_row_diff
   bool stereo_autocal = true;
+  // Learn what the disparities are off by, from errors in the cameras' yaw,
+  // image centers and focal lengths, by comparing views (DisparityCalibrator)
+  bool disparity_autocal = false;
+  // That error (DisparityError) as known at the start, and how well: from an
+  // earlier drive. Without disparity_autocal it stays as it is.
+  double disparity_offset = 0.0;
+  double disparity_offset_sigma = 0.7;
+  double disparity_slope = 0.0;
+  double disparity_slope_sigma = 0.7;
   double max_row_diff = 1.5;  // px a stereo match may be off its row
   // Spread new corners over a grid, and accept corners down to
   // fast_threshold_low in cells that have none at fast_threshold

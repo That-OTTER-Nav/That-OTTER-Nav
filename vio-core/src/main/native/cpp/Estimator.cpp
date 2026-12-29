@@ -19,7 +19,9 @@
 
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <numbers>
+#include <stdexcept>
 #include <utility>
 
 namespace vio {
@@ -65,6 +67,21 @@ Estimator::Estimator(const EurocSensor& cam0, const EurocSensor& cam1,
       X_inv_(X_.inverse()),
       Ad_X_(Adjoint(X_)) {
   if (vio()) eskf_.emplace(options_.imu);
+  if (options_.tight) {
+    if (!vio() || tags_ || options_.map_reuse) {
+      throw std::invalid_argument(
+          "tight needs the IMU, and does not take tags or a map yet");
+    }
+    const Eskf::Options& o = options_.imu;
+    Preintegration::Noise noise;
+    noise.gyro = o.noise_inflation * o.gyro_noise_density;
+    noise.accel = o.noise_inflation * o.accel_inflation * o.accel_noise_density;
+    noise.gyro_scale = o.gyro_scale_error;
+    noise.gyro_misalignment = o.gyro_misalignment;
+    noise.scale_correlation_s = o.gyro_scale_correlation_s;
+    window_.emplace(rectifier_.camera(), X_, options_.window, noise,
+                    o.gyro_bias_random_walk, o.accel_bias_random_walk);
+  }
   if (options_.map_reuse) {
     map_.emplace(rectifier_.camera(), KeyframeMap::Options{});
   }
@@ -217,6 +234,7 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
     while (!imu_.empty() && imu_.front().timestamp_ns <= taken) {
       if (imu_.front().timestamp_ns > start_ns_) still_.Add(imu_.front());
       eskf_->Propagate(imu_.front());
+      if (window_) AddWindowImu(imu_.front());
       imu_.pop_front();
     }
     eskf_->PropagateToImage(stamp_ns);
@@ -241,6 +259,7 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
 
   const FilterState s = state();
   out.T_world_body = previous_ = s.T_world_body;
+  if (window_) out.T_world_body = tight_pose_;
   out.velocity = s.velocity;
   if (vio()) {
     out.covariance = eskf_->poseCovariance();
@@ -270,6 +289,12 @@ void Estimator::UpdateFromVo(int64_t stamp_ns, EstimatorFrame* out) {
     pose_filter_->Predict(stamp_ns, last_motion_, last_cov_);
     return;
   }
+  std::optional<Pose> solved;
+  if (window_) {
+    const auto t_window = Clock::now();
+    solved = SolveWindow(eskf_->timestamp_ns(), r, out);
+    out->window_ms = MsSince(t_window);
+  }
   const bool vo_blind = r.first || r.pnp_failed;
   if (vo_blind) {
     eskf_->ClonePose();  // coast on the IMU
@@ -279,6 +304,27 @@ void Estimator::UpdateFromVo(int64_t stamp_ns, EstimatorFrame* out) {
     out->vo_update = eskf_->UpdateRelativePose(motion, cov);
   }
   if (check_start_) CheckMovingStart(stamp_ns, r);
+  if (window_ && !start_window_.empty()) {
+    InertialWindow::State s;
+    const Pose pose = eskf_->pose();
+    s.R = pose.linear();
+    s.p = pose.translation();
+    s.v = eskf_->velocity();
+    s.bg = eskf_->gyroBias();
+    s.ba = eskf_->accelBias();
+    InertialWindow::StartSigma sigma;
+    const auto largest = [this](int at) {
+      return std::sqrt(
+          eskf_->covariance().block<3, 3>(at, at).diagonal().maxCoeff());
+    };
+    sigma.tilt = std::fmax(eskf_->tiltSigma(), 1e-3);
+    sigma.speed = largest(3);
+    sigma.gyro_bias = largest(9);
+    sigma.accel_bias = largest(12);
+    window_->Start(s, sigma, start_window_);
+    window_starved_ = 0;
+    start_window_.clear();
+  }
   // At rest, while VO is blind (sitting on the floor, most of the view is too
   // close for stereo): the tracked features do not move in the image, or the
   // IMU is quiet. Only then: with a working PnP, VO's own motion already holds
@@ -289,6 +335,76 @@ void Estimator::UpdateFromVo(int64_t stamp_ns, EstimatorFrame* out) {
   out->stationary = vo_blind && (image_still || still_.IsStationary());
   if (out->stationary) eskf_->UpdateStationary(still_.meanGyro());
   out->vo_nis = eskf_->lastNis();
+  if (window_) {
+    const Pose now = eskf_->pose();
+    if (r.first) {
+      tight_pose_ = now;
+    } else {
+      tight_pose_ = Rigid(tight_pose_ *
+                          (solved ? *solved : eskf_before_.inverse() * now));
+    }
+    eskf_before_ = now;
+  }
+}
+
+void Estimator::AddWindowImu(const ImuSample& s) {
+  if (!s.has_gyro || !s.has_accel) return;
+  const double dt =
+      static_cast<double>(s.timestamp_ns - steps_until_ns_) * 1e-9;
+  if (has_imu_ && steps_until_ns_ > 0 && dt > 0.0) {
+    // As the Eskf takes them: the mean of two readings between them
+    steps_.push_back({0.5 * (last_imu_.gyro + s.gyro),
+                      0.5 * (last_imu_.accel + s.accel), dt});
+  }
+  if (dt > 0.0) steps_until_ns_ = s.timestamp_ns;
+  last_imu_ = s;
+  has_imu_ = true;
+}
+
+std::optional<Pose> Estimator::SolveWindow(int64_t taken_ns, const VoFrame& vo,
+                                           EstimatorFrame* out) {
+  // Up to the image, holding the last reading
+  if (has_imu_ && taken_ns > steps_until_ns_) {
+    if (steps_until_ns_ > 0) {
+      steps_.push_back({last_imu_.gyro, last_imu_.accel,
+                        (taken_ns - steps_until_ns_) * 1e-9});
+    }
+    steps_until_ns_ = taken_ns;
+  }
+  std::vector<Preintegration::Step> steps;
+  std::swap(steps, steps_);
+  std::vector<InertialWindow::Sighting> sightings;
+  const Features& f = vo_.features();
+  const StereoMatches& m = vo_.matches();
+  sightings.reserve(f.size());
+  for (size_t i = 0; i < f.size(); ++i) {
+    const double u = f.points[i].x;
+    sightings.push_back(
+        {f.ids[i], u, f.points[i].y,
+         m.HasDepth(i)
+             ? u - m.right_u[i] + m.disparity_error.At(vo_.config().camera, u)
+             : std::numeric_limits<double>::quiet_NaN()});
+  }
+  constexpr double kMaxGap = 0.5;  // s, as in the Eskf
+  double length = 0.0;
+  for (const auto& s : steps) length = std::fmax(length, s.dt);
+  if (length > kMaxGap) window_->Stop();
+  if (window_->running()) {
+    auto motion =
+        window_->Add(steps, sightings, vo_.matcher().disparityError());
+    if (motion && motion->points >= options_.window.min_points) {
+      window_starved_ = 0;
+      out->tight = true;
+      return motion->T_prev_curr;
+    }
+    if (motion && ++window_starved_ < 5) return std::nullopt;
+    window_->Stop();
+    return std::nullopt;
+  }
+  // Begin once the start is settled and VO has measured the speed
+  if (vo.first || vo.pnp_failed || check_start_) return std::nullopt;
+  start_window_ = std::move(sightings);
+  return std::nullopt;
 }
 
 void Estimator::CheckMovingStart(int64_t stamp_ns, const VoFrame& vo) {

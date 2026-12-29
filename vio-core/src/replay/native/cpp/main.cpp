@@ -95,6 +95,10 @@ void Usage() {
       "  --fusion KEY=VALUE   set one filter field (field_sigma_m, "
       "time_offset_sigma\n"
       "                       ...)\n"
+      "  --tight              mode vio: solve the last views, their points and\n"
+      "                       the IMU together (InertialWindow), an\n"
+      "                       experiment: no map, no --tags\n"
+      "  --window KEY=VALUE   set one of its options\n"
       "  --out-dir DIR        write estimate.csv and timing.csv (pvbench's "
       "format)\n"
       "  --tags               AprilTag field poses from field.json (both "
@@ -136,6 +140,15 @@ void PrintResult(const vio::ReplayResult& r,
       "%.0f with depth\n",
       r.mean_rectify_ms, r.mean_map_ms, r.p95_frame_ms, r.max_frame_ms,
       r.mean_features, r.mean_with_depth);
+  if (options.tight) {
+    std::printf("TIGHT %d frames, %.2f ms/frame\n", r.tight_frames,
+                r.mean_window_ms);
+  }
+  if (options.vo.disparity_autocal) {
+    std::printf("DISPARITY offset %+.3f px (+-%.3f), slope %+.3f px (+-%.3f)\n",
+                r.disparity.offset, r.disparity_sigma.x(), r.disparity.slope,
+                r.disparity_sigma.y());
+  }
   if (options.vo.stereo_autocal) {
     std::printf("STEREO learned pitch %.3f deg, roll %.3f deg\n",
                 r.stereo_pitch_deg, r.stereo_roll_deg);
@@ -218,6 +231,8 @@ void WriteBench(const std::string& dir, const vio::ReplayResult& r) {
 bool SetFusion(vio::Eskf::Options& o, const std::string& key, double value) {
   if (key == "field_sigma_m") {
     o.field_sigma_m = value;
+  } else if (key == "accel_inflation") {
+    o.accel_inflation = value;
   } else if (key == "field_sigma_rad") {
     o.field_sigma_rad = value;
   } else if (key == "field_correlation_s") {
@@ -558,6 +573,18 @@ int main(int argc, char** argv) {
       if (std::sscanf(next().c_str(), "%lf,%lf", &options.blackout_start_s,
                       &options.blackout_length_s) != 2) {
         std::fprintf(stderr, "--blackout needs START,LENGTH\n");
+        return 2;
+      }
+    } else if (a == "--tight") {
+      options.tight = true;
+      options.map_reuse = false;
+    } else if (a == "--window") {
+      const std::string field = next();
+      const size_t eq = field.find('=');
+      if (eq == std::string::npos ||
+          !options.window.Set(field.substr(0, eq),
+                              std::atof(field.c_str() + eq + 1))) {
+        std::fprintf(stderr, "--window: no such field: %s\n", field.c_str());
         return 2;
       }
     } else if (a == "--fusion") {

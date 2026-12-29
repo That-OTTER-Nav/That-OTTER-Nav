@@ -19,11 +19,13 @@ const settings = (imuSource: VioImuSource): VioSettings => {
     imuToCamera: { ...mount },
     imuPreset: "pigeon2",
     imuNoiseScale: 10,
+    accelNoiseScale: 10,
     imuSource,
     imuTopic: "/photonvision/vio/imu",
     useTags: false,
     tagSizeMeters: 0.1651,
     mapReuse: true,
+    learnStereoError: true,
     stereo: null,
     imuCalibration: null
   };
@@ -102,5 +104,21 @@ describe("VIO page", () => {
     };
     expect(text(false)).toContain("Measured from where the robot was");
     expect(text(true)).not.toContain("Measured from where the robot was");
+  });
+
+  it("shows the learned stereo correction once there is one", () => {
+    const vio = useVioStore();
+    vi.spyOn(vio, "load").mockResolvedValue();
+    vio.settings = settings("ROBOT");
+    const text = (learned: Partial<VioFrame>) => {
+      const frame: VioFrame = { status: "running", pose: [1, 2, 0, 1, 0, 0, 0], stdDevs: [0, 0, 0], ...learned };
+      vio.updateStatusFromWebsocket({ activity: "RUNNING", settingsRevision: 0, warnings: [], frame });
+      const wrapper = mountComponent(VioStatusCard);
+      const out = wrapper.text();
+      wrapper.unmount();
+      return out;
+    };
+    expect(text({})).not.toContain("Stereo correction");
+    expect(text({ disparityOffsetPx: -0.314, disparityOffsetSigmaPx: 0.12 })).toContain("-0.31 ± 0.12 px");
   });
 });

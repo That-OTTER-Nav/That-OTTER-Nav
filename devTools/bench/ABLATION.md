@@ -94,6 +94,105 @@ Mean ATE over the eight MH and V1 sequences:
 
 Basalt's VIO has no map reuse; `balanced` without it averages 0.061.
 
+## Calibration, accelerometer noise and tight fusion (2026-12-29)
+
+Three options. The first two are on in PhotonVision (Refine Stereo Calibration and Accelerometer Noise on
+the VIO page), and off in `vioReplay` unless named, so that earlier results can be repeated. The learner was
+improved afterwards: [the current results are below](#the-errors-shape-and-saving-it). Settings were chosen on 18 simulated drives; this is the result on
+the 94 others, with the calibration errors of [BENCHMARKS.md](BENCHMARKS.md#simulated-frc-matches).
+Error is ATE after SE(3) alignment, ratios are geometric means with a 90% range.
+
+| | Median (m) | 90th percentile | Against today | Error over 1 s |
+|---|---:|---:|---:|---:|
+| Today | 0.091 | 0.280 | 1 | 1 |
+| `--fusion accel_inflation=10` | 0.087 | 0.278 | 0.89 (0.85 to 0.94) | 0.78 |
+| `--vo disparity_autocal=1` | 0.078 | 0.203 | 0.79 (0.74 to 0.85) | 0.83 |
+| Both | 0.069 | 0.179 | **0.64 (0.59 to 0.69)** | 0.59 |
+| Both, and `--tight` | 0.053 | 0.179 | **0.57 (0.50 to 0.64)** | 0.42 |
+| BASALT, for comparison | 0.085 | 0.245 | | |
+| With AprilTags (83 drives), error on the field: today | 0.049 | 0.186 | 1 | 1 |
+| With AprilTags: both | 0.035 | 0.090 | **0.73 (0.66 to 0.79)** | 0.68 |
+
+- **`accel_inflation`** multiplies the accelerometer's noise on top of `--imu-noise-scale`, which
+  the gyro shares. 10 to 30 do equally well.
+- **`disparity_autocal`** ([DisparityCalibrator.h](../../vio-core/src/main/native/include/vio/frontend/DisparityCalibrator.h))
+  learned, in this table, one constant error of all disparities, from a wrong yaw between the cameras or a
+  wrong image center. It compares pairs of views 0.4 m apart. On the 18 drives it took the error from 0.60 to
+  0.19 px RMS. It needs motion, not tags.
+- **`--tight`** ([InertialWindow.h](../../vio-core/src/main/native/include/vio/backend/InertialWindow.h))
+  solves the last 16 views, their points and the IMU together. It is 0.89 (0.81 to 0.96) of "both", and 0.81
+  (0.73 to 0.89) without place recognition, which it cannot use yet. Nor can it use tags. It costs about
+  4 to 5 ms more per frame on the desktop, on top of 8. The two 2022 and 2023 autonomous sets get worse (1.20, 1.17).
+
+**On real recordings the gain is small or none.** None of these is a robot, and their cameras are well
+calibrated:
+
+| Against today | EuRoC (11) | Head-worn, [Duke](QUESTNAV.md) (16) |
+|---|---:|---:|
+| `accel_inflation=10` | 0.97 (0.84 to 1.10) | 0.90 |
+| `disparity_autocal` | 1.03 (1.00 to 1.07) | 1.03 |
+| Both | 1.11 (0.98 to 1.25) | 0.92 |
+| Both, and `--tight` | 1.26 (0.91 to 1.74) | 0.97 |
+| `--tight` alone | 0.97 (0.75 to 1.22) | 0.77 |
+
+So the size of the gain on a robot depends on two things we assume: how far off its calibration is, and
+how much it shakes.
+
+### The error's shape, and saving it
+
+The constant found too little: 0.64 px per px of true error in the simulations, and half of 0.8 px added to an
+image center of EuRoC's V1_02. The error is not constant. A wrong yaw grows toward the edges, as 1 + x²,
+and a wrong ratio of focal lengths tilts it, as x. In the simulations the tilt is as large as the constant part
+(0.68 and 0.67 px RMS). `disparity_autocal` now learns both shapes, `disparity_offset` and `disparity_slope`.
+Chosen on the 18 drives (0.82 of the constant's error); the 94 others:
+
+| All with `accel_inflation=10` | Median (m) | 90th percentile | Against today | Against the constant |
+|---|---:|---:|---:|---:|
+| Learned on the drive | 0.052 | 0.153 | **0.52 (0.48 to 0.57)** | 0.81 (0.75 to 0.89) |
+| The same, and `--tight` | 0.038 | 0.147 | 0.43 (0.37 to 0.48) | 0.75 (0.69 to 0.81) |
+| With AprilTags (83) | 0.032 | 0.089 | **0.70 (0.65 to 0.76)** | 0.97 (0.91 to 1.04) |
+
+It takes no measurable time. The worst drive stays bad (1.9 m, as today).
+
+**Saved between drives.** PhotonVision keeps what was learned as part of the stereo calibration, saves it every
+10 s while driving if it changed, and starts from it with a sigma of at least 0.2 px. A new stereo calibration, or
+turning the setting off, forgets it. Tested with 8 simulated camera pairs, each with its own error, on 5 different
+drives in a row; drives 2 to 5 (32):
+
+| | Median (m) | Against today |
+|---|---:|---:|
+| Learned from zero on every drive | 0.045 | 0.50 (0.43 to 0.59) |
+| From what the last drive saved | 0.037 | **0.44 (0.38 to 0.52)** |
+
+The saved start is 0.88 (0.78 to 1.00) of starting from zero.
+
+**On real recordings:**
+
+- **EuRoC:** 0.98 (0.78 to 1.20) of today from zero, 0.97 (0.77 to 1.20) from the mean of the same group's
+  other recordings: no loss, no proven gain. All 11 share one calibration, but the learner finds a slope of 0.91 to
+  0.94 px on each of the three V2 recordings and under 0.05 px on the other eight. So something in the rig
+  probably moved in between. V2_02 goes from 7.4 to 2.2 cm. V2_01 and V2_03 do not improve: short failures of 1 m
+  and 6 m decide their scores.
+- **Duke, head-worn (16):** 0.90 from zero, median 7.2 to 4.3 cm, but only 7 of the 16 get better.
+
+### TagSLAM's factor graph
+
+[TagSLAM](https://arxiv.org/abs/1910.00679) puts tag corners and the motion from a separate odometry into one graph. It
+uses no other features and no IMU. We ran our own version of that graph on our VIO's motion and the
+left camera's tags; its settings come from 48 drives, the result from 53 others. Error on the field:
+
+| | Median (cm) | 90th percentile | Against our filter |
+|---|---:|---:|---:|
+| Our filter, tags inside the VIO | 4.9 | 14.4 | 1 |
+| The graph, live | 5.1 | 9.4 | 1.03 |
+| The graph, over the whole drive afterwards | 4.0 | 7.9 | 0.78 |
+
+Live it is no better in the typical case (1.22 on the 48), but its bad drives are milder on the 53. Afterwards it is
+better, so it suits reviewing a match. It can also correct where the tags are; the simulated tag map has no
+errors, so that was not tested.
+
+Data: [motion_levers.csv](benchmarks/motion_levers.csv).
+
 ## Hardware
 
 - **Orange Pi 5: the recommendation, with `balanced`.** Design for 20 fps. The average allows 30, but
@@ -127,7 +226,7 @@ run VIO at 640x400. AprilTag detection is not in any figure here.
 |---|---|---|
 | 3.6 AprilTag updates | **Likely, largest on a field** | bounds drift, as map reuse does here, without needing a static scene |
 | 6.3 calibration flow, 8 online calibration | **Likely** | a 0.21 degree pitch error in one camera caused V2's failures. Extend autocal to yaw and camera-IMU time offset |
-| Tightly coupled fusion (not in the plan yet) | Probable, uncertain size | Basalt and ORB-SLAM3 both do it, so features help even when PnP fails. A large change; tightly coupled Basalt VIO does not beat `balanced` here |
+| Tightly coupled fusion | Yes in simulation, open on real recordings | See [above](#calibration-accelerometer-noise-and-tight-fusion-2026-12-29) |
 | Filter re-initialisation (not in the plan yet) | Likely, for robustness | the `bf` failure above |
 | 2.3 synchronised capture, 3.7 time offset | Prevents losses | the datasets are already synchronised; a robot turning fast is not forgiving |
 | 8 live tuning by RL | Doubtful | try simple rules first: `refresh_depthless` is one, and it fixed MH_01 |

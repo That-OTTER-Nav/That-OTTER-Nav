@@ -51,6 +51,7 @@
 
 #include "vio/StereoConfig.h"
 #include "vio/backend/SlidingWindowBA.h"
+#include "vio/frontend/DisparityCalibrator.h"
 #include "vio/frontend/FeatureTracker.h"
 #include "vio/frontend/StereoMatcher.h"
 #include "vio/math/Se3.h"
@@ -118,7 +119,9 @@ class StereoOdometry {
 
   // The last frame's features and their stereo points, for KeyframeMap
   const Features& features() const { return prev_features_; }
+  const StereoMatches& matches() const { return prev_stereo_; }
   StereoMatcher& matcher() { return matcher_; }
+  const DisparityCalibrator& disparityCalibrator() const { return disparity_; }
 
   void Reset();
   const Pose& pose() const { return pose_; }
@@ -138,6 +141,7 @@ class StereoOdometry {
   StereoConfig config_;
   FeatureTracker tracker_;
   StereoMatcher matcher_;
+  DisparityCalibrator disparity_;
   PnpMotion pnp_;
   std::unique_ptr<SlidingWindowBA> ba_;
 

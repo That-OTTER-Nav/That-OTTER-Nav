@@ -353,3 +353,12 @@ What the rate changes, on six simulated drives with two calibration errors each 
 | navX3 | 200 to 400 Hz | 4.4 to 4.0 cm | x0.96 | 6 / 5 |
 
 The Pigeon 2 and 3 differ mostly in constants that should matter little here, and each has one draw of random errors per drive. So read the three rows together: a higher rate does no harm and may help a little.
+
+## Refining the stereo calibration while driving
+
+Since 2026-12-29 the live path has two more settings, both on by default:
+
+- **Refine Stereo Calibration** learns what little the stereo calibration is off by (`DisparityCalibrator`), and PhotonVision saves it for the next start. A drive teaches it; standing still does not. A new stereo calibration, or turning it off, forgets it. Beyond 2 px the VIO page asks for a new stereo calibration.
+- **Accelerometer Noise** (10) multiplies the accelerometer's noise on top of the IMU's Noise Scale (10).
+
+Together they give 0.52 of the earlier error on 94 simulated drives, 0.70 with AprilTags, and no clear change on real recordings with good calibrations: [ABLATION.md](../devTools/bench/ABLATION.md#calibration-accelerometer-noise-and-tight-fusion-2026-12-29). A whole server was tested with a EuRoC recording as its cameras and its power cut: it started again from what it had learned. No robot has driven with it yet.

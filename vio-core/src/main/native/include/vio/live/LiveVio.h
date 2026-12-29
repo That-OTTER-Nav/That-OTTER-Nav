@@ -41,9 +41,14 @@
 //    "imu_from_camera": the left camera on the IMU, WPILib camera axes
 //                       ("vio" only),
 //    "imu_preset": one entry of imu-presets.json ("vio" only),
-//    "imu_noise_scale": default 10, "time_offset_s", "time_offset_sigma_s":
+//    "imu_noise_scale": default 10, "accel_noise_scale": the accelerometer's,
+//                       on top of it, default 1, "time_offset_s", "time_offset_sigma_s":
 //                       the camera's, if calibrated,
 //    "map_reuse": default true,
+//    "disparity": {"offset_px", "slope_px": default 0, "offset_sigma_px",
+//                  "slope_sigma_px": how well they are known, default 0.7},
+//                  optional: learn what the stereo calibration is off by
+//                  (DisparityCalibrator), from this start,
 //    "tags": {"size_m", "layout": WPILib field layout}, optional}
 namespace vio {
 
@@ -76,7 +81,10 @@ class LiveVio {
   //    "timestampNs", "pose": [x, y, z, qw, qx, qy, qz],
   //    "stdDevs": [x, y, heading], "velocity": [x, y, z],
   //    "features", "withDepth", "inliers", "voLost", "stationary",
-  //    "tagsSeen", "tagsUsed", "tagOutcome", "mapViews", "gyroBias",
+  //    "tagsSeen", "tagsUsed", "tagOutcome", "mapViews",
+  //    "disparityOffsetPx", "disparityOffsetSigmaPx", "disparitySlopePx",
+  //    "disparitySlopeSigmaPx", "disparityPairs" (of views they were learned
+  //    from since the start; all of these only with "disparity"), "gyroBias",
   //    "accelBias", "timeOffsetMs", "timeOffsetSigmaMs", "restarts",
   //    "onField", "fieldPoseId", "computeMs"}
   // The pose is the robot's, on the field if "onField": after a tag or

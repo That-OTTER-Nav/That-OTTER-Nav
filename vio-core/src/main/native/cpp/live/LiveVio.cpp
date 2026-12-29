@@ -232,6 +232,7 @@ LiveVio::LiveVio(const std::string& config_json)
     m.options.mode = EstimatorOptions::Mode::kVio;
     m.options.imu = Eskf::Options::FromPreset(preset);
     m.options.imu.noise_inflation = j.value("imu_noise_scale", 10.0);
+    m.options.imu.accel_inflation = j.value("accel_noise_scale", 1.0);
     // Datasheets give the bias left after the device has calibrated itself at
     // rest. One that was moving then, or gives its raw readings uncorrected,
     // is far beyond that, and the filter cannot know: start as wide as the
@@ -247,6 +248,17 @@ LiveVio::LiveVio(const std::string& config_json)
   m.left.T_BS = BodyFromOptical(T_body_camera);
   m.right.T_BS = Rigid(m.left.T_BS * ReadPose(j, "left_from_right"));
   m.options.map_reuse = j.value("map_reuse", true);
+  if (j.contains("disparity") && !j.at("disparity").is_null()) {
+    const wpi::json& d = j.at("disparity");
+    VoConfig& vo = m.options.vo;
+    vo.disparity_autocal = true;
+    vo.disparity_offset = d.value("offset_px", 0.0);
+    vo.disparity_offset_sigma =
+        d.value("offset_sigma_px", vo.disparity_offset_sigma);
+    vo.disparity_slope = d.value("slope_px", 0.0);
+    vo.disparity_slope_sigma =
+        d.value("slope_sigma_px", vo.disparity_slope_sigma);
+  }
   if (j.contains("tags") && !j.at("tags").is_null()) {
     const wpi::json& t = j.at("tags");
     m.layout = ParseTagLayout(t.at("layout").dump());
@@ -401,6 +413,14 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
           : 0;
   out["tagOutcome"] = e.tags ? e.tags->outcome : "";
   out["mapViews"] = m.estimator->mapSize();
+  if (m.options.vo.disparity_autocal) {
+    const DisparityCalibrator& d = m.estimator->vo().disparityCalibrator();
+    out["disparityOffsetPx"] = d.error().offset;
+    out["disparityOffsetSigmaPx"] = d.sigma().x();
+    out["disparitySlopePx"] = d.error().slope;
+    out["disparitySlopeSigmaPx"] = d.sigma().y();
+    out["disparityPairs"] = d.pairs();
+  }
   out["gyroBias"] = List(s.gyro_bias);
   out["accelBias"] = List(s.accel_bias);
   out["timeOffsetMs"] = s.time_offset_s * 1e3;

@@ -137,6 +137,9 @@ class Eskf {
     // Robot-tuned inflation of the IMU noise: vibration adds a lot to the
     // datasheet figures (Pigeon 2.0 User's Guide, 2.5)
     double noise_inflation = 1.0;
+    // The accelerometer's own share, on top of noise_inflation: vibration
+    // reaches it far more than the gyro
+    double accel_inflation = 1.0;
     // Field poses: rejected this many times in a row, the filter re-anchors
     // on the next one. VO motions: rejected this many times in a row, the
     // filter recovers (UpdateRelativePose).

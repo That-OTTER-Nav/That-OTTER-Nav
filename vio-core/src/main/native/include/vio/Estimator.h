@@ -28,6 +28,7 @@
 
 #include "vio/StereoConfig.h"
 #include "vio/StereoOdometry.h"
+#include "vio/backend/InertialWindow.h"
 #include "vio/fusion/Fusion.h"
 #include "vio/imu/Imu.h"
 #include "vio/map/KeyframeMap.h"
@@ -55,6 +56,13 @@ struct EstimatorOptions {
   // the robot stands level. Used only for a start in motion, when the
   // accelerometer does not show which way is up.
   std::optional<Vec3> level_up;
+  // kVio, an experiment (devTools/bench/ABLATION.md): the pose follows the
+  // motion of the last views, their points and the IMU solved together
+  // (InertialWindow). The Eskf runs beside it as ever: it starts the window,
+  // and its motion stands in where the window has none. Without tags and
+  // map_reuse only: nothing corrects this pose.
+  bool tight = false;
+  InertialWindow::Options window;
 };
 
 // The filter at one point of a frame's processing. Mode a has no velocity,
@@ -98,6 +106,8 @@ struct EstimatorFrame {
   UpdateResult vo_update = UpdateResult::kApplied;  // mode b
   double vo_nis = 0.0;
   bool stationary = false;
+  bool tight = false;  // the motion is InertialWindow's
+  double window_ms = 0.0;
   FilterState after_vo, before_tags, after_tags;
   std::optional<TagUpdate> tags;
   std::optional<UpdateResult> map_update;
@@ -166,6 +176,10 @@ class Estimator {
  private:
   bool vio() const { return options_.mode == EstimatorOptions::Mode::kVio; }
   void UpdateFromVo(int64_t stamp_ns, EstimatorFrame* out);
+  // The motion since the last frame from InertialWindow, if it has one
+  std::optional<Pose> SolveWindow(int64_t taken_ns, const VoFrame& vo,
+                                  EstimatorFrame* out);
+  void AddWindowImu(const ImuSample& sample);
   void CheckMovingStart(int64_t stamp_ns, const VoFrame& vo);
   void UpdateFromTags(int64_t stamp_ns, const cv::Mat& raw_left,
                       EstimatorFrame* out);
@@ -178,6 +192,15 @@ class Estimator {
   std::optional<Eskf> eskf_;               // kVio
   std::optional<PoseFilter> pose_filter_;  // kVo with tags or a map
   std::optional<KeyframeMap> map_;
+  std::optional<InertialWindow> window_;  // EstimatorOptions::tight
+  // The readings since the last frame, for it
+  std::vector<Preintegration::Step> steps_;
+  ImuSample last_imu_;
+  bool has_imu_ = false;
+  int64_t steps_until_ns_ = 0;
+  std::vector<InertialWindow::Sighting> start_window_;
+  Pose tight_pose_ = Pose::Identity(), eskf_before_ = Pose::Identity();
+  int window_starved_ = 0;  // frames in a row with too few points
   StationaryDetector still_;
   std::deque<ImuSample> imu_;
   Pose X_, X_inv_;  // rectified left camera -> body
