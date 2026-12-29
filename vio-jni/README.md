@@ -1,5 +1,7 @@
 # vio-jni
 
+Setting up VIO on a robot is described in the [user guide](../docs/source/docs/vio/index.md). This page is for developers.
+
 Runs [vio-core](../vio-core)'s estimator inside the PhotonVision server. One native library, `viojni`, with vio-core linked in; three Java classes, `LiveVio`, `LiveImuCalibration` and `LiveRigCalibration`, that take their configuration and give their results as JSON (described in [LiveVio.h](../vio-core/src/main/native/include/vio/live/LiveVio.h)).
 
 The server side is in `photon-core`, package `org.photonvision.vision.vio`, and the page is **VIO** in the web UI.
@@ -32,7 +34,8 @@ From a [study in simulation](../devTools/placement/README.md), not checked on a 
 3. **Stereo calibration:** take 8 or more snapshots of a calibration board that both cameras see. A row error below 0.5 px is good.
 4. With an IMU: choose its model, enter the distances from the IMU to the left camera, and have robot code send its readings ([below](#robot-code)), or [connect it to the device](#an-imu-connected-to-the-device). Then run the **IMU calibration**, which finds the angles and the time offset while you turn the robot about all three axes.
    Steps 3 and 4 can be done in one go, without measuring the distances, with the [rig calibration](#rig-calibration).
-5. Switch on **Estimate the robot's position**. Keep the robot still while it starts. If it has to start over while driving, it finds out which way is up from the motion, and faster if the camera's place on the robot is set.
+5. With an IMU: run the **level calibration** with the robot standing on a level floor. It takes 3 seconds and is saved. VIO then knows which way is up if it has to start while the robot drives.
+6. Switch on **Estimate the robot's position**. Keep the robot still while it starts. If it has to start over while driving, it goes by the level calibration; without one, by the camera's angles on the robot; and if those are not set either, it finds out from the motion.
 
 The two cameras have to take their images at the same moment. Pairs farther apart than the limit on the page are not used.
 

@@ -99,7 +99,8 @@ struct VoConfig {
   // image centers and focal lengths, by comparing views (DisparityCalibrator)
   bool disparity_autocal = false;
   // That error (DisparityError) as known at the start, and how well: from an
-  // earlier drive. Without disparity_autocal it stays as it is.
+  // earlier drive, in px of the images VO gets. Without disparity_autocal it
+  // stays as it is.
   double disparity_offset = 0.0;
   double disparity_offset_sigma = 0.7;
   double disparity_slope = 0.0;
@@ -132,6 +133,10 @@ struct VoConfig {
   // Search again along the row for features the stereo search missed: finds
   // near objects, whose disparity is beyond the reach of optical flow
   bool stereo_rescue = true;
+  // but only every so many frames, and whenever fewer than 3 x pnp_min_inliers
+  // features have a match. In between, such a feature is tracked by the depth
+  // it had (local_map), and one that never had any waits for its first.
+  int stereo_rescue_every = 5;
   int grid_cell = 60;     // px, for grid_detection
   int klt_window = 21;    // px, optical flow patch (odd)
   int stereo_levels = 3;  // pyramid levels for the left-right search, 0 to 3

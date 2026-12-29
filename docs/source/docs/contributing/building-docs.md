@@ -4,9 +4,9 @@ To build the PhotonVision documentation, you will require [Git](https://git-scm.
 
 ## Cloning the Documentation Repository
 
-Documentation lives within the main PhotonVision repository within the `docs` sub-folder. If you are planning on contributing, it is recommended to create a fork of the [PhotonVision repository](https://github.com/PhotonVision/photonvision). To clone this fork, run the following command in a terminal window:
+Documentation lives within the main PhotonVision repository within the `docs` sub-folder. If you are planning on contributing, it is recommended to create a fork of the [photonvision-vio repository](https://github.com/DCNemesis/photonvision-vio). To clone this fork, run the following command in a terminal window:
 
-`git clone https://github.com/[your username]/photonvision`
+`git clone https://github.com/[your username]/photonvision-vio`
 
 ## Installing Python Dependencies
 
@@ -24,9 +24,9 @@ In order to build the documentation, you can run the following command in the do
 
 The built documentation is located at `docs/build/html/index.html` relative to the root project directory, or can be accessed via the local web server if using sphinx-autobuild.
 
-## Docs Builds on Pull Requests
+## Publishing
 
-Pre-merge builds of docs can be found at: `https://photonvision-docs--PRNUMBER.org.readthedocs.build/en/PRNUMBER/index.html`. These docs are republished on every commit to a pull request made to PhotonVision/photonvision-docs. For example, PR 325 would have pre-merge documentation published to `https://photonvision-docs--325.org.readthedocs.build/en/325/index.html`. Additionally, the pull request will have a link directly to the pre-release build of the docs. This build only runs when there is a change to files in the docs sub-folder.
+This version of the documentation is not published anywhere yet, and pull requests do not get a preview. Build it locally instead. `.readthedocs.yaml` holds the settings for [Read the Docs](https://about.readthedocs.com), the service that hosts the original documentation at `docs.photonvision.org`.
 
 ## Style Guide
 

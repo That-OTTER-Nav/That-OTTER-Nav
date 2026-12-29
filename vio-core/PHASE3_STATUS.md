@@ -325,7 +325,7 @@ Added 2026-12-28. VIO finds "down" from the accelerometer over its first 0.2 s, 
 
 Now, if the first images (within 150 ms) show motion, it starts over with "down":
 
-- **On a robot** (live, when the left camera's place on the robot is set; `--robot` in `vioReplay`): as the camera is mounted, to 0.05 rad.
+- **On a robot:** as the level calibration found it ([below](#level-calibration)), or without one as the left camera is mounted, to 0.05 rad. (`--robot` or `--level-up` in `vioReplay`.)
 - **Otherwise:** as the accelerometer says, but only to 0.2 rad. The images then correct it.
 
 If the first images show no motion, nothing changes.
@@ -339,6 +339,38 @@ If the first images show no motion, nothing changes.
 - **On a robot the error is 11% smaller** per clip (geometric mean) in both simulated groups. Starting at the true pose and speed would give 12%, so little is left to gain. Not every clip improves: 44% and 60% did, 29% and 26% got worse.
 - **Without the mounting there is no clear gain** in simulation (4% worse and 4% better), but there is on the head recordings, whose starts are further off level.
 - **Starts at rest:** the results of all 127 simulated drives that start at rest are identical to the last byte, with and without `--robot`. Not yet checked on real recordings.
+
+On `main`, where late tags make the filter go back and run frames again, the start in motion is part of what is run again. 124 real clips of 10 s from EuRoC, TUM-VI and PennCOSYVIO, 120 of them starting in motion: median error after 10 s 15.2 to 8.6 cm without knowing "down", 43% less per clip (95% range 34 to 50%), 87 better and 20 worse by over 5%.
+
+## Level calibration
+
+Added 2026-12-29. "Down" can be learned before a match and kept in the settings, so that a start in motion doesn't have to find it (`LevelCalibration.h`, "Level Calibration" on the VIO page).
+
+What knowing it is worth, on the same clips (measured on the `that-otter-nav` build, change off to on):
+
+| Known at the start | Median error after 10 s, cm | Per clip |
+|---|---:|---:|
+| Nothing | 14.0 to 9.6 | 37% less |
+| "Down", exactly | 6.8 to 7.3 | 5% more |
+| "Down", 2° off, trusted to 0.6° | 8.0 | |
+| "Down", 2° off, trusted to 0.05 rad (3°), as on a robot | 7.2 | 13% less than the row above |
+
+"Down" came from the ground truth there, because in these recordings nothing drives on a floor. A calibration carried from one run to the next is only tested in simulation (`LiveVioTest.LearnsWhichWayIsUp`), not on a robot.
+
+How it is learned, from the filter's own attitude:
+
+- **Standing still for 3 s**, or **driving for 20 s**, whose mean it takes. Standing still wins, as the accelerometer then shows only gravity.
+- **Refused** if the robot tilts by more than 3° RMS over the 20 s, as when it is carried, or while the filter knows its tilt to worse than 0.02 rad. The 3 s, 20 s and 3° are judgement, not tuned.
+- **Forgotten** when the IMU changes, or is found to sit over 2° differently.
+
+How far off it was against the ground truth, in the first 60 s of 37 real recordings:
+
+| | Windows | Median | 90% within | Worst |
+|---|---:|---:|---:|---:|
+| Standing still, 3 s | 12, in 5 EuRoC flights | 0.3° | 0.8° | 1.0° |
+| Moving, 20 s, carried or flown | 53, in 32 recordings | 0.6° | 2.2° | 3.2° |
+
+So the 3° that a start in motion allows covers it. The second row only checks the measurement of "up": most of these recordings would be refused for tilting. A sloping floor is not noticed, except as a difference from the camera's mounting.
 
 ## Pigeon and navX3 at 400 Hz
 
@@ -358,7 +390,7 @@ The Pigeon 2 and 3 differ mostly in constants that should matter little here, an
 
 Since 2026-12-29 the live path has two more settings, both on by default:
 
-- **Refine Stereo Calibration** learns what little the stereo calibration is off by (`DisparityCalibrator`), and PhotonVision saves it for the next start. A drive teaches it; standing still does not. A new stereo calibration, or turning it off, forgets it. Beyond 2 px the VIO page asks for a new stereo calibration.
+- **Refine Stereo Calibration** learns what little the stereo calibration is off by (`DisparityCalibrator`), and PhotonVision saves it for the next start, in pixels of the cameras' own size, so that it still holds when the tracking size changes. A drive teaches it; standing still does not. A new stereo calibration, or turning it off, forgets it. Beyond 2 px the VIO page asks for a new stereo calibration.
 - **Accelerometer Noise** (10) multiplies the accelerometer's noise on top of the IMU's Noise Scale (10).
 
 Together they give 0.52 of the earlier error on 94 simulated drives, 0.70 with AprilTags, and no clear change on real recordings with good calibrations: [ABLATION.md](../devTools/bench/ABLATION.md#calibration-accelerometer-noise-and-tight-fusion-2026-12-29). A whole server was tested with a EuRoC recording as its cameras and its power cut: it started again from what it had learned. No robot has driven with it yet.

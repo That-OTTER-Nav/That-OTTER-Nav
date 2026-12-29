@@ -4,6 +4,7 @@ import VioStatusCard from "@/components/vio/VioStatusCard.vue";
 import VioSetupCard from "@/components/vio/VioSetupCard.vue";
 import VioStereoCalibrationCard from "@/components/vio/VioStereoCalibrationCard.vue";
 import VioImuCalibrationCard from "@/components/vio/VioImuCalibrationCard.vue";
+import VioLevelCalibrationCard from "@/components/vio/VioLevelCalibrationCard.vue";
 import VioRigCalibrationCard from "@/components/vio/VioRigCalibrationCard.vue";
 import VioRecordingCard from "@/components/vio/VioRecordingCard.vue";
 import { useStateStore } from "@/stores/StateStore";
@@ -27,6 +28,7 @@ const usesImu = computed(() => vio.settings?.mode === "CAMERAS_AND_IMU" || vio.s
       <vio-stereo-calibration-card />
       <vio-imu-calibration-card v-if="usesImu" />
       <vio-rig-calibration-card />
+      <vio-level-calibration-card v-if="usesImu" />
     </v-col>
     <v-col class="pl-md-3" cols="12" md="5">
       <vio-status-card />

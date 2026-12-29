@@ -26,6 +26,7 @@
 #include <exception>
 #include <fstream>
 #include <map>
+#include <numbers>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -81,6 +82,8 @@ void Usage() {
       "  --robot              the IMU sits level on a robot, z up: used when "
       "the\n"
       "                       start is in motion\n"
+      "  --level-up X,Y,Z     the same for an IMU that sits askew: up in its "
+      "axes\n"
       "  --start-error M,YAW,TILT  start with a wrong pose (m, deg, deg)\n"
       "  --placed-start M,YAW  tell the estimator where it starts, as robot\n"
       "                       code would, off by this much (m, deg)\n"
@@ -119,6 +122,13 @@ void Usage() {
       "  --map-reuse          correct drift against remembered views "
       "(default)\n"
       "  --no-map-reuse       do not\n"
+      "  --tracking-width W   track on images at most W pixels wide; tags are\n"
+      "                       still looked for in the full image (default 0:\n"
+      "                       the camera's size)\n"
+      "  --background T,M     look for tags and remembered views beside VIO,\n"
+      "                       as the server does, as if each search took T\n"
+      "                       and M ms. 0: as long as it does, which does not\n"
+      "                       repeat (default: VIO waits for both)\n"
       "  --live               a recording made by the server: run it as the\n"
       "                       server did, with live/config.json, and compare\n"
       "                       with its results (only --max-frames, --out-dir\n"
@@ -134,6 +144,15 @@ void PrintResult(const vio::ReplayResult& r,
   if (options.mode == vio::ReplayOptions::Mode::kVio) {
     std::printf("ESKF %d recoveries, %d stationary updates\n", r.recoveries,
                 r.stationary_updates);
+    const vio::LevelCalibration& c = r.level;
+    if (c.ok) {
+      std::printf("LEVEL up %.5f,%.5f,%.5f from %.0f s %s, spread %.2f deg\n",
+                  c.up.x(), c.up.y(), c.up.z(), c.seconds,
+                  c.at_rest ? "at rest" : "of driving",
+                  c.spread * 180.0 / std::numbers::pi);
+    } else {
+      std::printf("LEVEL not learned: %s\n", c.problem.c_str());
+    }
   }
   std::printf(
       "TIME rectify %.2f, map %.2f, p95 %.1f, max %.1f ms; %.0f features, "
@@ -183,6 +202,12 @@ void PrintResult(const vio::ReplayResult& r,
   if (options.fusion.time_offset_sigma > 0.0) {
     std::printf("OFFSET image time = stamp %+.2f ms (+-%.2f)\n",
                 r.time_offset_ms, r.time_offset_sigma_ms);
+  }
+  if (options.background.on) {
+    std::printf(
+        "BACKGROUND %d tag searches, %.1f ms each; late results applied in up "
+        "to %.2f ms\n",
+        r.tag_searches, r.mean_detect_ms, r.max_rerun_ms);
   }
   if (options.tags) {
     std::printf("TAGS first fix after %.2f s; scored from there\n",
@@ -317,7 +342,11 @@ void ReplayLive(const std::string& dir, const vio::EurocDataset& dataset,
   }
   std::stringstream config;
   config << config_file.rdbuf();
-  vio::LiveVio live(config.str());
+  // Not in the background: pairs come faster here than they did live, so there
+  // would be fewer results in time
+  wpi::json settings = wpi::json::parse(config.str());
+  settings["background"] = false;
+  vio::LiveVio live(settings.dump());
 
   // What the server answered, by pair
   const bool tags = wpi::json::parse(config.str()).contains("tags");
@@ -537,6 +566,15 @@ int main(int argc, char** argv) {
       options.map_reuse = true;
     } else if (a == "--no-map-reuse") {
       options.map_reuse = false;
+    } else if (a == "--tracking-width") {
+      options.tracking_width = std::atoi(next().c_str());
+    } else if (a == "--background") {
+      auto& b = options.background;
+      b.on = true;
+      if (std::sscanf(next().c_str(), "%lf,%lf", &b.tags_ms, &b.map_ms) != 2) {
+        std::fprintf(stderr, "--background needs TAGS_MS,MAP_MS\n");
+        return 2;
+      }
     } else if (a == "--threads") {
       cv::setNumThreads(std::atoi(next().c_str()));
     } else if (a == "--vo") {
@@ -546,7 +584,16 @@ int main(int argc, char** argv) {
     } else if (a == "--gt-start") {
       options.start_at_ground_truth = true;
     } else if (a == "--robot") {
-      options.robot = true;
+      options.level_up = vio::Vec3::UnitZ();
+    } else if (a == "--level-up") {
+      vio::Vec3 up;
+      if (std::sscanf(next().c_str(), "%lf,%lf,%lf", &up.x(), &up.y(),
+                      &up.z()) != 3 ||
+          !(up.norm() > 0.5)) {
+        std::fprintf(stderr, "--level-up needs X,Y,Z\n");
+        return 2;
+      }
+      options.level_up = up.normalized();
     } else if (a == "--start-error") {
       if (std::sscanf(next().c_str(), "%lf,%lf,%lf", &options.start_error_m,
                       &options.start_error_yaw_deg,

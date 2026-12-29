@@ -19,6 +19,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -44,6 +45,10 @@ struct EstimatorOptions {
   enum class Mode { kVo, kVio };
   Mode mode = Mode::kVo;
   VoConfig vo;
+  // Track on images at most this wide, shrunk in proportion. 0: as large as the
+  // camera's. Tags are always looked for in the camera's own image.
+  // Of 1280 wide images, 640 was the more accurate (devTools/bench/SPEED.md).
+  int tracking_width = 0;
   Eskf::Options imu;  // kVio: noise from the IMU's preset, and filter settings
   // Correct drift against remembered views (KeyframeMap)
   bool map_reuse = true;
@@ -52,9 +57,23 @@ struct EstimatorOptions {
   // with the rotation from the filter (so from the gyro). 180: ambiguous tags
   // only. 0: off, ambiguous tags are dropped.
   double tag_gyro_yaw_deg = 180.0;
+  // Look for tags and remembered views on two threads of their own, so that a
+  // frame's pose does not wait for them. Each takes the newest frame when it is
+  // done with its last one. What it finds is applied to the frame it was found
+  // in, and the filter steps since are run again, so it counts as much as if it
+  // had come at once; only the poses given meanwhile did not have it.
+  struct Background {
+    bool on = false;
+    // For repeatable tests: pretend that they take this long, in image time.
+    // 0: as long as they do.
+    double tags_ms = 0.0;
+    double map_ms = 0.0;
+  };
+  Background background;
   // kVio on a robot: the direction in the body (IMU) frame that points up when
-  // the robot stands level. Used only for a start in motion, when the
-  // accelerometer does not show which way is up.
+  // the robot stands level: learned (LevelCalibration.h), or from where the
+  // camera is mounted. Used only for a start in motion, when the accelerometer
+  // does not show which way is up.
   std::optional<Vec3> level_up;
   // kVio, an experiment (devTools/bench/ABLATION.md): the pose follows the
   // motion of the last views, their points and the IMU solved together
@@ -78,6 +97,8 @@ struct FilterState {
 
 // What one frame's tags did to the filter
 struct TagUpdate {
+  int64_t stamp_ns = 0;  // of the image: with Background, an earlier frame's
+  double detect_ms = 0.0;
   std::vector<TagDetection> detections;
   TagLocalizer::Result result;
   enum class Kind { kNone, kPose, kPosition } kind = Kind::kNone;
@@ -108,11 +129,17 @@ struct EstimatorFrame {
   bool stationary = false;
   bool tight = false;  // the motion is InertialWindow's
   double window_ms = 0.0;
+  // Mode b: neither the image nor the IMU shows motion. Unlike `stationary`,
+  // it says nothing of what the filter was told.
+  bool at_rest = false;
+  double tilt_sigma = 0.0;  // mode b: rad, the larger of its two directions
   FilterState after_vo, before_tags, after_tags;
+  // Every frame with tags on; with Background, when a result has come in
   std::optional<TagUpdate> tags;
   std::optional<UpdateResult> map_update;
 
   double rectify_ms = 0.0, tag_ms = 0.0, map_ms = 0.0, total_ms = 0.0;
+  double rerun_ms = 0.0;  // Background: applying what came in late
 };
 
 // The whole estimator, one stereo frame at a time: rectification, VO, the
@@ -124,7 +151,8 @@ struct EstimatorFrame {
 //   e.AddImu(...)                      as readings arrive (kVio)
 //   if (e.started() || e.Start(stamp)) frame = e.Process(stamp, left, right)
 //
-// Not thread-safe: one thread calls everything.
+// Not thread-safe: one thread calls everything. The threads of Background are
+// its own, and only see copies.
 class Estimator {
  public:
   // cam0 (left) and cam1 (right): intrinsics and T_BS, the camera's pose in
@@ -134,6 +162,8 @@ class Estimator {
   Estimator(const EurocSensor& cam0, const EurocSensor& cam1,
             const EstimatorOptions& options,
             std::unique_ptr<TagLocalizer> tags = nullptr);
+  Estimator(const Estimator&) = delete;
+  Estimator& operator=(const Estimator&) = delete;
 
   // Readings in time order, kept until the frame that needs them
   void AddImu(const ImuSample& sample);
@@ -175,15 +205,72 @@ class Estimator {
 
  private:
   bool vio() const { return options_.mode == EstimatorOptions::Mode::kVio; }
-  void UpdateFromVo(int64_t stamp_ns, EstimatorFrame* out);
+
+  // What a frame gave the filter, and the filter before the frame's tags and
+  // remembered view, to go back to when they come in late
+  struct Step {
+    int64_t stamp_ns = 0;
+    // The body's motion since the last frame. None: the first frame, or (kVio)
+    // VO is blind.
+    std::optional<Pose> motion;
+    Mat6 covariance = Mat6::Zero();
+    std::optional<Vec3> still_gyro;  // kVio, at rest: the mean gyro reading
+    // kVio: this frame showed that the start was in motion
+    bool moving_start = false;
+    bool at_rest = false;  // kVio: see EstimatorFrame
+
+    struct Tags {
+      std::vector<TagDetection> detections;
+      TagLocalizer::Result result;
+      double detect_ms = 0.0;
+      bool reported = false;
+      bool relocalized = false;
+    };
+    std::optional<Tags> tags;
+    std::optional<PoseMeasurement> map;
+    bool map_reported = false;
+
+    std::optional<Eskf> eskf;
+    std::optional<PoseFilter> pose_filter;
+    uint64_t next_imu = 0;
+    Pose T_world_body = Pose::Identity();  // after all of it
+  };
+  // Work on another thread, for one frame
+  template <typename T>
+  struct Job {
+    std::future<T> result;
+    int64_t stamp_ns = 0;
+    bool stale = false;  // not wanted any more
+  };
+
+  void PropagateImu(int64_t stamp_ns);
+  Step MakeStep(int64_t stamp_ns, const VoFrame& vo);
+  bool ShowsMovingStart(int64_t stamp_ns, const VoFrame& vo);
+  void UpdateFindingTilt(int64_t stamp_ns);
+  void ApplyVo(const Step& step, EstimatorFrame* out);
+  Step::Tags FindTags(int64_t stamp_ns, const cv::Mat& raw_left) const;
+  void ApplyTags(Step* step, EstimatorFrame* out);
+  void ApplyMap(Step* step, EstimatorFrame* out);
+  void Save(Step* step) const;
+  // Background: take in what is ready, then hand out this frame. Returns the
+  // time spent waiting for a pretended delay to match (ms).
+  double Collect(int64_t stamp_ns, EstimatorFrame* out);
+  void HandOut(int64_t stamp_ns, const cv::Mat& raw_left);
+  // The filter again from steps_[first] on, with what has come in for it
+  void Rerun(size_t first, EstimatorFrame* out);
+  Step* FindStep(int64_t stamp_ns);
+  void ClearMap();  // the filter's frame moved
+  void Forget();    // the filter was set to something else
+
+  // EstimatorOptions::tight. It takes no tags or map, so nothing comes in late
+  // and none of this is ever run again.
+  void AddWindowImu(const ImuSample& sample);
   // The motion since the last frame from InertialWindow, if it has one
   std::optional<Pose> SolveWindow(int64_t taken_ns, const VoFrame& vo,
                                   EstimatorFrame* out);
-  void AddWindowImu(const ImuSample& sample);
-  void CheckMovingStart(int64_t stamp_ns, const VoFrame& vo);
-  void UpdateFromTags(int64_t stamp_ns, const cv::Mat& raw_left,
-                      EstimatorFrame* out);
-  void UpdateFromMap(int64_t stamp_ns, EstimatorFrame* out);
+  // After the filter's step: start the window if it waits for that, and move
+  // the pose
+  void FollowWindow(const VoFrame& vo, const std::optional<Pose>& solved);
 
   EstimatorOptions options_;
   StereoRectifier rectifier_;
@@ -194,15 +281,18 @@ class Estimator {
   std::optional<KeyframeMap> map_;
   std::optional<InertialWindow> window_;  // EstimatorOptions::tight
   // The readings since the last frame, for it
-  std::vector<Preintegration::Step> steps_;
+  std::vector<Preintegration::Step> window_steps_;
   ImuSample last_imu_;
   bool has_imu_ = false;
-  int64_t steps_until_ns_ = 0;
+  int64_t window_until_ns_ = 0;
   std::vector<InertialWindow::Sighting> start_window_;
   Pose tight_pose_ = Pose::Identity(), eskf_before_ = Pose::Identity();
   int window_starved_ = 0;  // frames in a row with too few points
   StationaryDetector still_;
+  // Readings from number imu_base_ on, counted from the first ever; the filter
+  // has had those before next_imu_, and still_ those before next_still_
   std::deque<ImuSample> imu_;
+  uint64_t imu_base_ = 0, next_imu_ = 0, next_still_ = 0;
   Pose X_, X_inv_;  // rectified left camera -> body
   Mat6 Ad_X_;
 
@@ -220,6 +310,12 @@ class Estimator {
   Mat6 last_cov_ = Mat6::Identity() * 1e-4;
   Pose last_motion_ = Pose::Identity();
   cv::Mat left_, right_;
+
+  // Background: the frames since the oldest one still being looked at
+  std::deque<Step> steps_;
+  // Last, so that their threads end before what they use
+  Job<Step::Tags> tag_job_;
+  Job<KeyframeMap::Found> map_job_;
 };
 
 }  // namespace vio

@@ -93,6 +93,7 @@ void VoConfig::Validate() const {
           "klt_window must be odd and >= 5");
   require(stereo_levels >= 0 && stereo_levels <= 3,
           "stereo_levels must be 0 to 3");
+  require(stereo_rescue_every >= 1, "stereo_rescue_every must be >= 1");
 }
 
 VoConfig VoConfig::StereoVo() {
@@ -135,6 +136,7 @@ bool VoConfig::Set(const std::string& name, double value) {
       {"klt_window", &klt_window},
       {"grid_cell", &grid_cell},
       {"stereo_levels", &stereo_levels},
+      {"stereo_rescue_every", &stereo_rescue_every},
   };
   const std::pair<const char*, double*> numbers[] = {
       {"max_depth", &max_depth},

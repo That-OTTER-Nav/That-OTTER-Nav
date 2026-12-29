@@ -18,6 +18,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -70,11 +71,13 @@ class KeyframeMap {
                                          const cv::Mat& right,
                                          StereoMatcher& matcher,
                                          const Pose& T_world_cam);
-  // Forget everything: the world frame moved
-  void Clear() { keyframes_.clear(); }
-  size_t size() const { return keyframes_.size(); }
 
- private:
+  // Process in three parts, so that the slow one can run on another thread:
+  //   if (auto job = map.Plan(...)) {
+  //     auto found = map.Run(*job, ...);    the slow part
+  //     if (found.view) map.Add(...);
+  //   }
+  // One Run at a time. The others may be called meanwhile, from one thread.
   struct Keyframe {
     int64_t timestamp_ns;
     Pose T_world_cam;
@@ -82,13 +85,34 @@ class KeyframeMap {
     std::vector<cv::Point3f> points;
     std::vector<Mat3> covariances;
   };
+  struct Job {
+    int64_t timestamp_ns = 0;
+    // Older views near this one, nearest first
+    std::vector<std::shared_ptr<const Keyframe>> candidates;
+    bool store = false;  // no view is this close yet
+  };
+  struct Found {
+    std::optional<PoseMeasurement> measurement;
+    // To remember, once its pose is filled in
+    std::optional<Keyframe> view;
+  };
+  // Nothing: not due yet, or nothing to gain here
+  std::optional<Job> Plan(int64_t timestamp_ns, const Pose& T_world_cam);
+  Found Run(const Job& job, const cv::Mat& left, const cv::Mat& right,
+            StereoMatcher& matcher);
+  void Add(Keyframe view, const Pose& T_world_cam);
 
+  // Forget everything: the world frame moved
+  void Clear() { keyframes_.clear(); }
+  size_t size() const { return keyframes_.size(); }
+
+ private:
   StereoCamera camera_;
   Options options_;
   PnpMotion pnp_;
   cv::Ptr<cv::ORB> orb_;
   cv::BFMatcher matcher_;
-  std::vector<Keyframe> keyframes_;
+  std::vector<std::shared_ptr<const Keyframe>> keyframes_;
   int64_t last_ns_ = 0;
   bool ran_ = false;
 };

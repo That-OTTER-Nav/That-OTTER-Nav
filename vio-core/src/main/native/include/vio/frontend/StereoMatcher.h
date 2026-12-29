@@ -41,6 +41,7 @@
 #pragma once
 
 #include <cstddef>
+#include <limits>
 #include <vector>
 
 #include <Eigen/Core>
@@ -120,9 +121,12 @@ class StereoMatcher {
 
   StereoMatcher(const StereoCamera& camera, const VoConfig& config);
 
-  // Images may be pyramids from cv::buildOpticalFlowPyramid
+  // Images may be pyramids from cv::buildOpticalFlowPyramid. With
+  // stereo_rescue, features without a match are searched for along the row,
+  // unless at least `enough` others have one.
   StereoMatches Match(cv::InputArray left, cv::InputArray right,
-                      const std::vector<cv::Point2f>& points);
+                      const std::vector<cv::Point2f>& points,
+                      size_t enough = std::numeric_limits<size_t>::max());
 
   const EpipolarCalibrator& calibrator() const { return calibrator_; }
 

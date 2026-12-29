@@ -36,7 +36,7 @@ import org.photonvision.vision.pipe.impl.FindBoardCornersPipe.FindCornersPipePar
 final class VioConfigJson {
     private static final ObjectMapper mapper = new ObjectMapper();
 
-    /** px, as tested (devTools/bench/ABLATION.md). */
+    /** px of the camera's own size, as tested (devTools/bench/ABLATION.md). */
     static final double MIN_LEARNED_SIGMA = 0.2;
 
     private VioConfigJson() {}
@@ -111,6 +111,16 @@ final class VioConfigJson {
             StereoCalibrator.Lens right,
             AprilTagFieldLayout layout)
             throws IOException {
+        return estimator(s, left, right, layout, s.useTags);
+    }
+
+    private static ObjectNode estimator(
+            VioSettings s,
+            StereoCalibrator.Lens left,
+            StereoCalibrator.Lens right,
+            AprilTagFieldLayout layout,
+            boolean useTags)
+            throws IOException {
         var out = cameras(s, left, right);
         boolean imu = s.mode == VioSettings.Mode.CAMERAS_AND_IMU;
         out.put("mode", imu ? "vio" : "vo");
@@ -126,18 +136,20 @@ final class VioConfigJson {
                 disparity.put("slope_sigma_px", learned.slopeSigma());
             }
         }
+        out.put("tracking_width", s.trackingWidth);
         if (imu) {
             out.set("imu_from_camera", matrix(s.imuToCamera.toTransform()));
             out.put("imu_noise_scale", s.imuNoiseScale);
             out.put("accel_noise_scale", s.accelNoiseScale);
             out.set("imu_preset", preset(s.imuPreset));
+            if (s.level != null) out.set("level_up", mapper.valueToTree(s.level.up));
             if (s.imuCalibration != null) {
                 out.put("time_offset_s", s.imuCalibration.timeOffsetMs * 1e-3);
                 // The driver's lag differs a little from start to start, so leave it room
                 out.put("time_offset_sigma_s", 0.005);
             }
         }
-        if (s.useTags) {
+        if (useTags) {
             if (layout == null || layout.getTags().isEmpty()) {
                 throw new IllegalArgumentException(
                         "The field layout has no AprilTags. Load one in Settings, or turn AprilTags off.");
@@ -174,6 +186,15 @@ final class VioConfigJson {
             return null;
         }
         return now;
+    }
+
+    /** An estimator that finds {@link VioSettings#level}. It needs no field for that. */
+    static ObjectNode level(VioSettings s, StereoCalibrator.Lens left, StereoCalibrator.Lens right)
+            throws IOException {
+        var out = estimator(s, left, right, null, false);
+        out.remove("level_up");
+        out.put("learn_level", true);
+        return out;
     }
 
     static String write(ObjectNode node) throws JsonProcessingException {

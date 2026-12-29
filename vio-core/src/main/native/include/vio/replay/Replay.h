@@ -23,8 +23,10 @@
 #include <utility>
 #include <vector>
 
+#include "vio/Estimator.h"
 #include "vio/StereoConfig.h"
 #include "vio/backend/InertialWindow.h"
+#include "vio/calib/LevelCalibration.h"
 #include "vio/frontend/StereoMatcher.h"
 #include "vio/fusion/Fusion.h"
 #include "vio/replay/Euroc.h"
@@ -65,9 +67,8 @@ struct ReplayOptions {
   // it, mode b levels itself from the IMU readings before its first frame
   // (0.2 s of them) and the first tags give the place on the field.
   bool start_at_ground_truth = false;
-  // The body is a robot's: its z axis points up when it stands level
-  // (EstimatorOptions::level_up)
-  bool robot = false;
+  // EstimatorOptions::level_up, for a body that is a robot's
+  std::optional<Vec3> level_up;
   // Start this far from the pose the start would otherwise have, already
   // taken as the place on the field: a robot told the wrong starting pose.
   // Position (m, along x), heading and tilt (deg).
@@ -122,6 +123,11 @@ struct ReplayOptions {
   // EstimatorOptions::tight
   bool tight = false;
   InertialWindow::Options window;
+  // EstimatorOptions::tracking_width. KITTI replays ignore it.
+  int tracking_width = 0;
+  // Look for tags and views beside VIO, as the server does. The replay does not
+  // wait between images, so give both times for a result that repeats.
+  EstimatorOptions::Background background;
 };
 
 // KITTI's own drift metric (devkit evaluate_odometry): relative pose errors
@@ -134,6 +140,7 @@ struct KittiDrift {
 };
 
 struct ReplayResult {
+  LevelCalibration level;  // mode b: learned on the way (LevelCalibrator)
   // Body poses in the world frame, each as known at its own frame. With tags:
   // from the first one on, since before it there is no place on the field.
   Trajectory trajectory;
@@ -188,6 +195,11 @@ struct ReplayResult {
   int tag_position_applied = 0;
   int tag_position_rejected = 0;
   double mean_tag_ms = 0.0;
+  // Background: frames searched for tags, each search, and the longest time a
+  // frame took to apply what came in late
+  int tag_searches = 0;
+  double mean_detect_ms = 0.0;
+  double max_rerun_ms = 0.0;
   RelativeError rpe;
   bool has_kitti = false;  // KITTI sequences with ground truth
   KittiDrift kitti;

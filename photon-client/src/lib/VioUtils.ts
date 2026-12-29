@@ -40,3 +40,22 @@ export const appendToPath = (path: [number, number][], x: number, y: number, max
   const kept = path.length >= maxPoints ? path.filter((_, i) => i % 2 === 0) : path;
   return [...kept, [x, y]];
 };
+
+/**
+ * The image sizes VIO can track on, for a list: the cameras' own, then smaller ones in the same
+ * proportions. VIO never enlarges images, so a saved width the cameras do not exceed is full size.
+ */
+export const trackingSizes = (
+  camera: { width: number; height: number } | undefined,
+  saved: number
+): { name: string; value: number }[] => {
+  const widths = [1280, 960, 800, 640, 480, 320].filter((w) => !camera || w < camera.width);
+  const full = camera && saved >= camera.width ? saved : 0;
+  if (saved > 0 && saved !== full && !widths.includes(saved)) widths.push(saved);
+  widths.sort((a, b) => b - a);
+  const name = (w: number) => (camera ? `${w}x${Math.round((camera.height * w) / camera.width)}` : `${w} wide`);
+  return [
+    { name: camera ? `${camera.width}x${camera.height} (full size)` : "Full size", value: full },
+    ...widths.map((w) => ({ name: name(w), value: w }))
+  ];
+};

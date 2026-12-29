@@ -35,6 +35,7 @@
 #include "vio/Estimator.h"
 #include "vio/Frames.h"
 #include "vio/calib/CameraImuCalibration.h"
+#include "vio/calib/LevelCalibration.h"
 #include "vio/fusion/VisionMeasurement.h"
 
 namespace vio {
@@ -113,6 +114,8 @@ struct LiveVio::Impl {
   Pose T_body_robot = Pose::Identity();
   bool has_tags = false;
   double tag_size = 0.0;
+  std::optional<Vec3> mounted_up;  // up on the robot, by its camera's place
+  std::optional<LevelCalibrator> level;
   std::map<int, Pose> layout;
 
   std::unique_ptr<Estimator> estimator;
@@ -123,6 +126,9 @@ struct LiveVio::Impl {
   std::optional<std::pair<int64_t, Pose>> last;
   Vec3 vo_velocity = Vec3::Zero();
   std::optional<int64_t> last_stamp;
+  // Of the last image whose tags are known
+  int tags_seen = 0, tags_used = 0;
+  std::string tag_outcome;
 
   // From robot code, to be applied with the first frame from its time on
   struct FieldPose {
@@ -147,6 +153,16 @@ struct LiveVio::Impl {
   int64_t needed_offset = 0;
   Vec3 gyro = Vec3::Zero();
 
+  // Pixels that VIO tracks in, per pixel of the camera's images. Disparity
+  // errors go in and out in the latter, so that what was learned still holds
+  // when the tracking width changes.
+  double TrackingScale() const {
+    const int width = options.tracking_width;
+    return width > 0 && width < left.width
+               ? static_cast<double>(width) / left.width
+               : 1.0;
+  }
+
   void Build() {
     std::unique_ptr<TagLocalizer> tags;
     if (has_tags) {
@@ -158,6 +174,8 @@ struct LiveVio::Impl {
     first_imu.reset();
     last.reset();
     vo_velocity.setZero();
+    tags_seen = tags_used = 0;
+    tag_outcome.clear();
     applied_id = 0;
     told_place = false;
     track.clear();
@@ -226,7 +244,18 @@ LiveVio::LiveVio(const std::string& config_json)
     // Where the camera sits on the robot tells which way is up on it. Left at
     // its default (the camera at the robot's center), it tells nothing.
     if (!T_robot_camera.isApprox(Pose::Identity(), 1e-6)) {
-      m.options.level_up = m.T_body_robot.linear() * Vec3::UnitZ();
+      m.mounted_up = m.T_body_robot.linear() * Vec3::UnitZ();
+    }
+    if (j.value("learn_level", false)) {
+      m.level.emplace();  // from the motion alone, not from what it was before
+    } else if (j.contains("level_up")) {
+      const auto v = j.at("level_up").get<std::vector<double>>();
+      if (v.size() != 3 || !(std::hypot(v[0], v[1], v[2]) > 0.5)) {
+        throw std::invalid_argument("level_up is not a direction");
+      }
+      m.options.level_up = Vec3(v[0], v[1], v[2]).normalized();
+    } else {
+      m.options.level_up = m.mounted_up;
     }
     const ImuPreset preset = RawPreset(j);
     m.options.mode = EstimatorOptions::Mode::kVio;
@@ -248,16 +277,19 @@ LiveVio::LiveVio(const std::string& config_json)
   m.left.T_BS = BodyFromOptical(T_body_camera);
   m.right.T_BS = Rigid(m.left.T_BS * ReadPose(j, "left_from_right"));
   m.options.map_reuse = j.value("map_reuse", true);
+  m.options.tracking_width = j.value("tracking_width", 0);
+  m.options.background.on = j.value("background", true);
   if (j.contains("disparity") && !j.at("disparity").is_null()) {
     const wpi::json& d = j.at("disparity");
     VoConfig& vo = m.options.vo;
     vo.disparity_autocal = true;
-    vo.disparity_offset = d.value("offset_px", 0.0);
+    const double k = m.TrackingScale();
+    vo.disparity_offset = k * d.value("offset_px", 0.0);
     vo.disparity_offset_sigma =
-        d.value("offset_sigma_px", vo.disparity_offset_sigma);
-    vo.disparity_slope = d.value("slope_px", 0.0);
+        k * d.value("offset_sigma_px", vo.disparity_offset_sigma);
+    vo.disparity_slope = k * d.value("slope_px", 0.0);
     vo.disparity_slope_sigma =
-        d.value("slope_sigma_px", vo.disparity_slope_sigma);
+        k * d.value("slope_sigma_px", vo.disparity_slope_sigma);
   }
   if (j.contains("tags") && !j.at("tags").is_null()) {
     const wpi::json& t = j.at("tags");
@@ -354,6 +386,33 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
     m.needed_offset = m.estimator->ImageTime(0);
   }
 
+  if (e.tags) {
+    m.tags_seen = e.tags->result.detections;
+    m.tags_used = e.tags->update && e.tags->update != UpdateResult::kRejected
+                      ? e.tags->result.known
+                      : 0;
+    m.tag_outcome = e.tags->outcome;
+  }
+
+  if (m.level) {
+    m.level->AddFrame(e);
+    const LevelCalibration c = m.level->Solve();
+    wpi::json level;
+    level["ok"] = c.ok;
+    level["problem"] = c.problem;
+    level["up"] = List(c.up);
+    level["atRest"] = c.at_rest;
+    level["seconds"] = c.seconds;
+    level["spreadDeg"] = c.spread * kDeg;
+    level["progress"] = m.level->progress();
+    level["mountingDeg"] = nullptr;
+    if (m.mounted_up) {
+      level["mountingDeg"] = kDeg * std::atan2(c.up.cross(*m.mounted_up).norm(),
+                                               c.up.dot(*m.mounted_up));
+    }
+    out["level"] = level;
+  }
+
   // From the body (the IMU in mode b) to the robot
   const Pose T_before = Rigid(e.T_world_body * m.T_body_robot);
   if (!m.vio) {
@@ -406,19 +465,17 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
   out["inliers"] = e.vo.pnp_inliers;
   out["voLost"] = e.vo.pnp_failed;
   out["stationary"] = e.stationary;
-  out["tagsSeen"] = e.tags ? e.tags->result.detections : 0;
-  out["tagsUsed"] =
-      e.tags && e.tags->update && e.tags->update != UpdateResult::kRejected
-          ? e.tags->result.known
-          : 0;
-  out["tagOutcome"] = e.tags ? e.tags->outcome : "";
+  out["tagsSeen"] = m.tags_seen;
+  out["tagsUsed"] = m.tags_used;
+  out["tagOutcome"] = m.tag_outcome;
   out["mapViews"] = m.estimator->mapSize();
   if (m.options.vo.disparity_autocal) {
     const DisparityCalibrator& d = m.estimator->vo().disparityCalibrator();
-    out["disparityOffsetPx"] = d.error().offset;
-    out["disparityOffsetSigmaPx"] = d.sigma().x();
-    out["disparitySlopePx"] = d.error().slope;
-    out["disparitySlopeSigmaPx"] = d.sigma().y();
+    const double k = m.TrackingScale();
+    out["disparityOffsetPx"] = d.error().offset / k;
+    out["disparityOffsetSigmaPx"] = d.sigma().x() / k;
+    out["disparitySlopePx"] = d.error().slope / k;
+    out["disparitySlopeSigmaPx"] = d.sigma().y() / k;
     out["disparityPairs"] = d.pairs();
   }
   out["gyroBias"] = List(s.gyro_bias);

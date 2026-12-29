@@ -44,11 +44,21 @@
 //    "imu_noise_scale": default 10, "accel_noise_scale": the accelerometer's,
 //                       on top of it, default 1, "time_offset_s", "time_offset_sigma_s":
 //                       the camera's, if calibrated,
+//    "level_up": [x, y, z], optional: the direction in the IMU's axes that
+//                points up when the robot stands level (LevelCalibration.h).
+//                Default: as the left camera is mounted, unless that is left
+//                at zero. For starts in motion ("vio" only),
+//    "learn_level": default false: find "level_up" ("vio" only),
 //    "map_reuse": default true,
+//    "tracking_width": default 0: track on images at most this wide
+//                      (EstimatorOptions::tracking_width),
+//    "background": default true: tags and remembered views are looked for on
+//                  threads of their own (EstimatorOptions::Background),
 //    "disparity": {"offset_px", "slope_px": default 0, "offset_sigma_px",
 //                  "slope_sigma_px": how well they are known, default 0.7},
 //                  optional: learn what the stereo calibration is off by
-//                  (DisparityCalibrator), from this start,
+//                  (DisparityCalibrator), from this start. In pixels of the
+//                  camera's images, whatever the tracking width,
 //    "tags": {"size_m", "layout": WPILib field layout}, optional}
 namespace vio {
 
@@ -88,8 +98,13 @@ class LiveVio {
   //    "accelBias", "timeOffsetMs", "timeOffsetSigmaMs", "restarts",
   //    "onField", "fieldPoseId", "computeMs"}
   // The pose is the robot's, on the field if "onField": after a tag or
-  // SetFieldPose. Without a tag layout it is until then from where the robot
-  // started, level, facing x. "fieldPoseId" is the last one applied, 0 if none.
+  // SetFieldPose. The tag values are of the last image whose tags are known,
+  // with "background" an earlier one. Without a tag layout it is until then
+  // from where the robot started, level, facing x. "fieldPoseId" is the last
+  // one applied, 0 if none. With "learn_level" there is also
+  //   "level": {"ok", "problem", "up": for "level_up", "atRest", "seconds",
+  //             "spreadDeg", "progress": 0 to 1, "mountingDeg": from "up" to
+  //             where the camera's place has it, null if that is not set}
   // Throws std::exception for images of the wrong size.
   std::string Process(int64_t stamp_ns, const cv::Mat& left,
                       const cv::Mat& right);

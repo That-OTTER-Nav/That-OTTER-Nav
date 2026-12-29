@@ -31,6 +31,19 @@ export interface VioImuCalibration {
   positionSigmaMeters: number[] | null;
 }
 
+/** Which way is up on the robot, for starts in motion */
+export interface VioLevelCalibration {
+  /** The direction in the IMU's axes that points up when the robot stands level */
+  up: number[];
+  /** Found standing still, else while driving */
+  atRest: boolean;
+  seconds: number;
+  /** How far the robot tilted meanwhile (deg RMS) */
+  spreadDeg: number;
+  /** From what robotToCamera says (deg); null if that was not set */
+  mountingDeg: number | null;
+}
+
 export type VioMode = "CAMERAS_ONLY" | "CAMERAS_AND_IMU";
 
 export type VioImuSource = "ROBOT" | "THIS_DEVICE";
@@ -52,8 +65,11 @@ export interface VioSettings {
   tagSizeMeters: number;
   mapReuse: boolean;
   learnStereoError: boolean;
+  /** 0: the cameras' own size */
+  trackingWidth: number;
   stereo: VioStereoCalibration | null;
   imuCalibration: VioImuCalibration | null;
+  level: VioLevelCalibration | null;
 }
 
 export interface VioImuPreset {
@@ -83,7 +99,7 @@ export interface VioFrame {
   tagsUsed?: number;
   timeOffsetMs?: number;
   timeOffsetSigmaMs?: number;
-  /** Learned: what the stereo calibration is off by, in the middle of the image */
+  /** Learned: what the stereo calibration is off by, in the middle of the image; pixels of the camera's own size */
   disparityOffsetPx?: number;
   disparityOffsetSigmaPx?: number;
   /** The pose is on the field, not measured from where VIO started */
@@ -112,6 +128,13 @@ export interface VioImuProgress {
   /** Turning seen so far about the camera's pitch, yaw and roll axes (deg) */
   turnedDeg: number[];
   mount: VioMount;
+}
+
+export interface VioLevelProgress extends VioLevelCalibration {
+  ok: boolean;
+  problem: string;
+  /** 0 to 1 */
+  progress: number;
 }
 
 /** Sigmas are along x, y and z of the left camera, or of the IMU for "imu" */
@@ -168,7 +191,13 @@ export interface VioRecording {
   complete: boolean;
 }
 
-export type VioActivity = "OFF" | "RUNNING" | "STEREO_CALIBRATION" | "IMU_CALIBRATION" | "RIG_CALIBRATION";
+export type VioActivity =
+  | "OFF"
+  | "RUNNING"
+  | "STEREO_CALIBRATION"
+  | "IMU_CALIBRATION"
+  | "LEVEL_CALIBRATION"
+  | "RIG_CALIBRATION";
 
 /** "vio" on the websocket */
 export interface VioStatus {
@@ -185,6 +214,7 @@ export interface VioStatus {
   frame?: VioFrame;
   stereo?: VioStereoProgress;
   imu?: VioImuProgress;
+  level?: VioLevelProgress;
   rig?: VioRigProgress;
   recording?: VioRecordingProgress;
 }

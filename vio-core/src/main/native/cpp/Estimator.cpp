@@ -17,8 +17,10 @@
 
 #include "vio/Estimator.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <future>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
@@ -30,6 +32,8 @@ namespace {
 
 // Median feature motion (px per frame) below which the image is still
 constexpr double kStillFlow_px = 0.5;
+// Frames remembered for a late result; one that takes longer is dropped
+constexpr size_t kMaxSteps = 256;
 // ... and above which it surely moves, even if VO cannot tell how
 constexpr double kFastFlow_px = 5.0;
 // Whether a start was in motion is decided from the images this soon after it.
@@ -60,7 +64,7 @@ Estimator::Estimator(const EurocSensor& cam0, const EurocSensor& cam1,
                      const EstimatorOptions& options,
                      std::unique_ptr<TagLocalizer> tags)
     : options_(options),
-      rectifier_(cam0, cam1),
+      rectifier_(cam0, cam1, options.tracking_width),
       vo_(VoSetup(rectifier_, options.vo)),
       tags_(std::move(tags)),
       X_(rectifier_.bodyFromRectifiedLeft()),
@@ -121,6 +125,7 @@ bool Estimator::Start(int64_t t0_ns) {
 
 void Estimator::StartAt(int64_t t0_ns, const Pose& T_world_body,
                         const Vec3& velocity) {
+  Forget();
   start_ = previous_ = T_world_body;
   const Mat6 known = Mat6::Identity() * 1e-6;
   if (vio()) {
@@ -135,6 +140,7 @@ void Estimator::StartAt(int64_t t0_ns, const Pose& T_world_body,
 }
 
 void Estimator::OverrideStart(const Pose& T_world_body) {
+  Forget();
   if (vio()) {
     eskf_->Initialize(start_ns_, T_world_body, eskf_->velocity(),
                       eskf_->poseCovariance());
@@ -182,7 +188,8 @@ void Estimator::SetFieldPose(const Pose& T_field_body, double position_sigma,
     pose_filter_->Reset(target, cov);
     pose_filter_->MarkLocalized();
   }
-  if (map_) map_->Clear();  // its views are in the frame just left
+  ClearMap();  // its views are in the frame just left
+  Forget();
   previous_ = target;
   if (frame) {
     const FilterState s = state();
@@ -230,14 +237,7 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
   // The IMU first: it predicts the camera's motion for the tracker
   std::optional<Pose> predicted;
   if (vio()) {
-    const int64_t taken = eskf_->ImageTime(stamp_ns);
-    while (!imu_.empty() && imu_.front().timestamp_ns <= taken) {
-      if (imu_.front().timestamp_ns > start_ns_) still_.Add(imu_.front());
-      eskf_->Propagate(imu_.front());
-      if (window_) AddWindowImu(imu_.front());
-      imu_.pop_front();
-    }
-    eskf_->PropagateToImage(stamp_ns);
+    PropagateImu(stamp_ns);
     if (!first_) {
       predicted = Rigid(X_inv_ * previous_.inverse() * eskf_->pose() * X_);
     }
@@ -245,17 +245,50 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
   first_ = false;
   out.vo = vo_.Process(stamp_ns, left_, right_, predicted);
 
-  UpdateFromVo(stamp_ns, &out);
-  out.after_vo = state();
-  if (tags_) UpdateFromTags(stamp_ns, raw_left, &out);
-  // Not before a tag has placed the filter: its first absolute pose sets
-  // where it is on the field, and a remembered view only knows the start
-  // Nor while the tilt is being found: views would be remembered askew
-  if (finding_tilt_) {
-    finding_tilt_ =
-        eskf_->tiltSigma() > kTiltFound && stamp_ns - start_ns_ < kTiltWait_ns;
+  // Before MakeStep, which settles whether the start was in motion
+  std::optional<Pose> solved;
+  if (window_) {
+    const auto t_window = Clock::now();
+    solved = SolveWindow(eskf_->timestamp_ns(), out.vo, &out);
+    out.window_ms = MsSince(t_window);
   }
-  if (map_ && placed() && !finding_tilt_) UpdateFromMap(stamp_ns, &out);
+  Step step = MakeStep(stamp_ns, out.vo);
+  ApplyVo(step, &out);
+  if (window_) {
+    const auto t_window = Clock::now();
+    FollowWindow(out.vo, solved);
+    out.window_ms += MsSince(t_window);
+  }
+  out.after_vo = state();
+  double waited_ms = 0.0;
+  if (options_.background.on && (tags_ || map_)) {
+    Save(&step);
+    step.T_world_body = state().T_world_body;
+    steps_.push_back(std::move(step));
+    waited_ms = Collect(stamp_ns, &out);
+    UpdateFindingTilt(stamp_ns);
+    HandOut(stamp_ns, raw_left);
+  } else {
+    if (tags_) {
+      const auto t_tags = Clock::now();
+      step.tags = FindTags(stamp_ns, raw_left);
+      ApplyTags(&step, &out);
+      out.tag_ms = MsSince(t_tags);
+    }
+    // Not before a tag has placed the filter: its first absolute pose sets
+    // where it is on the field, and a remembered view only knows the start
+    UpdateFindingTilt(stamp_ns);
+    if (map_ && placed() && !finding_tilt_) {
+      const auto t_map = Clock::now();
+      step.map = map_->Process(stamp_ns, left_, right_, vo_.matcher(),
+                               Rigid(state().T_world_body * X_));
+      ApplyMap(&step, &out);
+      out.map_ms = MsSince(t_map);
+    }
+  }
+  // Readings that nothing goes back to
+  const uint64_t needed = steps_.empty() ? next_imu_ : steps_.front().next_imu;
+  for (; imu_base_ < needed; ++imu_base_) imu_.pop_front();
 
   const FilterState s = state();
   out.T_world_body = previous_ = s.T_world_body;
@@ -263,6 +296,7 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
   out.velocity = s.velocity;
   if (vio()) {
     out.covariance = eskf_->poseCovariance();
+    out.tilt_sigma = eskf_->tiltSigma();
     out.timestamp_ns = eskf_->timestamp_ns();
   } else {
     out.covariance =
@@ -271,59 +305,49 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
     out.timestamp_ns = stamp_ns;
   }
   out.placed = placed();
-  out.total_ms = MsSince(t_start);
+  out.total_ms = MsSince(t_start) - waited_ms;
   return out;
 }
 
-void Estimator::UpdateFromVo(int64_t stamp_ns, EstimatorFrame* out) {
-  const VoFrame& r = out->vo;
+void Estimator::PropagateImu(int64_t stamp_ns) {
+  const int64_t taken = eskf_->ImageTime(stamp_ns);
+  for (; next_imu_ - imu_base_ < imu_.size(); ++next_imu_) {
+    const ImuSample& s = imu_[next_imu_ - imu_base_];
+    if (s.timestamp_ns > taken) break;
+    if (next_imu_ >= next_still_) {
+      if (s.timestamp_ns > start_ns_) still_.Add(s);
+      if (window_) AddWindowImu(s);
+      next_still_ = next_imu_ + 1;
+    }
+    eskf_->Propagate(s);
+  }
+  eskf_->PropagateToImage(stamp_ns);
+}
+
+Estimator::Step Estimator::MakeStep(int64_t stamp_ns, const VoFrame& r) {
+  Step step;
+  step.stamp_ns = stamp_ns;
   if (!vio()) {
-    if (!pose_filter_ || r.first) return;
+    if (!pose_filter_ || r.first) return step;
     if (r.pnp_failed) {
       // Coast on the last motion, with much less confidence
-      pose_filter_->Predict(stamp_ns, last_motion_, last_cov_ * 100.0);
-      return;
+      step.motion = last_motion_;
+      step.covariance = last_cov_ * 100.0;
+      return step;
     }
-    last_motion_ = X_ * r.motion * X_inv_;
-    last_cov_ = Ad_X_ * r.motion_covariance * Ad_X_.transpose();
-    pose_filter_->Predict(stamp_ns, last_motion_, last_cov_);
-    return;
-  }
-  std::optional<Pose> solved;
-  if (window_) {
-    const auto t_window = Clock::now();
-    solved = SolveWindow(eskf_->timestamp_ns(), r, out);
-    out->window_ms = MsSince(t_window);
+    step.motion = last_motion_ = X_ * r.motion * X_inv_;
+    step.covariance = last_cov_ =
+        Ad_X_ * r.motion_covariance * Ad_X_.transpose();
+    return step;
   }
   const bool vo_blind = r.first || r.pnp_failed;
-  if (vo_blind) {
-    eskf_->ClonePose();  // coast on the IMU
-  } else {
-    const Pose motion = X_ * r.motion * X_inv_;
-    const Mat6 cov = Ad_X_ * r.motion_covariance * Ad_X_.transpose();
-    out->vo_update = eskf_->UpdateRelativePose(motion, cov);
+  if (!vo_blind) {
+    step.motion = X_ * r.motion * X_inv_;
+    step.covariance = Ad_X_ * r.motion_covariance * Ad_X_.transpose();
   }
-  if (check_start_) CheckMovingStart(stamp_ns, r);
-  if (window_ && !start_window_.empty()) {
-    InertialWindow::State s;
-    const Pose pose = eskf_->pose();
-    s.R = pose.linear();
-    s.p = pose.translation();
-    s.v = eskf_->velocity();
-    s.bg = eskf_->gyroBias();
-    s.ba = eskf_->accelBias();
-    InertialWindow::StartSigma sigma;
-    const auto largest = [this](int at) {
-      return std::sqrt(
-          eskf_->covariance().block<3, 3>(at, at).diagonal().maxCoeff());
-    };
-    sigma.tilt = std::fmax(eskf_->tiltSigma(), 1e-3);
-    sigma.speed = largest(3);
-    sigma.gyro_bias = largest(9);
-    sigma.accel_bias = largest(12);
-    window_->Start(s, sigma, start_window_);
-    window_starved_ = 0;
-    start_window_.clear();
+  if (check_start_ && ShowsMovingStart(stamp_ns, r)) {
+    step.moving_start = finding_tilt_ = true;
+    ClearMap();  // a view from before has the wrong tilt
   }
   // At rest, while VO is blind (sitting on the floor, most of the view is too
   // close for stereo): the tracked features do not move in the image, or the
@@ -332,31 +356,52 @@ void Estimator::UpdateFromVo(int64_t stamp_ns, EstimatorFrame* out) {
   // also moves them under a pixel.
   const bool image_still =
       r.median_flow_px >= 0.0 && r.median_flow_px < kStillFlow_px;
-  out->stationary = vo_blind && (image_still || still_.IsStationary());
-  if (out->stationary) eskf_->UpdateStationary(still_.meanGyro());
-  out->vo_nis = eskf_->lastNis();
-  if (window_) {
-    const Pose now = eskf_->pose();
-    if (r.first) {
-      tight_pose_ = now;
-    } else {
-      tight_pose_ = Rigid(tight_pose_ *
-                          (solved ? *solved : eskf_before_.inverse() * now));
-    }
-    eskf_before_ = now;
+  step.at_rest = image_still || still_.IsStationary();
+  if (vo_blind && step.at_rest) {
+    step.still_gyro = still_.meanGyro();
   }
+  return step;
+}
+
+void Estimator::ApplyVo(const Step& step, EstimatorFrame* out) {
+  if (!vio()) {
+    if (step.motion) {
+      pose_filter_->Predict(step.stamp_ns, *step.motion, step.covariance);
+    }
+    return;
+  }
+  UpdateResult result = UpdateResult::kApplied;
+  if (step.motion) {
+    result = eskf_->UpdateRelativePose(*step.motion, step.covariance);
+  } else {
+    eskf_->ClonePose();  // coast on the IMU
+  }
+  if (step.moving_start) {
+    const Eskf::Options& o = options_.imu;
+    if (options_.level_up) {
+      eskf_->SetUp(*options_.level_up, o.moving_start_robot_tilt);
+    } else {
+      eskf_->WidenTilt(o.moving_start_tilt);
+    }
+  }
+  if (step.still_gyro) eskf_->UpdateStationary(*step.still_gyro);
+  if (!out) return;
+  out->vo_update = result;
+  out->stationary = step.still_gyro.has_value();
+  out->at_rest = step.at_rest;
+  out->vo_nis = eskf_->lastNis();
 }
 
 void Estimator::AddWindowImu(const ImuSample& s) {
   if (!s.has_gyro || !s.has_accel) return;
   const double dt =
-      static_cast<double>(s.timestamp_ns - steps_until_ns_) * 1e-9;
-  if (has_imu_ && steps_until_ns_ > 0 && dt > 0.0) {
+      static_cast<double>(s.timestamp_ns - window_until_ns_) * 1e-9;
+  if (has_imu_ && window_until_ns_ > 0 && dt > 0.0) {
     // As the Eskf takes them: the mean of two readings between them
-    steps_.push_back({0.5 * (last_imu_.gyro + s.gyro),
-                      0.5 * (last_imu_.accel + s.accel), dt});
+    window_steps_.push_back({0.5 * (last_imu_.gyro + s.gyro),
+                             0.5 * (last_imu_.accel + s.accel), dt});
   }
-  if (dt > 0.0) steps_until_ns_ = s.timestamp_ns;
+  if (dt > 0.0) window_until_ns_ = s.timestamp_ns;
   last_imu_ = s;
   has_imu_ = true;
 }
@@ -364,15 +409,15 @@ void Estimator::AddWindowImu(const ImuSample& s) {
 std::optional<Pose> Estimator::SolveWindow(int64_t taken_ns, const VoFrame& vo,
                                            EstimatorFrame* out) {
   // Up to the image, holding the last reading
-  if (has_imu_ && taken_ns > steps_until_ns_) {
-    if (steps_until_ns_ > 0) {
-      steps_.push_back({last_imu_.gyro, last_imu_.accel,
-                        (taken_ns - steps_until_ns_) * 1e-9});
+  if (has_imu_ && taken_ns > window_until_ns_) {
+    if (window_until_ns_ > 0) {
+      window_steps_.push_back({last_imu_.gyro, last_imu_.accel,
+                               (taken_ns - window_until_ns_) * 1e-9});
     }
-    steps_until_ns_ = taken_ns;
+    window_until_ns_ = taken_ns;
   }
   std::vector<Preintegration::Step> steps;
-  std::swap(steps, steps_);
+  std::swap(steps, window_steps_);
   std::vector<InertialWindow::Sighting> sightings;
   const Features& f = vo_.features();
   const StereoMatches& m = vo_.matches();
@@ -407,44 +452,84 @@ std::optional<Pose> Estimator::SolveWindow(int64_t taken_ns, const VoFrame& vo,
   return std::nullopt;
 }
 
-void Estimator::CheckMovingStart(int64_t stamp_ns, const VoFrame& vo) {
+void Estimator::FollowWindow(const VoFrame& vo,
+                             const std::optional<Pose>& solved) {
+  if (!start_window_.empty()) {
+    InertialWindow::State s;
+    const Pose pose = eskf_->pose();
+    s.R = pose.linear();
+    s.p = pose.translation();
+    s.v = eskf_->velocity();
+    s.bg = eskf_->gyroBias();
+    s.ba = eskf_->accelBias();
+    InertialWindow::StartSigma sigma;
+    const auto largest = [this](int at) {
+      return std::sqrt(
+          eskf_->covariance().block<3, 3>(at, at).diagonal().maxCoeff());
+    };
+    sigma.tilt = std::fmax(eskf_->tiltSigma(), 1e-3);
+    sigma.speed = largest(3);
+    sigma.gyro_bias = largest(9);
+    sigma.accel_bias = largest(12);
+    window_->Start(s, sigma, start_window_);
+    window_starved_ = 0;
+    start_window_.clear();
+  }
+  const Pose now = eskf_->pose();
+  if (vo.first) {
+    tight_pose_ = now;
+  } else {
+    tight_pose_ =
+        Rigid(tight_pose_ * (solved ? *solved : eskf_before_.inverse() * now));
+  }
+  eskf_before_ = now;
+}
+
+bool Estimator::ShowsMovingStart(int64_t stamp_ns, const VoFrame& vo) {
   if (stamp_ns - start_ns_ > kStartCheck_ns) {
     check_start_ = false;
-    return;
+    return false;
   }
   const double dt = (stamp_ns - last_start_stamp_ns_) * 1e-9;
   last_start_stamp_ns_ = stamp_ns;
   // The image must move, whatever the speed says: at rest that is only noise
   // (up to 0.07 m/s in the simulated drives, but never 0.2 px)
-  if (vo.first || vo.median_flow_px < 0.0) return;
-  const Eskf::Options& o = options_.imu;
-  bool moving = false;
+  if (vo.first || vo.median_flow_px < 0.0) return false;
   if (vo.pnp_failed) {
     // Too fast for VO, or nothing to see
-    if (vo.median_flow_px < kFastFlow_px) return;
-    moving = true;
-  } else {
-    const Vec3 step = (X_ * vo.motion * X_inv_).translation();
-    moving = vo.median_flow_px > kStillFlow_px && dt > 0.0 &&
-             step.norm() / dt >= o.moving_start_speed;
+    if (vo.median_flow_px < kFastFlow_px) return false;
+    check_start_ = false;
+    return true;
   }
   check_start_ = false;
-  if (!moving) return;
-  if (options_.level_up) {
-    eskf_->SetUp(*options_.level_up, o.moving_start_robot_tilt);
-  } else {
-    eskf_->WidenTilt(o.moving_start_tilt);
-  }
-  finding_tilt_ = true;
+  const Vec3 step = (X_ * vo.motion * X_inv_).translation();
+  return vo.median_flow_px > kStillFlow_px && dt > 0.0 &&
+         step.norm() / dt >= options_.imu.moving_start_speed;
 }
 
-void Estimator::UpdateFromTags(int64_t stamp_ns, const cv::Mat& raw_left,
-                               EstimatorFrame* out) {
-  const auto t_tags = Clock::now();
-  TagUpdate& u = out->tags.emplace();
-  u.detections = tags_->Detect(raw_left);
-  u.result = tags_->Localize(stamp_ns, u.detections);
-  const TagLocalizer::Result& tr = u.result;
+// Until the tilt is known, views would be remembered askew
+void Estimator::UpdateFindingTilt(int64_t stamp_ns) {
+  if (!finding_tilt_) return;
+  finding_tilt_ =
+      eskf_->tiltSigma() > kTiltFound && stamp_ns - start_ns_ < kTiltWait_ns;
+}
+
+Estimator::Step::Tags Estimator::FindTags(int64_t stamp_ns,
+                                          const cv::Mat& raw_left) const {
+  const auto start = Clock::now();
+  Step::Tags t;
+  t.detections = tags_->Detect(raw_left);
+  t.result = tags_->Localize(stamp_ns, t.detections);
+  t.detect_ms = MsSince(start);
+  return t;
+}
+
+void Estimator::ApplyTags(Step* step, EstimatorFrame* out) {
+  Step::Tags& t = *step->tags;
+  TagUpdate u;
+  u.stamp_ns = step->stamp_ns;
+  u.detect_ms = t.detect_ms;
+  const TagLocalizer::Result& tr = t.result;
   // Yaw from the gyro where the tags pin it poorly. Not before the first full
   // pose, which has to place the filter on the field.
   const bool weak_yaw =
@@ -455,12 +540,11 @@ void Estimator::UpdateFromTags(int64_t stamp_ns, const cv::Mat& raw_left,
                         tr.known > 0 && weak_yaw && eskf_->localized();
   std::optional<PositionMeasurement> position;
   if (gyro_yaw) {
-    position =
-        tags_->LocalizePosition(stamp_ns, u.detections, eskf_->pose().linear());
+    position = tags_->LocalizePosition(step->stamp_ns, t.detections,
+                                       eskf_->pose().linear());
   }
-  out->tag_ms = MsSince(t_tags);
 
-  out->before_tags = state();
+  const FilterState before = state();
   u.outcome = tr.known ? tr.rejected : "";
   if (gyro_yaw) {
     u.kind = TagUpdate::Kind::kPosition;
@@ -478,25 +562,160 @@ void Estimator::UpdateFromTags(int64_t stamp_ns, const cv::Mat& raw_left,
     u.outcome = u.update == UpdateResult::kApplied    ? "applied"
                 : u.update == UpdateResult::kRejected ? "rejected"
                                                       : "relocalized";
-    // The filter's frame just moved
-    if (u.update == UpdateResult::kRelocalized && map_) map_->Clear();
+    // The filter's frame just moved, unless this is a repeat of that
+    if (u.update == UpdateResult::kRelocalized && !t.relocalized) {
+      t.relocalized = true;
+      ClearMap();
+    }
   }
+  if (t.reported) return;
+  t.reported = true;
   if (vio() && u.kind != TagUpdate::Kind::kNone) u.nis = eskf_->lastNis();
+  u.detections = t.detections;
+  u.result = tr;
+  out->before_tags = before;
   out->after_tags = state();
+  out->tags = std::move(u);
 }
 
-void Estimator::UpdateFromMap(int64_t stamp_ns, EstimatorFrame* out) {
-  const auto t_map = Clock::now();
-  const Pose body = vio() ? eskf_->pose() : pose_filter_->pose();
-  auto m =
-      map_->Process(stamp_ns, left_, right_, vo_.matcher(), Rigid(body * X_));
-  if (m) {
-    m->T_world_body = Rigid(m->T_world_body * X_inv_);
-    m->covariance = Ad_X_ * m->covariance * Ad_X_.transpose();
-    out->map_update =
-        vio() ? eskf_->UpdateFieldPose(*m) : pose_filter_->UpdateFieldPose(*m);
+void Estimator::ApplyMap(Step* step, EstimatorFrame* out) {
+  if (!step->map) return;
+  PoseMeasurement m = *step->map;
+  m.T_world_body = Rigid(m.T_world_body * X_inv_);
+  m.covariance = Ad_X_ * m.covariance * Ad_X_.transpose();
+  const UpdateResult result =
+      vio() ? eskf_->UpdateFieldPose(m) : pose_filter_->UpdateFieldPose(m);
+  if (step->map_reported) return;
+  step->map_reported = true;
+  out->map_update = result;
+}
+
+void Estimator::Save(Step* step) const {
+  step->eskf = eskf_;
+  step->pose_filter = pose_filter_;
+  step->next_imu = next_imu_;
+}
+
+double Estimator::Collect(int64_t stamp_ns, EstimatorFrame* out) {
+  double waited_ms = 0.0;
+  const auto ready = [&](auto& job, double pretend_ms) {
+    if (!job.result.valid()) return false;
+    if (pretend_ms <= 0.0) {
+      return job.result.wait_for(std::chrono::seconds(0)) ==
+             std::future_status::ready;
+    }
+    if (stamp_ns < job.stamp_ns + static_cast<int64_t>(pretend_ms * 1e6)) {
+      return false;
+    }
+    const auto start = Clock::now();
+    job.result.wait();
+    waited_ms += MsSince(start);
+    return true;
+  };
+  const Step* first = nullptr;
+  if (ready(tag_job_, options_.background.tags_ms)) {
+    Step::Tags tags = tag_job_.result.get();
+    Step* step = tag_job_.stale ? nullptr : FindStep(tag_job_.stamp_ns);
+    if (step) {
+      step->tags = std::move(tags);
+      first = step;
+    }
   }
-  out->map_ms = MsSince(t_map);
+  std::optional<KeyframeMap::Keyframe> view;
+  if (ready(map_job_, options_.background.map_ms)) {
+    KeyframeMap::Found found = map_job_.result.get();
+    Step* step = map_job_.stale ? nullptr : FindStep(map_job_.stamp_ns);
+    if (step) {
+      view = std::move(found.view);
+      if (found.measurement) {
+        step->map = std::move(found.measurement);
+        if (!first || step->stamp_ns < first->stamp_ns) first = step;
+      }
+    }
+  }
+  if (first) {
+    const auto start = Clock::now();
+    size_t i = 0;
+    while (&steps_[i] != first) ++i;
+    Rerun(i, out);
+    out->rerun_ms = MsSince(start);
+  }
+  // At the pose the frame has now. Not if the filter's frame moved just now.
+  if (view && !map_job_.stale) {
+    map_->Add(std::move(*view),
+              Rigid(FindStep(map_job_.stamp_ns)->T_world_body * X_));
+  }
+  // Frames that nothing is being looked for in, except this one
+  const auto oldest = [&](const auto& job) {
+    return job.result.valid() && !job.stale ? job.stamp_ns : stamp_ns;
+  };
+  const int64_t keep = std::min(oldest(tag_job_), oldest(map_job_));
+  while (steps_.size() > 1 &&
+         (steps_.front().stamp_ns < keep || steps_.size() > kMaxSteps)) {
+    steps_.pop_front();
+  }
+  return waited_ms;
+}
+
+void Estimator::HandOut(int64_t stamp_ns, const cv::Mat& raw_left) {
+  if (tags_ && !tag_job_.result.valid()) {
+    // A copy: the caller's image may be gone before the thread is done
+    tag_job_ = {std::async(std::launch::async,
+                           [this, stamp_ns, image = raw_left.clone()] {
+                             return FindTags(stamp_ns, image);
+                           }),
+                stamp_ns, false};
+  }
+  if (!map_ || !placed() || finding_tilt_ || map_job_.result.valid()) return;
+  auto job = map_->Plan(stamp_ns, Rigid(state().T_world_body * X_));
+  if (!job) return;
+  // The rectifier writes the next frame into new images, except where it
+  // passes the caller's through
+  const bool own = left_.data != raw_left.data;
+  map_job_ = {
+      std::async(std::launch::async,
+                 [this, job = std::move(*job), matcher = vo_.matcher(),
+                  left = own ? std::move(left_) : left_.clone(),
+                  right = own ? std::move(right_) : right_.clone()]() mutable {
+                   return map_->Run(job, left, right, matcher);
+                 }),
+      stamp_ns, false};
+}
+
+void Estimator::Rerun(size_t first, EstimatorFrame* out) {
+  eskf_ = steps_[first].eskf;
+  pose_filter_ = steps_[first].pose_filter;
+  next_imu_ = steps_[first].next_imu;
+  for (size_t i = first; i < steps_.size(); ++i) {
+    Step& step = steps_[i];
+    if (i > first) {
+      if (vio()) PropagateImu(step.stamp_ns);
+      ApplyVo(step, nullptr);
+      Save(&step);
+    }
+    if (step.tags) ApplyTags(&step, out);
+    if (step.map) ApplyMap(&step, out);
+    step.T_world_body = state().T_world_body;
+  }
+}
+
+Estimator::Step* Estimator::FindStep(int64_t stamp_ns) {
+  for (Step& s : steps_) {
+    if (s.stamp_ns == stamp_ns) return &s;
+  }
+  return nullptr;
+}
+
+void Estimator::ClearMap() {
+  if (!map_) return;
+  map_->Clear();
+  map_job_.stale = true;
+  for (Step& s : steps_) s.map.reset();
+}
+
+void Estimator::Forget() {
+  steps_.clear();
+  tag_job_.stale = map_job_.stale = true;
 }
 
 }  // namespace vio

@@ -159,6 +159,7 @@ task generateVendorJson() {
     def read = photonlibFileInput.text
             .replace('${photon_version}', pubVersion)
             .replace('${frc_year}', frcYear)
+            .replace('${release_maven_url}', releaseMavenURL)
     photonlibFileOutput.text = read
 
     outputs.upToDateWhen { false }

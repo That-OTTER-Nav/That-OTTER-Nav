@@ -82,7 +82,7 @@ public class VioManager {
     /** Robots are switched off without warning, so what is learned is saved while driving. */
     private static final long KEEP_LEARNED_NANOS = 10_000_000_000L;
 
-    /** px. A careful calibration is not this far off: something has moved. */
+    /** px of the camera's own size. A careful calibration is not this far off: something moved. */
     private static final double MOVED_CAMERAS = 2.0;
 
     public enum Activity {
@@ -90,6 +90,8 @@ public class VioManager {
         RUNNING,
         STEREO_CALIBRATION,
         IMU_CALIBRATION,
+        /** Which way is up on the robot: {@link VioSettings.LevelCalibration}. */
+        LEVEL_CALIBRATION,
         /** Both at once, and the IMU's distance from the camera: {@link RigCalibration}. */
         RIG_CALIBRATION;
 
@@ -146,6 +148,7 @@ public class VioManager {
     private Size imageSize;
     private boolean snapshotWanted = false;
     private JsonNode imuResult;
+    private JsonNode levelResult;
     private long lastSolve = 0;
     // The calibration the estimator runs on, which what it learns belongs to
     private VioSettings.StereoCalibration stereoInUse;
@@ -231,6 +234,8 @@ public class VioManager {
             s.stereo = old.stereo;
             if (!s.learnStereoError && s.stereo != null) s.stereo.learned = null;
             s.imuCalibration = old.imuCalibration;
+            s.level = old.level;
+            s.dropStaleLevel(old);
             boolean camerasChanged =
                     !s.leftCamera.equals(old.leftCamera) || !s.rightCamera.equals(old.rightCamera);
             save(s);
@@ -315,8 +320,46 @@ public class VioManager {
             result.rotationSigmaDeg = imuResult.get("rotationSigmaDeg").asDouble();
             result.residualDegPerSec = imuResult.get("residualDegPerSec").asDouble();
             var s = settings();
+            var before = VioSettings.imuOf(s);
             s.imuCalibration = result;
             s.imuToCamera.setRotation(rotation(imuResult.get("rotation")));
+            s.dropStaleLevel(before);
+            save(s);
+            setActivity(s.enabled ? Activity.RUNNING : Activity.OFF);
+            return result;
+        }
+    }
+
+    /** Finds which way is up, while the robot stands on a level floor or drives on it. */
+    public void startLevelCalibration() {
+        synchronized (lock) {
+            requireCameras();
+            var s = settings();
+            if (s.mode != VioSettings.Mode.CAMERAS_AND_IMU) {
+                throw new IllegalStateException("The level calibration needs an IMU.");
+            }
+            var problem = stereoProblem(s);
+            if (problem != null) throw new IllegalStateException(problem);
+            setActivity(Activity.LEVEL_CALIBRATION);
+        }
+    }
+
+    public VioSettings.LevelCalibration finishLevelCalibration() {
+        synchronized (lock) {
+            require(Activity.LEVEL_CALIBRATION);
+            if (levelResult == null || !levelResult.get("ok").asBoolean()) {
+                throw new IllegalStateException(
+                        levelResult == null ? "There is no result yet." : levelResult.get("problem").asText());
+            }
+            var result = new VioSettings.LevelCalibration();
+            for (int i = 0; i < 3; i++) result.up[i] = levelResult.get("up").get(i).asDouble();
+            result.atRest = levelResult.get("atRest").asBoolean();
+            result.seconds = levelResult.get("seconds").asDouble();
+            result.spreadDeg = levelResult.get("spreadDeg").asDouble();
+            var mounting = levelResult.get("mountingDeg");
+            result.mountingDeg = mounting.isNull() ? null : mounting.asDouble();
+            var s = settings();
+            s.level = result;
             save(s);
             setActivity(s.enabled ? Activity.RUNNING : Activity.OFF);
             return result;
@@ -353,7 +396,9 @@ public class VioManager {
             require(Activity.RIG_CALIBRATION);
             if (rigCalibration == null) throw new IllegalStateException("There is no result yet.");
             var s = settings();
+            var before = VioSettings.imuOf(s);
             rigCalibration.apply(s);
+            s.dropStaleLevel(before);
             save(s);
             setActivity(s.enabled ? Activity.RUNNING : Activity.OFF);
         }
@@ -611,6 +656,7 @@ public class VioManager {
         imageSize = null;
         snapshotWanted = false;
         imuResult = null;
+        levelResult = null;
         error = null;
         failedAt = 0;
         lastFrame = null;
@@ -791,6 +837,16 @@ public class VioManager {
                 imuCalibration.process(stamp, left.gray.nativeObj, right.gray.nativeObj);
                 if (MathUtils.wpiNanoTime() - lastSolve > SOLVE_PERIOD_NANOS) solveImu();
             }
+            case LEVEL_CALIBRATION -> {
+                if (vio == null) {
+                    var s = settings();
+                    checkStereo(s);
+                    vio = new LiveVio(VioConfigJson.write(VioConfigJson.level(s, leftLens, rightLens)));
+                }
+                var result =
+                        VioConfigJson.read(vio.process(stamp, left.gray.nativeObj, right.gray.nativeObj));
+                if (result.has("level")) levelResult = result.get("level");
+            }
             case RIG_CALIBRATION -> {
                 if (rigCalibration == null) {
                     rigCalibration = new RigCalibration(settings(), board, leftLens, rightLens, imageSize);
@@ -919,6 +975,9 @@ public class VioManager {
             }
             if (activity == Activity.RIG_CALIBRATION && rigCalibration != null) {
                 out.put("rig", rigCalibration.status());
+            }
+            if (activity == Activity.LEVEL_CALIBRATION && levelResult != null) {
+                out.put("level", VioConfigJson.toMap(levelResult));
             }
             if (activity == Activity.IMU_CALIBRATION && imuResult != null) {
                 var c = VioConfigJson.toMap(imuResult);

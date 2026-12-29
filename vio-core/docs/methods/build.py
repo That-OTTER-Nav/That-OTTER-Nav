@@ -258,9 +258,41 @@ on the Orange Pi 5 must be measured on the board.</p>
     b.append("<h2>8. Slower computers</h2>")
     b.append("""<p>With frames skipped as a slow computer would, tagged accuracy held: 0.112 m using every frame, 0.108 m at 70 ms per frame and 0.106 m at 120 ms, where more than half
 the frames are skipped. These recordings are slower than a robot, so this says the filter copes with gaps, not that 120 ms is enough. Results were measured before the
-final time-offset rules.</p>""")
+final time-offset rules.</p>
+<h3>Tags and familiar views, looked for beside VIO</h3>
+<p><b>Symptom.</b> Looking for tags took about 37 of the 47 ms per 1280×816 frame on a desktop, and the pose waited for it. <b>Change.</b> Tags and familiar views are now looked for
+on separate threads, so their results come in a few frames late. The filter keeps its state for those frames. It goes back to the frame the tag was seen in, applies it there, and runs the later
+IMU readings and camera motions again. Nothing is approximated, and a pose already given never changes.</p>""")
+    b.append(table(["Frames searched for tags", "Applied on time (m)", "Applied late (m)"], [
+        ["Every one; 1 frame late", "0.101", "0.102"], ["Every 3rd; 150 ms late", "0.119", "0.121"], ["Every 5th; 250 ms late", "0.115", "0.119"]], (1, 2)))
+    b.append("""<p class="note">Geometric mean over the seven recordings with tags, without familiar views. Late costs at most 4 mm on any of them. The rise with fewer frames is almost all
+from <i>bf</i> (0.23 to 0.44 m), which jumps between those values with any small change, such as another corner threshold; its median error stays at 0.08 m.</p>
+<h3>The size of the images VIO tracks on</h3>
+<p><b>Symptom.</b> With tags out of the way, preparing and matching 1280×816 images was the largest cost. <b>Change.</b> VIO can track on a smaller image, while tags are still looked for in the full one.
+Features without a left-right match are searched for along the row every fifth frame, not every frame, unless fewer than 90 have a match.</p>""")
+    b.append(table(["Tracking image", "Error (m)", "Time per frame, V1_02 (ms)"], [
+        ["1280×816, row search every frame", "0.074", "12.2"], ["1280×816", "0.076", "10.3"], ["960×612", "0.056", "7.2"], ["800×510", "0.036", "6.4"],
+        ["640×408", "0.036", "5.9"], ["480×306", "0.036", "4.9"], ["320×204", "0.052", "not timed"]], (1, 2)))
+    b.append("""<p class="note">Geometric mean over eight EuRoC recordings enlarged to 1280×816. Full size lost track in the fast V1_03 (2.7 m).</p>
+<p><b>Decision.</b> The server tracks at 640 wide by default; narrower cameras keep their size. On the original 752×480 recordings, 640 gave 0.061 m against 0.071 m (11 EuRoC)
+and 0.113 m against 0.164 m (4 PennCOSYVIO with tags). Three recordings make most of that difference; on the others the two sizes are about equal.</p>
+<p><b>Tried and left out: cropping.</b> Rectification already leaves only the view both cameras share at a distance. Removing the strip that only one sees up close (3 % of the image at 2 m)
+changed nothing measurable. Keeping only the middle 85 % or 70 %, for more detail in as many pixels, lost track 1.6 to 3.5 times as often. All figures: devTools/bench/SPEED.md.</p>""")
 
-    b.append("<h2>9. Earlier decisions</h2><p>Made before this round, with the evidence recorded at the time. Details: PHASE3_STATUS.md and devTools/bench/ABLATION.md.</p>")
+    b.append("<h2>9. Starting while the robot moves</h2>")
+    b.append("""<p><b>Symptom.</b> VIO takes "down" from the accelerometer over the 0.2 s before it starts. If it restarts during a match, the robot's own acceleration is in those readings too:
+"down" was up to 16° off in recordings that start in motion. The filter trusted it to about 0.6° and blamed the rest on the accelerometer.</p>
+<p><b>Change.</b> If the images of the first 150 ms show motion, "down" is trusted less, and the images correct it. If it was learned beforehand, the learned one is used instead.</p>""")
+    b.append(table(["124 real clips of 10 s; known at the start", "Median error after 10 s, before (cm)", "With the change (cm)"], [
+        ["Nothing", "14.0", "9.6"], ["\u201cDown\u201d, exactly", "6.8", "7.3"], ["\u201cDown\u201d, 2° off", "8.0", "7.8; 7.2 if trusted to 3°"]], (1, 2)))
+    b.append("""<p class="note">"Down" came from the ground truth in the last two rows, because nothing in these recordings drives on a floor.</p>
+<p><b>Decision.</b> Knowing "down" helps more than finding it on the way, so there is now a <b>level calibration</b>, done before a match and saved. It takes the filter's own idea of up,
+from 3 s of standing still or the mean of 20 s of driving. Standing still is preferred: the accelerometer then shows only gravity. A robot that tilts by more than 3° (RMS) is refused, as it is probably being carried.
+The result is dropped when the IMU changes or moves.</p>
+<p><b>Check.</b> Against the ground truth of real recordings, "up" was 0.3° off standing still (median; worst 1.0°, 12 windows) and 0.6° off while moving (worst 3.2°, 53 windows).
+That is why a start in motion trusts it to 3°, not less. A sloping floor would go unnoticed. It has not been tried on a robot yet.</p>""")
+
+    b.append("<h2>10. Earlier decisions</h2><p>Made before this round, with the evidence recorded at the time. Details: PHASE3_STATUS.md and devTools/bench/ABLATION.md.</p>")
     b.append(table(["Method", "What led to it", "Effect measured then"], [
         ["Treat gyro and accelerometer as 10× noisier than the datasheet", "Shaking on the drone measured about 12× the datasheet's gyro noise. With datasheet values, good camera motions were rejected.", "Better on 9 of 10 recordings. With measured FRC vibration added, 1× and 10× agree."],
         ["Recognise places seen before", "Idea from ORB-SLAM3", "Error to 41% of the baseline; the largest gain. Assumes the scene stays put."],
@@ -274,7 +306,7 @@ final time-offset rules.</p>""")
         ["Not used: bundle adjustment", "Helps the original project on KITTI", "Worse on 15 recordings, better on 4, and slower"],
     ]))
 
-    b.append("<h2>10. Every setting in one place</h2>")
+    b.append("<h2>11. Every setting in one place</h2>")
     b.append(table(["Setting", "Value", "Basis"], [
         ["Tag placement error", "1 cm, 1°", "Plausible, then screened; 2 cm and 2° scored the same"],
         ["Tag corner noise", "at least 0.5 px", "Raised to the fit's own misfit when that is larger"],
@@ -288,11 +320,14 @@ final time-offset rules.</p>""")
         ["Counts as moving", "0.1 rad/s or 0.1 m/s", "Judgement"],
         ["Turn-rate averaging for the offset", "20 ms", "Judgement"],
         ["Levelling window", "0.2 s", "Earlier choice, now only past readings"],
+        ["Start counts as in motion", "0.1 m/s and 0.5 px in the first 150 ms", "Above what images at rest showed in simulation"],
+        ["Trust in \u201cdown\u201d after such a start", "0.2 rad; 0.05 rad if learned or from the mounting", "Chosen on 34 simulated clips, checked on 42 others and the real ones"],
+        ["Level calibration", "3 s at rest or 20 s driving, at most 3° RMS of tilting", "Judgement"],
         ["Starting speed uncertainty", "2 m/s", "An accelerometer can't measure speed"],
         ["Gyro and accelerometer noise", "10× datasheet", "Measured drone vibration"],
     ]))
 
-    b.append("<h2>11. Without tags, and what is still open</h2>")
+    b.append("<h2>12. Without tags, and what is still open</h2>")
 
     def avg(k, group):
         return mean(ate[k][s] for s in group)

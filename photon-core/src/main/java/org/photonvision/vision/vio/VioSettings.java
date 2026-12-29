@@ -103,11 +103,52 @@ public class VioSettings {
     /** Learn while driving what the stereo calibration is off by, and keep it for the next start. */
     public boolean learnStereoError = true;
 
+    /**
+     * VIO follows its features in images at most this wide, shrunk in proportion; 0: the cameras' own
+     * size. AprilTags are always looked for in the full image. Why 640: devTools/bench/SPEED.md.
+     */
+    public int trackingWidth = 640;
+
     /** Null until calibrated. */
     public StereoCalibration stereo = null;
 
     /** Null until calibrated; {@link #imuToCamera}'s rotation then came from it. */
     public ImuCalibration imuCalibration = null;
+
+    /**
+     * Null until calibrated: up is then as {@link #robotToCamera} has it. It is in the IMU's axes, so
+     * it goes when the IMU does ({@link #dropStaleLevel}).
+     */
+    public LevelCalibration level = null;
+
+    /** Turned by more than this, the IMU or the camera has been moved (deg). */
+    private static final double MOVED_DEG = 2;
+
+    /** What {@link #dropStaleLevel} compares with, as it is now. */
+    static VioSettings imuOf(VioSettings s) {
+        var out = new VioSettings();
+        out.imuPreset = s.imuPreset;
+        out.imuSource = s.imuSource;
+        out.imuTopic = s.imuTopic;
+        out.imuToCamera = new Mount(s.imuToCamera.toTransform());
+        return out;
+    }
+
+    /** Forgets {@link #level} if it was found with another IMU, or one that sat differently. */
+    void dropStaleLevel(VioSettings before) {
+        double turned =
+                imuToCamera
+                        .toTransform()
+                        .getRotation()
+                        .minus(before.imuToCamera.toTransform().getRotation())
+                        .getAngle();
+        if (!imuPreset.equals(before.imuPreset)
+                || imuSource != before.imuSource
+                || !imuTopic.equals(before.imuTopic)
+                || Math.toDegrees(turned) > MOVED_DEG) {
+            level = null;
+        }
+    }
 
     /** How the right camera sits next to the left one. */
     public static class StereoCalibration {
@@ -135,13 +176,29 @@ public class VioSettings {
     }
 
     /**
-     * By how much the distances between matching points (px, along the row) are off, from errors in
-     * the angle between the cameras, the image centers and the focal lengths. Found while driving.
+     * By how much the distances between matching points (along the row) are off, from errors in the
+     * angle between the cameras, the image centers and the focal lengths. Found while driving. In
+     * pixels of the camera's own size, whatever {@link #trackingWidth} is.
      *
      * @param offset in the middle of the image
      * @param slope its change over one focal length to the right
      */
     public record LearnedError(double offset, double offsetSigma, double slope, double slopeSigma) {}
+
+    /** Which way is up on the robot, so that VIO can start while it drives. */
+    public static class LevelCalibration {
+        /** The direction in the IMU's axes that points up when the robot stands level. */
+        public double[] up = {0, 0, 1};
+
+        /** Found standing still, else while driving. */
+        public boolean atRest;
+
+        /** How long that took (s), and how far the robot tilted meanwhile (deg RMS). */
+        public double seconds, spreadDeg;
+
+        /** From what {@link #robotToCamera} says (deg); null if that was not set. */
+        public Double mountingDeg = null;
+    }
 
     /** The result of the camera-to-IMU calibration that is not in {@link #imuToCamera}. */
     public static class ImuCalibration {

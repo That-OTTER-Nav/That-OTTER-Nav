@@ -391,6 +391,78 @@ TEST(LiveVioTest, LearnsWhatTheCalibrationIsOffByAndStartsFromIt) {
   EXPECT_EQ(next.at("disparitySlopePx"), learned.at("disparitySlopePx"));
   EXPECT_NEAR(next.at("disparityOffsetSigmaPx").get<double>(), 0.2, 1e-9);
   EXPECT_EQ(next.at("disparityPairs").get<int>(), 0);
+
+  // The same on images shrunk for tracking: in and out it stays in pixels of
+  // the camera's own
+  config["tracking_width"] = robot.rig.camera.width / 2;
+  const wpi::json small = run(config, 1);
+  for (const char* key : {"disparityOffsetPx", "disparitySlopePx",
+                          "disparityOffsetSigmaPx", "disparitySlopeSigmaPx"}) {
+    EXPECT_NEAR(small.at(key).get<double>(), next.at(key).get<double>(), 1e-9)
+        << key;
+  }
+  // Fewer pixels say less, so here the start must not hold it back
+  config["disparity"] = {{"offset_sigma_px", 1.4}, {"slope_sigma_px", 1.4}};
+  const wpi::json shrunk = run(config, 240);
+  const double error = shrunk.at("disparityOffsetPx").get<double>() - 0.5;
+  EXPECT_LT(std::abs(error), 0.25);
+  EXPECT_LT(std::abs(error),
+            shrunk.at("disparityOffsetSigmaPx").get<double>());
+}
+
+// Learned standing still, then used by one that starts while it drives
+TEST(LiveVioTest, LearnsWhichWayIsUp) {
+  const Robot robot;
+  const Vec3 truth = robot.T_robot_imu.linear().transpose() * Vec3::UnitZ();
+  wpi::json config = robot.Config("vio");
+  config["learn_level"] = true;
+  LiveVio learn(config.dump());
+  Pose stand = Pose::Identity();
+  stand.translation() = Vec3(0, 0, 0.6);
+  const cv::Mat left = robot.rig.Render(robot.room, stand, false);
+  const cv::Mat right = robot.rig.Render(robot.room, stand, true);
+  ImuSample s;
+  s.has_gyro = s.has_accel = true;
+  s.accel = SpecificForce(robot.T_robot_imu.linear(), Vec3::Zero());
+  int imu = 0;
+  wpi::json level;
+  for (int k = 0; k < 100; ++k) {
+    const double t = 0.3 + k / kFps;
+    for (; imu / 400.0 <= t; ++imu) {
+      s.timestamp_ns = Ns(imu / 400.0);
+      learn.AddImu(s);
+    }
+    level = wpi::json::parse(learn.Process(Ns(t), left, right)).at("level");
+    if (k == 30) {
+      EXPECT_FALSE(level.at("ok").get<bool>());
+    }
+  }
+  ASSERT_TRUE(level.at("ok").get<bool>()) << level.dump();
+  EXPECT_TRUE(level.at("atRest").get<bool>());
+  EXPECT_LT(level.at("mountingDeg").get<double>(), 0.2);
+  const auto up = level.at("up").get<std::vector<double>>();
+  EXPECT_LT((Vec3(up[0], up[1], up[2]) - truth).norm(), 0.003);
+
+  config = robot.Config("vio");
+  config["level_up"] = level.at("up");
+  LiveVio live(config.dump());
+  imu = 0;
+  wpi::json last;
+  for (int k = 0; k < 10; ++k) {
+    const double t = 0.3 + k / kFps;
+    for (; imu / 400.0 <= t; ++imu) live.AddImu(robot.Imu(imu / 400.0));
+    last = wpi::json::parse(live.Process(
+        Ns(t), robot.rig.Render(robot.room, robot.path.At(t), false),
+        robot.rig.Render(robot.room, robot.path.At(t), true)));
+  }
+  EXPECT_FALSE(last.contains("level"));
+  const Vec3 seen = PoseOf(last).linear().transpose() * Vec3::UnitZ();
+  const Vec3 is =
+      robot.path.At(0.3 + 9 / kFps).linear().transpose() * Vec3::UnitZ();
+  EXPECT_LT((seen - is).norm(), 0.04);
+
+  config["level_up"] = std::vector<double>{0, 0, 0};
+  EXPECT_THROW(LiveVio(config.dump()), std::exception);
 }
 
 TEST(LiveVioTest, RefusesWhatCannotWork) {

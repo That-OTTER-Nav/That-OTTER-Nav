@@ -292,6 +292,67 @@ TEST(StereoRectifierTest, RectifiesAConvergedDistortedPair) {
   EXPECT_EQ(lo.size(), img.size());
 }
 
+// A smaller pair shows the same picture, and its camera sees along the same
+// rays
+TEST(StereoRectifierTest, ShrinksThePairAndItsCamera) {
+  const StereoCamera camera{500.0, 500.0, 376.0, 240.0, 0.1, 752, 480};
+  cv::Mat img(camera.height, camera.width, CV_8UC1);
+  for (int y = 0; y < img.rows; ++y) {
+    for (int x = 0; x < img.cols; ++x) {
+      img.at<uint8_t>(y, x) = cv::saturate_cast<uint8_t>(
+          128 + 60 * std::sin(x * 0.03) + 60 * std::cos(y * 0.04));
+    }
+  }
+  for (const std::string kind : {"rectified", "distorted", "fisheye"}) {
+    EurocSensor left = Camera(camera, Pose::Identity());
+    if (kind == "distorted") left.distortion_coefficients = {-0.1, 0.01, 0, 0};
+    if (kind == "fisheye") {
+      left.distortion_model = "equidistant";
+      left.distortion_coefficients = {0.0035, 0.0007, -0.0021, 0.0002};
+    }
+    EurocSensor right = left;
+    right.T_BS.translation() = Vec3(0.1, 0, 0);
+    const StereoRectifier full(left, right);
+    const StereoCamera& f = full.camera();
+    cv::Mat lf, rf;
+    full.Rectify(img, img, lf, rf);
+    // 3/4, half, less than bilinear can do in one step, and an odd size
+    for (const int width : {564, 376, 250, 188, 501}) {
+      SCOPED_TRACE(kind + " " + std::to_string(width));
+      const StereoRectifier small(left, right, width);
+      const StereoCamera& s = small.camera();
+      EXPECT_EQ(small.passthrough(), kind == "rectified");
+      EXPECT_EQ(s.width, width);
+      EXPECT_EQ(s.height, std::lround(480.0 * width / 752));
+      EXPECT_DOUBLE_EQ(s.baseline, f.baseline);
+      EXPECT_TRUE(
+          small.bodyFromRectifiedLeft().isApprox(full.bodyFromRectifiedLeft()));
+      cv::Mat ls, rs;
+      small.Rectify(img, img, ls, rs);
+      ASSERT_EQ(ls.size(), cv::Size(s.width, s.height));
+      ASSERT_EQ(rs.size(), ls.size());
+      // Away from the border, which the rectified image lacks in part
+      for (int y = s.height / 6; y < s.height * 5 / 6; y += 7) {
+        for (int x = s.width / 6; x < s.width * 5 / 6; x += 7) {
+          // The same ray in the full image
+          const cv::Point2f p(
+              static_cast<float>((x - s.cx) / s.fx * f.fx + f.cx),
+              static_cast<float>((y - s.cy) / s.fy * f.fy + f.cy));
+          cv::Mat there;
+          cv::getRectSubPix(lf, cv::Size(1, 1), p, there);
+          EXPECT_NEAR(ls.at<uint8_t>(y, x), there.at<uint8_t>(0, 0), 2.5);
+          cv::getRectSubPix(rf, cv::Size(1, 1), p, there);
+          EXPECT_NEAR(rs.at<uint8_t>(y, x), there.at<uint8_t>(0, 0), 2.5);
+        }
+      }
+    }
+    // Never larger than the camera's own
+    EXPECT_EQ(StereoRectifier(left, right, 1280).camera().width, 752);
+    EXPECT_THROW(StereoRectifier(left, right, 20), std::invalid_argument);
+    EXPECT_THROW(StereoRectifier(left, right, -1), std::invalid_argument);
+  }
+}
+
 TEST(StereoRectifierTest, KeepsAFisheyeLensFocalLength) {
   // TUM-VI's 512x512 equidistant cameras (190 px focal, ~190 deg view)
   EurocSensor left;
