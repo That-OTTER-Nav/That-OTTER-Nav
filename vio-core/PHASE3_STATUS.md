@@ -317,3 +317,56 @@ Findings from the sweep:
 2. **Noise numbers:** decided: SystemCore stays simulated until real measurements exist; its preset's fields get replaced in place with `kind: measured` provenance once Allan variance data from real units comes in. The ADIS16448 figures are now verified against EuRoC's `sensor.yaml`. The other chip-datasheet densities still need checking against the PDFs.
 3. **Step 3 datasets:** downloaded to `F:\vio-data` (74 GB on disk with the unpacked copies): all 11 EuRoC sequences (11.7 GB of ASL zips, 30 GB on disk) and KITTI odometry grayscale with calibration and poses (23.17 GB zip, 44 GB on disk; CC BY-NC-SA 3.0, benchmarks only). The zips in `download/` (35 GB) can be deleted once unpacked, but a rerun of fetch_datasets.py would then download them again.
 4. **Step 9 (RK3588S optimization)** is deferred until there's a baseline and a profile.
+
+## Starting while moving
+
+Added 2026-12-28. VIO finds "down" from the accelerometer over its first 0.2 s, which is wrong by the robot's own acceleration if it is moving then: by up to 16° in the recordings below. It used to trust that to about 0.6° and then blamed the accelerometer for the rest.
+
+Now, if the first images (within 150 ms) show motion, it starts over with "down":
+
+- **On a robot:** as the level calibration found it ([below](#level-calibration)), or without one as the left camera is mounted, to 0.05 rad. (`--robot` or `--level-up` in `vioReplay`.)
+- **Otherwise:** as the accelerometer says, but only to 0.2 rad. The images then correct it.
+
+If the first images show no motion, nothing changes.
+
+| RMS position error, cm (median / mean / worst) | Before | Now | Now, on a robot |
+|---|---:|---:|---:|
+| 34 simulated clips of 8 s, used to choose the settings | 6.0 / 11.3 / 62.5 | 6.6 / 13.0 / 106.8 | **5.3 / 10.5 / 57.9** |
+| 42 others | 9.7 / 15.0 / 70.8 | 8.9 / 14.9 / 90.3 | **8.9 / 12.0 / 55.5** |
+| 16 recordings on a person's head ([QUESTNAV.md](../devTools/bench/QUESTNAV.md)) | 8.5 / 12.0 / 49.0 | 7.1 / 8.2 / 21.7 | does not apply |
+
+- **On a robot the error is 11% smaller** per clip (geometric mean) in both simulated groups. Starting at the true pose and speed would give 12%, so little is left to gain. Not every clip improves: 44% and 60% did, 29% and 26% got worse.
+- **Without the mounting there is no clear gain** in simulation (4% worse and 4% better), but there is on the head recordings, whose starts are further off level.
+- **Starts at rest:** the results of all 127 simulated drives that start at rest are identical to the last byte, with and without `--robot`. Not yet checked on real recordings.
+
+On `main`, where late tags make the filter go back and run frames again, the start in motion is part of what is run again. 124 real clips of 10 s from EuRoC, TUM-VI and PennCOSYVIO, 120 of them starting in motion: median error after 10 s 15.2 to 8.6 cm without knowing "down", 43% less per clip (95% range 34 to 50%), 87 better and 20 worse by over 5%.
+
+## Level calibration
+
+Added 2026-12-29. "Down" can be learned before a match and kept in the settings, so that a start in motion doesn't have to find it (`LevelCalibration.h`, "Level Calibration" on the VIO page).
+
+What knowing it is worth, on the same clips (measured on the `that-otter-nav` build, change off to on):
+
+| Known at the start | Median error after 10 s, cm | Per clip |
+|---|---:|---:|
+| Nothing | 14.0 to 9.6 | 37% less |
+| "Down", exactly | 6.8 to 7.3 | 5% more |
+| "Down", 2° off, trusted to 0.6° | 8.0 | |
+| "Down", 2° off, trusted to 0.05 rad (3°), as on a robot | 7.2 | 13% less than the row above |
+
+"Down" came from the ground truth there, because in these recordings nothing drives on a floor. A calibration carried from one run to the next is only tested in simulation (`LiveVioTest.LearnsWhichWayIsUp`), not on a robot.
+
+How it is learned, from the filter's own attitude:
+
+- **Standing still for 3 s**, or **driving for 20 s**, whose mean it takes. Standing still wins, as the accelerometer then shows only gravity.
+- **Refused** if the robot tilts by more than 3° RMS over the 20 s, as when it is carried, or while the filter knows its tilt to worse than 0.02 rad. The 3 s, 20 s and 3° are judgement, not tuned.
+- **Forgotten** when the IMU changes, or is found to sit over 2° differently.
+
+How far off it was against the ground truth, in the first 60 s of 37 real recordings:
+
+| | Windows | Median | 90% within | Worst |
+|---|---:|---:|---:|---:|
+| Standing still, 3 s | 12, in 5 EuRoC flights | 0.3° | 0.8° | 1.0° |
+| Moving, 20 s, carried or flown | 53, in 32 recordings | 0.6° | 2.2° | 3.2° |
+
+So the 3° that a start in motion allows covers it. The second row only checks the measurement of "up": most of these recordings would be refused for tilting. A sloping floor is not noticed, except as a difference from the camera's mounting.

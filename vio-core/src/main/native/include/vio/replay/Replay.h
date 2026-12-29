@@ -25,6 +25,7 @@
 
 #include "vio/Estimator.h"
 #include "vio/StereoConfig.h"
+#include "vio/calib/LevelCalibration.h"
 #include "vio/fusion/Fusion.h"
 #include "vio/replay/Euroc.h"
 #include "vio/replay/Metrics.h"
@@ -64,6 +65,8 @@ struct ReplayOptions {
   // it, mode b levels itself from the IMU readings before its first frame
   // (0.2 s of them) and the first tags give the place on the field.
   bool start_at_ground_truth = false;
+  // EstimatorOptions::level_up, for a body that is a robot's
+  std::optional<Vec3> level_up;
   // Start this far from the pose the start would otherwise have, already
   // taken as the place on the field: a robot told the wrong starting pose.
   // Position (m, along x), heading and tilt (deg).
@@ -132,6 +135,7 @@ struct KittiDrift {
 };
 
 struct ReplayResult {
+  LevelCalibration level;  // mode b: learned on the way (LevelCalibrator)
   // Body poses in the world frame, each as known at its own frame. With tags:
   // from the first one on, since before it there is no place on the field.
   Trajectory trajectory;

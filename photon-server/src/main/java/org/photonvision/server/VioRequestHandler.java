@@ -104,6 +104,16 @@ public class VioRequestHandler {
         handle(ctx, "IMU calibration saved.", () -> VioManager.getInstance().finishImuCalibration());
     }
 
+    public static void onLevelStart(Context ctx) {
+        handle(
+                ctx, "Level calibration started.", () -> VioManager.getInstance().startLevelCalibration());
+    }
+
+    public static void onLevelFinish(Context ctx) {
+        handle(
+                ctx, "Level calibration saved.", () -> VioManager.getInstance().finishLevelCalibration());
+    }
+
     public static void onRigStart(Context ctx) {
         handle(
                 ctx,

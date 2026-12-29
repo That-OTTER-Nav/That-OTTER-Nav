@@ -219,6 +219,59 @@ public class VioManagerTest {
         assertEquals("R", stereo.rightCamera);
     }
 
+    @Test
+    void learnsWhichWayIsUp() throws InterruptedException {
+        assertThrows(IllegalStateException.class, manager::startLevelCalibration); // No IMU
+        var s = settings(false);
+        s.mode = VioSettings.Mode.CAMERAS_AND_IMU;
+        s.imuPreset = "pigeon2";
+        s.robotToCamera.x = 0.2;
+        manager.updateSettings(s);
+        assertThrows(IllegalStateException.class, manager::startLevelCalibration); // No stereo
+
+        var pictures = StereoCalibratorTest.pictures();
+        manager.startStereoCalibration(StereoCalibratorTest.settings());
+        for (int i = 0; i < pictures.size(); i++) {
+            int wanted = i + 1;
+            manager.takeStereoSnapshot();
+            showUntil(pictures.get(i), true, x -> snapshots(x) == wanted);
+        }
+        manager.finishStereoCalibration();
+
+        manager.startLevelCalibration();
+        assertEquals("LEVEL_CALIBRATION", manager.status().get("activity"));
+        assertThrows(IllegalStateException.class, manager::finishLevelCalibration);
+        // At rest, with the IMU tipped forward by 0.1 rad
+        double[] accel = {-9.81 * Math.sin(0.1), 0, 9.81 * Math.cos(0.1)};
+        var last = new long[] {MathUtils.wpiNanoTime()};
+        showUntil(
+                pictures.get(0),
+                true,
+                x -> {
+                    for (long now = MathUtils.wpiNanoTime(); last[0] + 5_000_000 < now; ) {
+                        last[0] += 5_000_000;
+                        manager.onImu(
+                                new long[] {last[0]}, new double[] {0, 0, 0, accel[0], accel[1], accel[2]});
+                    }
+                    return x.get("level") instanceof Map<?, ?> l && l.get("ok").equals(true);
+                });
+        manager.finishLevelCalibration();
+        assertEquals("OFF", manager.status().get("activity"));
+        var level = ConfigManager.getInstance().getConfig().getVioSettings().level;
+        assertTrue(level.atRest);
+        assertEquals(-Math.sin(0.1), level.up[0], 0.01);
+        assertEquals(Math.toDegrees(0.1), level.mountingDeg, 0.5);
+
+        // Saving the form keeps it, another IMU does not
+        manager.updateSettings(s);
+        assertNotNull(ConfigManager.getInstance().getConfig().getVioSettings().level);
+        var other = settings(false);
+        other.mode = VioSettings.Mode.CAMERAS_AND_IMU;
+        other.imuPreset = "systemcore";
+        manager.updateSettings(other);
+        assertNull(ConfigManager.getInstance().getConfig().getVioSettings().level);
+    }
+
     private static Map<?, ?> rig(Map<String, Object> status) {
         return status.get("rig") instanceof Map<?, ?> r ? r : Map.of();
     }

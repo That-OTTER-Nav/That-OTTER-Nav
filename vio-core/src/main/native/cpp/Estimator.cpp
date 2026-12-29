@@ -32,6 +32,15 @@ namespace {
 constexpr double kStillFlow_px = 0.5;
 // Frames remembered for a late result; one that takes longer is dropped
 constexpr size_t kMaxSteps = 256;
+// ... and above which it surely moves, even if VO cannot tell how
+constexpr double kFastFlow_px = 5.0;
+// Whether a start was in motion is decided from the images this soon after it.
+// Later ones could show a robot that was at rest and has just set off.
+constexpr int64_t kStartCheck_ns = 150'000'000;
+// After a start in motion, views are remembered once the tilt is this well
+// known (rad), or after this long
+constexpr double kTiltFound = 0.02;
+constexpr int64_t kTiltWait_ns = 3'000'000'000;
 
 using Clock = std::chrono::steady_clock;
 
@@ -93,6 +102,7 @@ bool Estimator::Start(int64_t t0_ns) {
   if (map_ && !tags_) eskf_->MarkLocalized();
   start_ns_ = t0_ns;
   started_ = true;
+  check_start_ = options_.imu.moving_start_tilt > 0.0;
   return true;
 }
 
@@ -227,6 +237,7 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
     step.T_world_body = state().T_world_body;
     steps_.push_back(std::move(step));
     waited_ms = Collect(stamp_ns, &out);
+    UpdateFindingTilt(stamp_ns);
     HandOut(stamp_ns, raw_left);
   } else {
     if (tags_) {
@@ -237,7 +248,8 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
     }
     // Not before a tag has placed the filter: its first absolute pose sets
     // where it is on the field, and a remembered view only knows the start
-    if (map_ && placed()) {
+    UpdateFindingTilt(stamp_ns);
+    if (map_ && placed() && !finding_tilt_) {
       const auto t_map = Clock::now();
       step.map = map_->Process(stamp_ns, left_, right_, vo_.matcher(),
                                Rigid(state().T_world_body * X_));
@@ -254,6 +266,7 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
   out.velocity = s.velocity;
   if (vio()) {
     out.covariance = eskf_->poseCovariance();
+    out.tilt_sigma = eskf_->tiltSigma();
     out.timestamp_ns = eskf_->timestamp_ns();
   } else {
     out.covariance =
@@ -301,6 +314,10 @@ Estimator::Step Estimator::MakeStep(int64_t stamp_ns, const VoFrame& r) {
     step.motion = X_ * r.motion * X_inv_;
     step.covariance = Ad_X_ * r.motion_covariance * Ad_X_.transpose();
   }
+  if (check_start_ && ShowsMovingStart(stamp_ns, r)) {
+    step.moving_start = finding_tilt_ = true;
+    ClearMap();  // a view from before has the wrong tilt
+  }
   // At rest, while VO is blind (sitting on the floor, most of the view is too
   // close for stereo): the tracked features do not move in the image, or the
   // IMU is quiet. Only then: with a working PnP, VO's own motion already holds
@@ -308,7 +325,8 @@ Estimator::Step Estimator::MakeStep(int64_t stamp_ns, const VoFrame& r) {
   // also moves them under a pixel.
   const bool image_still =
       r.median_flow_px >= 0.0 && r.median_flow_px < kStillFlow_px;
-  if (vo_blind && (image_still || still_.IsStationary())) {
+  step.at_rest = image_still || still_.IsStationary();
+  if (vo_blind && step.at_rest) {
     step.still_gyro = still_.meanGyro();
   }
   return step;
@@ -327,11 +345,49 @@ void Estimator::ApplyVo(const Step& step, EstimatorFrame* out) {
   } else {
     eskf_->ClonePose();  // coast on the IMU
   }
+  if (step.moving_start) {
+    const Eskf::Options& o = options_.imu;
+    if (options_.level_up) {
+      eskf_->SetUp(*options_.level_up, o.moving_start_robot_tilt);
+    } else {
+      eskf_->WidenTilt(o.moving_start_tilt);
+    }
+  }
   if (step.still_gyro) eskf_->UpdateStationary(*step.still_gyro);
   if (!out) return;
   out->vo_update = result;
   out->stationary = step.still_gyro.has_value();
+  out->at_rest = step.at_rest;
   out->vo_nis = eskf_->lastNis();
+}
+
+bool Estimator::ShowsMovingStart(int64_t stamp_ns, const VoFrame& vo) {
+  if (stamp_ns - start_ns_ > kStartCheck_ns) {
+    check_start_ = false;
+    return false;
+  }
+  const double dt = (stamp_ns - last_start_stamp_ns_) * 1e-9;
+  last_start_stamp_ns_ = stamp_ns;
+  // The image must move, whatever the speed says: at rest that is only noise
+  // (up to 0.07 m/s in the simulated drives, but never 0.2 px)
+  if (vo.first || vo.median_flow_px < 0.0) return false;
+  if (vo.pnp_failed) {
+    // Too fast for VO, or nothing to see
+    if (vo.median_flow_px < kFastFlow_px) return false;
+    check_start_ = false;
+    return true;
+  }
+  check_start_ = false;
+  const Vec3 step = (X_ * vo.motion * X_inv_).translation();
+  return vo.median_flow_px > kStillFlow_px && dt > 0.0 &&
+         step.norm() / dt >= options_.imu.moving_start_speed;
+}
+
+// Until the tilt is known, views would be remembered askew
+void Estimator::UpdateFindingTilt(int64_t stamp_ns) {
+  if (!finding_tilt_) return;
+  finding_tilt_ =
+      eskf_->tiltSigma() > kTiltFound && stamp_ns - start_ns_ < kTiltWait_ns;
 }
 
 Estimator::Step::Tags Estimator::FindTags(int64_t stamp_ns,
@@ -486,7 +542,7 @@ void Estimator::HandOut(int64_t stamp_ns, const cv::Mat& raw_left) {
                            }),
                 stamp_ns, false};
   }
-  if (!map_ || !placed() || map_job_.result.valid()) return;
+  if (!map_ || !placed() || finding_tilt_ || map_job_.result.valid()) return;
   auto job = map_->Plan(stamp_ns, Rigid(state().T_world_body * X_));
   if (!job) return;
   // The rectifier writes the next frame into new images, except where it

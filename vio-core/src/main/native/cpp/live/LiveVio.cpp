@@ -35,6 +35,7 @@
 #include "vio/Estimator.h"
 #include "vio/Frames.h"
 #include "vio/calib/CameraImuCalibration.h"
+#include "vio/calib/LevelCalibration.h"
 #include "vio/fusion/VisionMeasurement.h"
 
 namespace vio {
@@ -113,6 +114,8 @@ struct LiveVio::Impl {
   Pose T_body_robot = Pose::Identity();
   bool has_tags = false;
   double tag_size = 0.0;
+  std::optional<Vec3> mounted_up;  // up on the robot, by its camera's place
+  std::optional<LevelCalibrator> level;
   std::map<int, Pose> layout;
 
   std::unique_ptr<Estimator> estimator;
@@ -228,6 +231,22 @@ LiveVio::LiveVio(const std::string& config_json)
   if (m.vio) {
     T_body_camera = ReadPose(j, "imu_from_camera");
     m.T_body_robot = Rigid(T_body_camera * T_robot_camera.inverse());
+    // Where the camera sits on the robot tells which way is up on it. Left at
+    // its default (the camera at the robot's center), it tells nothing.
+    if (!T_robot_camera.isApprox(Pose::Identity(), 1e-6)) {
+      m.mounted_up = m.T_body_robot.linear() * Vec3::UnitZ();
+    }
+    if (j.value("learn_level", false)) {
+      m.level.emplace();  // from the motion alone, not from what it was before
+    } else if (j.contains("level_up")) {
+      const auto v = j.at("level_up").get<std::vector<double>>();
+      if (v.size() != 3 || !(std::hypot(v[0], v[1], v[2]) > 0.5)) {
+        throw std::invalid_argument("level_up is not a direction");
+      }
+      m.options.level_up = Vec3(v[0], v[1], v[2]).normalized();
+    } else {
+      m.options.level_up = m.mounted_up;
+    }
     const ImuPreset preset = RawPreset(j);
     m.options.mode = EstimatorOptions::Mode::kVio;
     m.options.imu = Eskf::Options::FromPreset(preset);
@@ -350,6 +369,25 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
                       ? e.tags->result.known
                       : 0;
     m.tag_outcome = e.tags->outcome;
+  }
+
+  if (m.level) {
+    m.level->AddFrame(e);
+    const LevelCalibration c = m.level->Solve();
+    wpi::json level;
+    level["ok"] = c.ok;
+    level["problem"] = c.problem;
+    level["up"] = List(c.up);
+    level["atRest"] = c.at_rest;
+    level["seconds"] = c.seconds;
+    level["spreadDeg"] = c.spread * kDeg;
+    level["progress"] = m.level->progress();
+    level["mountingDeg"] = nullptr;
+    if (m.mounted_up) {
+      level["mountingDeg"] = kDeg * std::atan2(c.up.cross(*m.mounted_up).norm(),
+                                               c.up.dot(*m.mounted_up));
+    }
+    out["level"] = level;
   }
 
   // From the body (the IMU in mode b) to the robot

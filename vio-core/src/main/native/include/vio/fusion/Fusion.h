@@ -170,6 +170,15 @@ class Eskf {
     // camera and its driver, so nearly constant: one that follows late frames
     // would fit their lag instead of the clock's.
     double time_offset_walk = 1e-5;
+    // A start in motion (WidenTilt): how far the levelling may be off then,
+    // 1 sigma (rad). An accelerating body's readings are not gravity alone:
+    // 1 m/s^2 tilts them by 0.1 rad. 0: off.
+    double moving_start_tilt = 0.2;
+    // It counts as one when the first images show at least this speed (m/s)
+    double moving_start_speed = 0.1;
+    // The same for a robot, which drives about level whatever the
+    // accelerometer reads (EstimatorOptions::level_up)
+    double moving_start_robot_tilt = 0.05;
 
     static Options FromPreset(const ImuPreset& preset);
   };
@@ -196,6 +205,14 @@ class Eskf {
   // attitude and keeps its uncertainty, and field poses correct the new pose
   // instead of replacing it
   void Place(const Pose& T_world_body, const Mat6& pose_covariance);
+  // The tilt is not known as well as it was taken to be: its uncertainty
+  // becomes at least sigma (rad). Right after an image's update.
+  void WidenTilt(double sigma);
+  // The body's `up` direction points up, to within sigma (rad): turns the
+  // attitude there by the shortest way, and the velocity with it
+  void SetUp(const Vec3& up, double sigma);
+  // Uncertainty of the tilt (rad): the larger of its two directions
+  double tiltSigma() const;
   bool initialized() const { return initialized_; }
 
   // Propagate to one IMU reading (gyro and accel), with the mean of it and the
