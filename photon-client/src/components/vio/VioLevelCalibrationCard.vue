@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useTheme } from "vuetify";
+import { degreesFromAxis } from "@/lib/VioUtils";
 import { useVioStore } from "@/stores/VioStore";
 
-/** Farther than this from the camera's place on the robot, one of the two is wrong (deg) */
+/** Farther than this from what the mounting says, one of the two is wrong (deg) */
 const SUSPICIOUS = 5;
 
 const theme = useTheme();
@@ -14,6 +15,8 @@ const progress = computed(() => vio.status?.level);
 const saved = computed(() => vio.settings?.level);
 const shown = computed(() => (active.value ? (progress.value?.ok ? progress.value : undefined) : saved.value));
 const suspicious = computed(() => (shown.value?.mountingDeg ?? 0) > SUSPICIOUS);
+/** Without the camera's angles to compare with: most IMUs sit square on the robot */
+const askew = computed(() => (shown.value && shown.value.mountingDeg === null ? degreesFromAxis(shown.value.up) : 0));
 const usesImu = computed(() => vio.settings?.mode === "CAMERAS_AND_IMU");
 </script>
 
@@ -75,6 +78,14 @@ const usesImu = computed(() => vio.settings?.mode === "CAMERAS_AND_IMU");
         :variant="theme.global.current.value.dark ? 'tonal' : 'elevated'"
         color="warning"
         text="That is a lot. Check the angles of Left Camera on the Robot, and that the robot stood level."
+      />
+      <v-alert
+        v-if="askew > SUSPICIOUS"
+        class="mt-3"
+        density="compact"
+        :variant="theme.global.current.value.dark ? 'tonal' : 'elevated'"
+        color="warning"
+        :text="`Either the IMU sits ${askew.toFixed(0)}° askew on the robot, or the robot stood on a slope. If it was a slope, calibrate again on a level floor.`"
       />
       <v-btn
         v-if="!active"

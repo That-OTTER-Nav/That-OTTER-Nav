@@ -401,6 +401,35 @@ TEST(EskfTest, StandsUprightWhenTold) {
   }
 }
 
+// On a slope, or with the IMU mounted askew or on its side: only the tilt is
+// uncertain. Taken along the IMU's own axes instead, part of it was yaw, which
+// then turned by up to 10 deg.
+TEST(EskfTest, AnUncertainTiltLeavesTheYawAlone) {
+  for (const Vec3& tilted : {Vec3(0, 0, 0), Vec3(0, 0.26, 0),
+                             Vec3(-0.26, 0.1, 0), Vec3(0, 1.57, 0)}) {
+    const Mat3 R = ExpSO3(tilted);
+    const Vec3 up = R.transpose() * Vec3::UnitZ();
+    Eskf eskf{Eskf::Options{}};
+    // The accelerometer varies by 2 m/s^2: a tilt known to about 0.2 rad
+    eskf.InitializeFromGravity(0, SpecificForce(R, Vec3::Zero()), 2.0);
+    auto yaw_sigma = [&](const Vec3& about) {
+      return std::sqrt(
+          about.dot(eskf.poseCovariance().topLeftCorner<3, 3>() * about));
+    };
+    EXPECT_NEAR(eskf.tiltSigma(), 0.21, 0.01);
+    EXPECT_NEAR(yaw_sigma(up), 1e-4, 1e-6);
+    // Both directions of the tilt are as uncertain
+    EXPECT_NEAR(yaw_sigma(up.unitOrthogonal()), 0.21, 0.01);
+    EXPECT_NEAR(yaw_sigma(up.cross(up.unitOrthogonal())), 0.21, 0.01);
+    // Told what is up after all, it still knows the yaw
+    const Vec3 level =
+        R.transpose() * ExpSO3(Vec3(0.2, 0.1, 0)) * Vec3::UnitZ();
+    eskf.SetUp(level, 0.05);
+    EXPECT_NEAR(yaw_sigma(level), 1e-4, 1e-6);
+    EXPECT_NEAR(eskf.tiltSigma(), 0.05, 0.001);
+  }
+}
+
 TEST(EskfTest, FieldPositionCorrectsThePositionAndKeepsTheYaw) {
   Eskf eskf{Eskf::Options{}};
   Mat6 cov = Mat6::Identity() * 1e-4;
