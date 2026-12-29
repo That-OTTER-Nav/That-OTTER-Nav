@@ -338,6 +338,69 @@ TEST(EskfTest, StartsOnAMovingRobot) {
   EXPECT_GT(shaken.poseCovariance()(0, 0), 10.0 * calm.poseCovariance()(0, 0));
 }
 
+// Started while speeding up: the accelerometer's "up" is 11 deg off, and too
+// steady to give that away. Told that it moved, the filter finds the tilt from
+// the VO motions; otherwise it blames the accelerometer's bias.
+TEST(EskfTest, FindsTheTiltOfAStartInMotion) {
+  const Vec3 a(2.0, 0.0, 0.0), v0(1.0, 0.0, 0.0);
+  auto tilt_after = [&](bool widen) {
+    Eskf eskf{Eskf::Options{}};
+    ImuSample s;
+    s.has_gyro = s.has_accel = true;
+    s.accel = SpecificForce(Mat3::Identity(), a);
+    eskf.InitializeFromGravity(0, s.accel);
+    EXPECT_NEAR(LogSO3(eskf.pose().linear()).norm(), 0.2, 0.01);
+    for (int k = 0; k < 30; ++k) {
+      for (int i = 0; i < 10; ++i) {
+        s.timestamp_ns += 5'000'000;
+        eskf.Propagate(s);
+      }
+      Pose step = Pose::Identity();
+      const double t = k * 0.05;
+      step.translation() = v0 * 0.05 + a * (0.05 * t + 0.5 * 0.05 * 0.05);
+      eskf.UpdateRelativePose(step, Diag6(1e-3, 2e-3));
+      if (k == 0 && widen) {
+        const double before = eskf.tiltSigma();
+        eskf.WidenTilt(0.2);
+        EXPECT_NEAR(eskf.tiltSigma(), std::hypot(before, 0.2), 0.01);
+      }
+    }
+    const Vec3 up = eskf.pose().linear() * Vec3::UnitZ();
+    return std::acos(std::fmin(up.z(), 1.0));
+  };
+  EXPECT_LT(tilt_after(true), 0.02);
+  EXPECT_GT(tilt_after(false), 0.05);
+}
+
+// A robot drives about level: its "up" replaces the accelerometer's. What the
+// tilt has no say in stays: position, the velocity the body feels, and whether
+// the filter has its place on the field.
+TEST(EskfTest, StandsUprightWhenTold) {
+  const Vec3 up = Vec3(0.1, -0.2, 1.0).normalized();  // a tilted mount
+  for (const bool placed : {false, true}) {
+    Eskf eskf{Eskf::Options{}};
+    Pose start = Pose::Identity();
+    start.linear() = ExpSO3(Vec3(0.3, 0.1, 0.8));
+    start.translation() = Vec3(1.0, 2.0, 0.5);
+    eskf.Initialize(Ns(1.0), start, Vec3(1.0, 0.5, 0.0), Diag6(0.01, 0.1));
+    if (placed) eskf.MarkLocalized();
+    const Vec3 felt = eskf.pose().linear().transpose() * eskf.velocity();
+    eskf.SetUp(up, 0.05);
+    EXPECT_LT((eskf.pose().linear() * up - Vec3::UnitZ()).norm(), 1e-9);
+    EXPECT_LT(
+        (eskf.pose().linear().transpose() * eskf.velocity() - felt).norm(),
+        1e-9);
+    EXPECT_LT((eskf.pose().translation() - start.translation()).norm(), 1e-12);
+    EXPECT_NEAR(eskf.tiltSigma(), 0.05, 0.002);
+    EXPECT_EQ(eskf.localized(), placed);
+    EXPECT_EQ(eskf.timestamp_ns(), Ns(1.0));
+    EXPECT_GT(Eigen::SelfAdjointEigenSolver<Eskf::Cov>(eskf.covariance())
+                  .eigenvalues()
+                  .minCoeff(),
+              -1e-9);
+  }
+}
+
 TEST(EskfTest, FieldPositionCorrectsThePositionAndKeepsTheYaw) {
   Eskf eskf{Eskf::Options{}};
   Mat6 cov = Mat6::Identity() * 1e-4;

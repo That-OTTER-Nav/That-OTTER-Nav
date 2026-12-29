@@ -215,6 +215,10 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     imu_options.time_offset_sigma = fo.time_offset_sigma;
     imu_options.time_offset_initial = fo.time_offset_initial;
     imu_options.time_offset_walk = fo.time_offset_walk;
+    imu_options.moving_start_tilt = fo.moving_start_tilt;
+    imu_options.moving_start_speed = fo.moving_start_speed;
+    imu_options.moving_start_robot_tilt = fo.moving_start_robot_tilt;
+    estimator_options.level_up = options.level_up;
   }
 
   std::unique_ptr<TagLocalizer> tags;
@@ -285,7 +289,8 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     trace
         << "t_s,pnp_failed,result,nis,vo_step_m,speed,gt_speed,pos_err_m,"
            "bg_x,bg_y,bg_z,ba_x,ba_y,ba_z,tracked,with_depth,inliers,features,"
-           "flow_px,time_offset_ms,time_offset_sigma_ms\n";
+           "flow_px,time_offset_ms,time_offset_sigma_ms,tilt_sigma_deg,at_"
+           "rest\n";
   }
   const int64_t delay_ns =
       static_cast<int64_t>(std::llround(options.camera_delay_ms * 1e6));
@@ -297,6 +302,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   int64_t free_at = 0;  // when a live computer would be done with its frame
   int processed = 0;
   bool had_fix = estimator.placed();
+  LevelCalibrator level;
   std::map<int64_t, int64_t> taken;  // stamp -> when the image was taken
   for (int k = 0; k < n; ++k) {
     const StereoFrame& f = frames[k0 + k];
@@ -336,6 +342,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     map_ms += e.map_ms;
     result.max_rerun_ms = std::max(result.max_rerun_ms, e.rerun_ms);
     if (vio) {
+      level.AddFrame(e);
       if (e.vo_update == UpdateResult::kRejected) ++result.rejected_updates;
       if (e.vo_update == UpdateResult::kRelocalized) ++result.recoveries;
       if (e.stationary) ++result.stationary_updates;
@@ -363,7 +370,8 @@ ReplayResult RunReplay(const EurocDataset& dataset,
         trace << ',' << r.tracked << ',' << r.with_depth << ',' << r.pnp_inliers
               << ',' << r.features << ',' << r.median_flow_px << ','
               << a.time_offset_s * 1e3 << ',' << a.time_offset_sigma_s * 1e3
-              << '\n';
+              << ',' << e.tilt_sigma * 180.0 / std::numbers::pi << ','
+              << e.at_rest << '\n';
       }
     }
     if (e.tags) {
@@ -509,6 +517,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     result.ate_unaligned = AbsoluteTrajectoryError(pairs, false);
     result.rpe = RelativePoseError(pairs, 1.0);
   }
+  if (vio) result.level = level.Solve();
   return result;
 }
 

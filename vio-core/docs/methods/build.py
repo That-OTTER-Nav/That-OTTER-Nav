@@ -279,7 +279,20 @@ and 0.113 m against 0.164 m (4 PennCOSYVIO with tags). Three recordings make mos
 <p><b>Tried and left out: cropping.</b> Rectification already leaves only the view both cameras share at a distance. Removing the strip that only one sees up close (3 % of the image at 2 m)
 changed nothing measurable. Keeping only the middle 85 % or 70 %, for more detail in as many pixels, lost track 1.6 to 3.5 times as often. All figures: devTools/bench/SPEED.md.</p>""")
 
-    b.append("<h2>9. Earlier decisions</h2><p>Made before this round, with the evidence recorded at the time. Details: PHASE3_STATUS.md and devTools/bench/ABLATION.md.</p>")
+    b.append("<h2>9. Starting while the robot moves</h2>")
+    b.append("""<p><b>Symptom.</b> VIO takes "down" from the accelerometer over the 0.2 s before it starts. If it restarts during a match, the robot's own acceleration is in those readings too:
+"down" was up to 16° off in recordings that start in motion. The filter trusted it to about 0.6° and blamed the rest on the accelerometer.</p>
+<p><b>Change.</b> If the images of the first 150 ms show motion, "down" is trusted less, and the images correct it. If it was learned beforehand, the learned one is used instead.</p>""")
+    b.append(table(["124 real clips of 10 s; known at the start", "Median error after 10 s, before (cm)", "With the change (cm)"], [
+        ["Nothing", "14.0", "9.6"], ["\u201cDown\u201d, exactly", "6.8", "7.3"], ["\u201cDown\u201d, 2° off", "8.0", "7.8; 7.2 if trusted to 3°"]], (1, 2)))
+    b.append("""<p class="note">"Down" came from the ground truth in the last two rows, because nothing in these recordings drives on a floor.</p>
+<p><b>Decision.</b> Knowing "down" helps more than finding it on the way, so there is now a <b>level calibration</b>, done before a match and saved. It takes the filter's own idea of up,
+from 3 s of standing still or the mean of 20 s of driving. Standing still is preferred: the accelerometer then shows only gravity. A robot that tilts by more than 3° (RMS) is refused, as it is probably being carried.
+The result is dropped when the IMU changes or moves.</p>
+<p><b>Check.</b> Against the ground truth of real recordings, "up" was 0.3° off standing still (median; worst 1.0°, 12 windows) and 0.6° off while moving (worst 3.2°, 53 windows).
+That is why a start in motion trusts it to 3°, not less. A sloping floor would go unnoticed. It has not been tried on a robot yet.</p>""")
+
+    b.append("<h2>10. Earlier decisions</h2><p>Made before this round, with the evidence recorded at the time. Details: PHASE3_STATUS.md and devTools/bench/ABLATION.md.</p>")
     b.append(table(["Method", "What led to it", "Effect measured then"], [
         ["Treat gyro and accelerometer as 10× noisier than the datasheet", "Shaking on the drone measured about 12× the datasheet's gyro noise. With datasheet values, good camera motions were rejected.", "Better on 9 of 10 recordings. With measured FRC vibration added, 1× and 10× agree."],
         ["Recognise places seen before", "Idea from ORB-SLAM3", "Error to 41% of the baseline; the largest gain. Assumes the scene stays put."],
@@ -293,7 +306,7 @@ changed nothing measurable. Keeping only the middle 85 % or 70 %, for more detai
         ["Not used: bundle adjustment", "Helps the original project on KITTI", "Worse on 15 recordings, better on 4, and slower"],
     ]))
 
-    b.append("<h2>10. Every setting in one place</h2>")
+    b.append("<h2>11. Every setting in one place</h2>")
     b.append(table(["Setting", "Value", "Basis"], [
         ["Tag placement error", "1 cm, 1°", "Plausible, then screened; 2 cm and 2° scored the same"],
         ["Tag corner noise", "at least 0.5 px", "Raised to the fit's own misfit when that is larger"],
@@ -307,11 +320,14 @@ changed nothing measurable. Keeping only the middle 85 % or 70 %, for more detai
         ["Counts as moving", "0.1 rad/s or 0.1 m/s", "Judgement"],
         ["Turn-rate averaging for the offset", "20 ms", "Judgement"],
         ["Levelling window", "0.2 s", "Earlier choice, now only past readings"],
+        ["Start counts as in motion", "0.1 m/s and 0.5 px in the first 150 ms", "Above what images at rest showed in simulation"],
+        ["Trust in \u201cdown\u201d after such a start", "0.2 rad; 0.05 rad if learned or from the mounting", "Chosen on 34 simulated clips, checked on 42 others and the real ones"],
+        ["Level calibration", "3 s at rest or 20 s driving, at most 3° RMS of tilting", "Judgement"],
         ["Starting speed uncertainty", "2 m/s", "An accelerometer can't measure speed"],
         ["Gyro and accelerometer noise", "10× datasheet", "Measured drone vibration"],
     ]))
 
-    b.append("<h2>11. Without tags, and what is still open</h2>")
+    b.append("<h2>12. Without tags, and what is still open</h2>")
 
     def avg(k, group):
         return mean(ate[k][s] for s in group)

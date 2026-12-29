@@ -1,12 +1,13 @@
 # Calibrating VIO
 
-There are three calibrations, and they build on each other. Do them in this order:
+There are four calibrations, and they build on each other. Do them in this order:
 
 | | What it finds | Repeat it when |
 |---|---|---|
 | **1. Each camera** | The lens | You change the resolution or the lens |
 | **2. Stereo** | How the right camera sits next to the left one | A camera has moved, or was calibrated again |
 | **3. IMU** | How the left camera is turned against the IMU, and the delay between the two | The IMU or the cameras have moved, or you change how robot code reads the IMU |
+| **4. Level** | Which way is up on the robot | The IMU has moved. Do it before each event |
 
 The first is the {ref}`normal camera calibration <docs/calibration/calibration:Calibrating Your Camera>`, done once for each camera at the resolution you will use. VIO is only as good as this step, so take your time with it.
 
@@ -59,6 +60,27 @@ The cameras and the IMU have to turn as one. Turn the whole robot, or take off t
 | **Left over between camera and gyro** | What the calibration cannot explain. It was 0.45 °/s in the example above, in the middle of a run |
 
 If the angles look wrong by 90° or 180°, that may be how your IMU sits: its axes are its own. If they change a lot when you repeat the calibration, check the units and signs of the readings.
+
+## Level Calibration
+
+VIO has to know which way is up. When it starts at rest, the IMU shows that. When it has to start while the robot drives, for example because the device restarted during a match, the IMU also feels the robot's own acceleration, and VIO can be off by several degrees. This calibration finds out ahead of time and remembers it, also when the device is switched off.
+
+You need the other calibrations first, and **Cameras and IMU** as the mode.
+
+1. Put the robot on a **level floor**, on its wheels, as it will drive. Not on a cart or on blocks.
+2. On the **Level Calibration** card, click **Start Calibration** and leave the robot alone for a few seconds.
+3. Click **Finish Calibration** when the page says that it is done.
+
+If the robot cannot stand still, drive it around on the level floor for 20 seconds instead. It takes the average, so a little rocking does no harm. Carrying the robot does not work.
+
+| Result | What to look for |
+|---|---|
+| **Tilting meanwhile** | Close to 0 when standing still. It does not show whether the floor was level |
+| **Away from the camera's angles on the robot** | How far the result is from the angles you entered under **Left Camera on the Robot**. More than a few degrees means that those angles are wrong, or that the robot did not stand level |
+
+The result is forgotten when you choose another IMU, or when a new IMU calibration finds that it sits differently. Without a result, VIO goes by the angles of **Left Camera on the Robot**.
+
+Still, let the robot stand while VIO starts whenever you can.
 
 ## Is It Good?
 

@@ -19,6 +19,8 @@ package org.photonvision.vision.vio;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -59,6 +61,8 @@ public class VioConfigTest {
         s.stereo.leftFromRight = new double[] {1, 0, 0, 0.12, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
         s.imuCalibration = new VioSettings.ImuCalibration();
         s.imuCalibration.timeOffsetMs = 12;
+        s.level = new VioSettings.LevelCalibration();
+        s.level.up = new double[] {0, 0.6, 0.8};
         return s;
     }
 
@@ -69,6 +73,12 @@ public class VioConfigTest {
         assertEquals("vio", json.get("mode").asText());
         assertEquals(0.012, json.get("time_offset_s").asDouble(), 1e-12);
         assertEquals(320, json.get("tracking_width").asInt());
+        assertEquals(0.6, json.get("level_up").get(1).asDouble());
+        var learning = VioConfigJson.level(settings(), LENS, LENS);
+        assertFalse(learning.has("level_up"));
+        assertFalse(learning.has("tags"));
+        assertTrue(learning.get("learn_level").asBoolean());
+        new LiveVio(VioConfigJson.write(learning)).close();
         try (var vio = new LiveVio(VioConfigJson.write(json))) {
             assertFalse(vio.ready(1_000_000));
             vio.addImu(new long[] {2_000_000_000L}, new double[] {0, 0, 0, 0, 0, 9.81});
@@ -105,6 +115,23 @@ public class VioConfigTest {
     }
 
     @Test
+    void aMovedOrOtherImuForgetsTheLevel() {
+        var same = settings();
+        same.imuToCamera.yawDeg += 0.3; // Calibrated again
+        same.robotToCamera.pitchDeg = 5;
+        same.dropStaleLevel(settings());
+        assertNotNull(same.level);
+        var turned = settings();
+        turned.imuToCamera.rollDeg += 90;
+        turned.dropStaleLevel(settings());
+        assertNull(turned.level);
+        var other = settings();
+        other.imuPreset = "systemcore";
+        other.dropStaleLevel(settings());
+        assertNull(other.level);
+    }
+
+    @Test
     void settingsAreSaved(@TempDir Path folder) {
         var provider = new SqlConfigProvider(folder);
         provider.load();
@@ -120,6 +147,7 @@ public class VioConfigTest {
         assertEquals(-20, got.robotToCamera.pitchDeg);
         assertEquals(320, got.trackingWidth);
         assertEquals(12, got.imuCalibration.timeOffsetMs);
+        assertEquals(0.8, got.level.up[2]);
         assertEquals(0.12, got.stereo.leftFromRight[3]);
     }
 }

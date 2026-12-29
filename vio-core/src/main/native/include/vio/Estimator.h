@@ -69,6 +69,11 @@ struct EstimatorOptions {
     double map_ms = 0.0;
   };
   Background background;
+  // kVio on a robot: the direction in the body (IMU) frame that points up when
+  // the robot stands level: learned (LevelCalibration.h), or from where the
+  // camera is mounted. Used only for a start in motion, when the accelerometer
+  // does not show which way is up.
+  std::optional<Vec3> level_up;
 };
 
 // The filter at one point of a frame's processing. Mode a has no velocity,
@@ -114,6 +119,10 @@ struct EstimatorFrame {
   UpdateResult vo_update = UpdateResult::kApplied;  // mode b
   double vo_nis = 0.0;
   bool stationary = false;
+  // Mode b: neither the image nor the IMU shows motion. Unlike `stationary`,
+  // it says nothing of what the filter was told.
+  bool at_rest = false;
+  double tilt_sigma = 0.0;  // mode b: rad, the larger of its two directions
   FilterState after_vo, before_tags, after_tags;
   // Every frame with tags on; with Background, when a result has come in
   std::optional<TagUpdate> tags;
@@ -196,6 +205,9 @@ class Estimator {
     std::optional<Pose> motion;
     Mat6 covariance = Mat6::Zero();
     std::optional<Vec3> still_gyro;  // kVio, at rest: the mean gyro reading
+    // kVio: this frame showed that the start was in motion
+    bool moving_start = false;
+    bool at_rest = false;  // kVio: see EstimatorFrame
 
     struct Tags {
       std::vector<TagDetection> detections;
@@ -223,6 +235,8 @@ class Estimator {
 
   void PropagateImu(int64_t stamp_ns);
   Step MakeStep(int64_t stamp_ns, const VoFrame& vo);
+  bool ShowsMovingStart(int64_t stamp_ns, const VoFrame& vo);
+  void UpdateFindingTilt(int64_t stamp_ns);
   void ApplyVo(const Step& step, EstimatorFrame* out);
   Step::Tags FindTags(int64_t stamp_ns, const cv::Mat& raw_left) const;
   void ApplyTags(Step* step, EstimatorFrame* out);
@@ -257,6 +271,12 @@ class Estimator {
   int64_t start_ns_ = 0;
   Pose start_ = Pose::Identity();
   bool first_ = true;
+  // Levelled from the accelerometer, and no image has shown yet whether the
+  // body was at rest then
+  bool check_start_ = false;
+  // It was not: the tilt is still being found
+  bool finding_tilt_ = false;
+  int64_t last_start_stamp_ns_ = 0;
   Pose previous_ = Pose::Identity();  // the filter's pose at the last frame
   Mat6 last_cov_ = Mat6::Identity() * 1e-4;
   Pose last_motion_ = Pose::Identity();

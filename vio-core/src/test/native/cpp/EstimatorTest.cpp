@@ -215,6 +215,47 @@ TEST(EstimatorTest, ALateTagCountsLikeOneOnTime) {
 }
 
 // The tracking's size is its own: the tags are found as in the full image
+// A tag in the first image comes in after the next images have shown that the
+// start was in motion: going back to it must not lose that
+TEST(EstimatorTest, ALateTagKeepsTheStartInMotion) {
+  const Scene& s = TheScene();
+  auto run = [&](EstimatorOptions::Background background, double tilt) {
+    EstimatorOptions o;
+    o.mode = Mode::kVio;
+    o.vo.pixel_sigma = 0.15;
+    o.map_reuse = false;
+    o.background = background;
+    o.imu.moving_start_tilt = tilt;
+    Estimator e(
+        s.Camera(false), s.Camera(true), o,
+        std::make_unique<TagLocalizer>(std::map<int, Pose>{{3, s.T_world_tag}},
+                                       kTagSize, s.Camera(false)));
+    for (int k = -6; k <= 0; ++k) s.AddImu(&e, k);
+    EXPECT_TRUE(e.Start(Ns(0)));
+    std::vector<EstimatorFrame> frames;
+    for (int k = 0; k < 12; ++k) {
+      if (k > 0) s.AddImu(&e, k);
+      frames.push_back(e.Process(
+          Ns(k / kFps), k == 0 ? s.WithTag(0) : s.left[k], s.right[k]));
+    }
+    return frames;
+  };
+  const auto on_time = run({}, 0.2);
+  const auto late = run({true, 90.0, 0.0}, 0.2);
+  const auto off = run({}, 0.0);
+  ASSERT_EQ(on_time[0].tags->update, UpdateResult::kRelocalized);
+  ASSERT_TRUE(late[3].tags);
+  ASSERT_EQ(late[3].tags->update, UpdateResult::kRelocalized);
+  EXPECT_GT(on_time[1].tilt_sigma, 0.15);
+  EXPECT_LT(off[1].tilt_sigma, 0.1);
+  for (int k = 3; k < 12; ++k) {
+    EXPECT_NEAR(late[k].tilt_sigma, on_time[k].tilt_sigma,
+                0.02 * on_time[k].tilt_sigma)
+        << k;
+    EXPECT_LT(Metres(late[k], on_time[k]), 5e-3) << k;
+  }
+}
+
 TEST(EstimatorTest, TracksOnSmallImagesWithTagsAtFullSize) {
   const std::set<int> tag_frames = {15, 18, 21, 24};
   for (const Mode mode : {Mode::kVo, Mode::kVio}) {

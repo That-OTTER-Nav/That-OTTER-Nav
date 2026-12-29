@@ -108,6 +108,16 @@ final class VioConfigJson {
             StereoCalibrator.Lens right,
             AprilTagFieldLayout layout)
             throws IOException {
+        return estimator(s, left, right, layout, s.useTags);
+    }
+
+    private static ObjectNode estimator(
+            VioSettings s,
+            StereoCalibrator.Lens left,
+            StereoCalibrator.Lens right,
+            AprilTagFieldLayout layout,
+            boolean useTags)
+            throws IOException {
         var out = cameras(s, left, right);
         boolean imu = s.mode == VioSettings.Mode.CAMERAS_AND_IMU;
         out.put("mode", imu ? "vio" : "vo");
@@ -118,13 +128,14 @@ final class VioConfigJson {
             out.set("imu_from_camera", matrix(s.imuToCamera.toTransform()));
             out.put("imu_noise_scale", s.imuNoiseScale);
             out.set("imu_preset", preset(s.imuPreset));
+            if (s.level != null) out.set("level_up", mapper.valueToTree(s.level.up));
             if (s.imuCalibration != null) {
                 out.put("time_offset_s", s.imuCalibration.timeOffsetMs * 1e-3);
                 // The driver's lag differs a little from start to start, so leave it room
                 out.put("time_offset_sigma_s", 0.005);
             }
         }
-        if (s.useTags) {
+        if (useTags) {
             if (layout == null || layout.getTags().isEmpty()) {
                 throw new IllegalArgumentException(
                         "The field layout has no AprilTags. Load one in Settings, or turn AprilTags off.");
@@ -133,6 +144,15 @@ final class VioConfigJson {
             tags.put("size_m", s.tagSizeMeters);
             tags.set("layout", mapper.valueToTree(layout));
         }
+        return out;
+    }
+
+    /** An estimator that finds {@link VioSettings#level}. It needs no field for that. */
+    static ObjectNode level(VioSettings s, StereoCalibrator.Lens left, StereoCalibrator.Lens right)
+            throws IOException {
+        var out = estimator(s, left, right, null, false);
+        out.remove("level_up");
+        out.put("learn_level", true);
         return out;
     }
 

@@ -2,10 +2,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mountComponent, setUpCameras } from "@/__tests__/mountComponent";
 import VioSetupCard from "@/components/vio/VioSetupCard.vue";
+import VioLevelCalibrationCard from "@/components/vio/VioLevelCalibrationCard.vue";
 import VioRigCalibrationCard from "@/components/vio/VioRigCalibrationCard.vue";
 import VioStatusCard from "@/components/vio/VioStatusCard.vue";
 import { useVioStore } from "@/stores/VioStore";
-import type { VioFrame, VioImuSource, VioRigProgress, VioSettings } from "@/types/VioTypes";
+import type { VioFrame, VioImuSource, VioLevelProgress, VioRigProgress, VioSettings } from "@/types/VioTypes";
 
 const settings = (imuSource: VioImuSource): VioSettings => {
   const mount = { x: 0, y: 0, z: 0, rollDeg: 0, pitchDeg: 0, yawDeg: 0 };
@@ -26,7 +27,8 @@ const settings = (imuSource: VioImuSource): VioSettings => {
     mapReuse: true,
     trackingWidth: 640,
     stereo: null,
-    imuCalibration: null
+    imuCalibration: null,
+    level: null
   };
 };
 
@@ -87,6 +89,38 @@ describe("VIO page", () => {
     const status = mountComponent(VioStatusCard);
     expect(status.text()).toContain("Calibrating the rig");
     status.unmount();
+  });
+
+  it("offers a level calibration once there is a result", () => {
+    const vio = useVioStore();
+    vi.spyOn(vio, "load").mockResolvedValue();
+    vio.settings = settings("ROBOT");
+    const show = (level: Partial<VioLevelProgress>) => {
+      vio.updateStatusFromWebsocket({
+        activity: "LEVEL_CALIBRATION",
+        settingsRevision: 0,
+        warnings: [],
+        level: {
+          ok: false,
+          problem: "",
+          progress: 0,
+          up: [0, 0, 1],
+          atRest: false,
+          seconds: 0,
+          spreadDeg: 0,
+          mountingDeg: null,
+          ...level
+        }
+      });
+      const wrapper = mountComponent(VioLevelCalibrationCard);
+      const out = wrapper.text();
+      wrapper.unmount();
+      return out;
+    };
+    expect(show({ problem: "The robot tilts too much." })).toContain("tilts too much");
+    expect(show({ ok: true, atRest: true, mountingDeg: 0.4 })).toContain("standing still");
+    expect(show({ ok: true, atRest: true, mountingDeg: 0.4 })).not.toContain("That is a lot");
+    expect(show({ ok: true, atRest: true, mountingDeg: 12 })).toContain("That is a lot");
   });
 
   it("says when the pose is not on the field", () => {

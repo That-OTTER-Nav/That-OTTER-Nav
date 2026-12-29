@@ -26,6 +26,7 @@
 #include <exception>
 #include <fstream>
 #include <map>
+#include <numbers>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -78,6 +79,11 @@ void Usage() {
       "which no\n"
       "                       robot has (default: level from the IMU, place "
       "from tags)\n"
+      "  --robot              the IMU sits level on a robot, z up: used when "
+      "the\n"
+      "                       start is in motion\n"
+      "  --level-up X,Y,Z     the same for an IMU that sits askew: up in its "
+      "axes\n"
       "  --start-error M,YAW,TILT  start with a wrong pose (m, deg, deg)\n"
       "  --placed-start M,YAW  tell the estimator where it starts, as robot\n"
       "                       code would, off by this much (m, deg)\n"
@@ -134,6 +140,15 @@ void PrintResult(const vio::ReplayResult& r,
   if (options.mode == vio::ReplayOptions::Mode::kVio) {
     std::printf("ESKF %d recoveries, %d stationary updates\n", r.recoveries,
                 r.stationary_updates);
+    const vio::LevelCalibration& c = r.level;
+    if (c.ok) {
+      std::printf("LEVEL up %.5f,%.5f,%.5f from %.0f s %s, spread %.2f deg\n",
+                  c.up.x(), c.up.y(), c.up.z(), c.seconds,
+                  c.at_rest ? "at rest" : "of driving",
+                  c.spread * 180.0 / std::numbers::pi);
+    } else {
+      std::printf("LEVEL not learned: %s\n", c.problem.c_str());
+    }
   }
   std::printf(
       "TIME rectify %.2f, map %.2f, p95 %.1f, max %.1f ms; %.0f features, "
@@ -244,6 +259,12 @@ bool SetFusion(vio::Eskf::Options& o, const std::string& key, double value) {
     o.time_offset_walk = value;
   } else if (key == "time_offset_initial") {
     o.time_offset_initial = value;
+  } else if (key == "moving_start_tilt") {
+    o.moving_start_tilt = value;
+  } else if (key == "moving_start_speed") {
+    o.moving_start_speed = value;
+  } else if (key == "moving_start_robot_tilt") {
+    o.moving_start_robot_tilt = value;
   } else {
     return false;
   }
@@ -547,6 +568,17 @@ int main(int argc, char** argv) {
       options.start_at_ground_truth = false;  // the default
     } else if (a == "--gt-start") {
       options.start_at_ground_truth = true;
+    } else if (a == "--robot") {
+      options.level_up = vio::Vec3::UnitZ();
+    } else if (a == "--level-up") {
+      vio::Vec3 up;
+      if (std::sscanf(next().c_str(), "%lf,%lf,%lf", &up.x(), &up.y(),
+                      &up.z()) != 3 ||
+          !(up.norm() > 0.5)) {
+        std::fprintf(stderr, "--level-up needs X,Y,Z\n");
+        return 2;
+      }
+      options.level_up = up.normalized();
     } else if (a == "--start-error") {
       if (std::sscanf(next().c_str(), "%lf,%lf,%lf", &options.start_error_m,
                       &options.start_error_yaw_deg,
