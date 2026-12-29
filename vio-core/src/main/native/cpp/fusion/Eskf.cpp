@@ -21,6 +21,7 @@
 #include <stdexcept>
 
 #include <Eigen/Cholesky>
+#include <Eigen/Eigenvalues>
 
 #include "vio/Frames.h"
 #include "vio/fusion/Fusion.h"
@@ -151,6 +152,43 @@ void Eskf::Place(const Pose& T_world_body, const Mat6& pose_covariance) {
   P_.block<3, 3>(V, V) = P_v;
   ClonePose();
   MarkLocalized();
+}
+
+void Eskf::WidenTilt(double sigma) {
+  const Vec3 up = R_.transpose() * Vec3::UnitZ();
+  P_.block<3, 3>(TH, TH) +=
+      sigma * sigma * (Mat3::Identity() - up * up.transpose());
+  ClonePose();
+}
+
+void Eskf::SetUp(const Vec3& up, double sigma) {
+  const Mat3 turn =
+      Eigen::Quaterniond::FromTwoVectors(R_ * up.normalized(), Vec3::UnitZ())
+          .toRotationMatrix();
+  const Mat3 P_v = turn * P_.block<3, 3>(V, V) * turn.transpose();
+  Mat6 cov = poseCovariance();
+  const Vec3 u = up.normalized();
+  cov.topLeftCorner<3, 3>() =
+      sigma * sigma * (Mat3::Identity() - u * u.transpose()) +
+      u.dot(cov.topLeftCorner<3, 3>() * u) * u * u.transpose();
+  cov.topRightCorner<3, 3>().setZero();
+  cov.bottomLeftCorner<3, 3>().setZero();
+  Pose T = Pose::Identity();
+  T.linear() = turn * R_;
+  T.translation() = p_;
+  const bool localized = localized_;
+  ResetPose(timestamp_ns_, T, turn * v_, cov);
+  localized_ = localized;
+  P_.block<3, 3>(V, V) = P_v;
+  ClonePose();
+}
+
+double Eskf::tiltSigma() const {
+  const Vec3 up = R_.transpose() * Vec3::UnitZ();
+  const Mat3 level = Mat3::Identity() - up * up.transpose();
+  const Mat3 cov = level * P_.block<3, 3>(TH, TH) * level;
+  return std::sqrt(
+      Eigen::SelfAdjointEigenSolver<Mat3>(cov).eigenvalues().maxCoeff());
 }
 
 void Eskf::Propagate(const ImuSample& s) {

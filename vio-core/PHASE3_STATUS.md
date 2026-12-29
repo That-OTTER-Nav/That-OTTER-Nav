@@ -33,10 +33,11 @@ Tables below this section were measured before these changes. Current numbers: [
 | Preset | Device | Reports | Notes |
 |---|---|---|---|
 | `systemcore` | Limelight SystemCore onboard IMU | raw gyro and accel, fused yaw and quaternion, 400 Hz, timestamped | Rate, ranges and outputs from Limelight's spec sheet (6-15-2025 alpha) and WPILib's HAL. **The IMU part is not published**, so its noise is assumed for the class. |
-| `pigeon2` | CTRE Pigeon 2.0 | raw and fused | Ranges, resolution and yaw drift from the User's Guide (rev 1.2) |
+| `pigeon2`, `pigeon3` | CTRE Pigeon 2.0 and 3.0 | raw and fused | 400 Hz since 2026-12-28, for SystemCore's CAN FD (assumed); results from before that date used 100 Hz. Pigeon 2: ranges, resolution and yaw drift from the User's Guide (rev 1.2) |
 | `pigeon1` | CTRE Pigeon (v1) | raw and fused, not timestamped | Drift from the Pigeon 2 guide's comparison table |
 | `navx-mxp` | Kauai navX-MXP | raw and fused | MPU-9250, 4–200 Hz, ~1°/min drift from the datasheet |
 | `navx2-mxp` | navX2-MXP | raw and fused | ISM330DHCX |
+| `navx3` | Studica navX3-CAN | raw and fused | Added 2026-12-28 at 400 Hz. The device goes to 1000 Hz, but Studica limits it to 200 Hz on SystemCore for now. Noise not published: the navX2's is assumed |
 | `canandgyro` | Redux Canandgyro | raw and fused | |
 | `adxrs450` | ADXRS450 (single-axis) | z rate only | Heading-only path |
 | `adis16448`, `adis16470` | Analog Devices FRC IMU boards | raw | EuRoC's IMU is an ADIS16448 |
@@ -317,3 +318,38 @@ Findings from the sweep:
 2. **Noise numbers:** decided: SystemCore stays simulated until real measurements exist; its preset's fields get replaced in place with `kind: measured` provenance once Allan variance data from real units comes in. The ADIS16448 figures are now verified against EuRoC's `sensor.yaml`. The other chip-datasheet densities still need checking against the PDFs.
 3. **Step 3 datasets:** downloaded to `F:\vio-data` (74 GB on disk with the unpacked copies): all 11 EuRoC sequences (11.7 GB of ASL zips, 30 GB on disk) and KITTI odometry grayscale with calibration and poses (23.17 GB zip, 44 GB on disk; CC BY-NC-SA 3.0, benchmarks only). The zips in `download/` (35 GB) can be deleted once unpacked, but a rerun of fetch_datasets.py would then download them again.
 4. **Step 9 (RK3588S optimization)** is deferred until there's a baseline and a profile.
+
+## Starting while moving
+
+Added 2026-12-28. VIO finds "down" from the accelerometer over its first 0.2 s, which is wrong by the robot's own acceleration if it is moving then: by up to 16° in the recordings below. It used to trust that to about 0.6° and then blamed the accelerometer for the rest.
+
+Now, if the first images (within 150 ms) show motion, it starts over with "down":
+
+- **On a robot** (live, when the left camera's place on the robot is set; `--robot` in `vioReplay`): as the camera is mounted, to 0.05 rad.
+- **Otherwise:** as the accelerometer says, but only to 0.2 rad. The images then correct it.
+
+If the first images show no motion, nothing changes.
+
+| RMS position error, cm (median / mean / worst) | Before | Now | Now, on a robot |
+|---|---:|---:|---:|
+| 34 simulated clips of 8 s, used to choose the settings | 6.0 / 11.3 / 62.5 | 6.6 / 13.0 / 106.8 | **5.3 / 10.5 / 57.9** |
+| 42 others | 9.7 / 15.0 / 70.8 | 8.9 / 14.9 / 90.3 | **8.9 / 12.0 / 55.5** |
+| 16 recordings on a person's head ([QUESTNAV.md](../devTools/bench/QUESTNAV.md)) | 8.5 / 12.0 / 49.0 | 7.1 / 8.2 / 21.7 | does not apply |
+
+- **On a robot the error is 11% smaller** per clip (geometric mean) in both simulated groups. Starting at the true pose and speed would give 12%, so little is left to gain. Not every clip improves: 44% and 60% did, 29% and 26% got worse.
+- **Without the mounting there is no clear gain** in simulation (4% worse and 4% better), but there is on the head recordings, whose starts are further off level.
+- **Starts at rest:** the results of all 127 simulated drives that start at rest are identical to the last byte, with and without `--robot`. Not yet checked on real recordings.
+
+## Pigeon and navX3 at 400 Hz
+
+Since 2026-12-28 the Pigeon 2, Pigeon 3 and navX3 presets send at 400 Hz, for SystemCore's CAN FD buses. That is an assumption: CTRE publishes no highest rate that we found, and Studica [limits the navX3 to 200 Hz on SystemCore for now](https://learn.studica.com/docs/frc/navx3/code). Results made with these presets before that used 100 Hz for the Pigeons, and are not redone.
+
+What the rate changes, on six simulated drives with two calibration errors each (12 runs per row, IMU noise x10):
+
+| Device | Rate | Median error | Against the lower rate | Better / worse |
+|---|---|---:|---:|---:|
+| Pigeon 2 | 100 to 400 Hz | 3.9 to 3.9 cm | x0.98 | 5 / 5 |
+| Pigeon 3 | 100 to 400 Hz | 4.8 to 3.9 cm | x0.77 | 9 / 1 |
+| navX3 | 200 to 400 Hz | 4.4 to 4.0 cm | x0.96 | 6 / 5 |
+
+The Pigeon 2 and 3 differ mostly in constants that should matter little here, and each has one draw of random errors per drive. So read the three rows together: a higher rate does no harm and may help a little.

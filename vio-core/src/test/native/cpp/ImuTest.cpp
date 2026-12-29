@@ -36,9 +36,10 @@ TEST(ImuPresetTest, LoadsEveryPresetWithProvenance) {
   const std::vector<ImuPreset> presets = ImuPreset::LoadAll(kPresets);
   std::set<std::string> names;
   for (const auto& p : presets) names.insert(p.name);
-  for (const char* name : {"systemcore", "pigeon2", "pigeon3", "pigeon1",
-                           "navx-mxp", "navx2-mxp", "canandgyro", "adxrs450",
-                           "adis16448", "adis16470", "pinpoint", "ideal"}) {
+  for (const char* name :
+       {"systemcore", "pigeon2", "pigeon3", "pigeon1", "navx-mxp", "navx2-mxp",
+        "navx3", "canandgyro", "adxrs450", "adis16448", "adis16470", "pinpoint",
+        "ideal"}) {
     EXPECT_EQ(names.count(name), 1u) << name;
   }
   EXPECT_EQ(names.size(), presets.size()) << "duplicate preset names";
@@ -73,10 +74,11 @@ TEST(ImuPresetTest, HeadingOnlyDevicesHaveNoRawOutputs) {
   EXPECT_FALSE(adxrs.outputs.raw_accel);
 }
 
-// A still 200 Hz source, quieter than any preset, degraded to a Pigeon 2:
-// the device's rate, its noise, and the mount error.
+// A still 200 Hz source, quieter than any preset, degraded to a Pigeon 2 that
+// sends at 100 Hz: the device's rate, its noise, and the mount error.
 TEST(ImuDegraderTest, TurnsAQuietSourceIntoThePreset) {
-  const ImuPreset pigeon = ImuPreset::Load(kPresets, "pigeon2");
+  ImuPreset pigeon = ImuPreset::Load(kPresets, "pigeon2");
+  pigeon.model.rate_hz = 100.0;
   ImuDegrader::Source src;
   src.rate_hz = 200.0;
   src.gyro_noise_density = 2e-5;
@@ -124,6 +126,10 @@ TEST(ImuDegraderTest, TurnsAQuietSourceIntoThePreset) {
   EXPECT_LT(
       std::acos(std::min(1.0, a_mean.normalized().dot(expected_down))) * kDeg,
       0.3);
+
+  // A device faster than the source keeps the source's rate
+  pigeon.model.rate_hz = 400.0;
+  EXPECT_DOUBLE_EQ(ImuDegrader(pigeon, src, 7, 0.0).rateHz(), 200.0);
 }
 
 // Measured swerve vibration: its RMS per axis while driving, level in the

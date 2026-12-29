@@ -223,6 +223,11 @@ LiveVio::LiveVio(const std::string& config_json)
   if (m.vio) {
     T_body_camera = ReadPose(j, "imu_from_camera");
     m.T_body_robot = Rigid(T_body_camera * T_robot_camera.inverse());
+    // Where the camera sits on the robot tells which way is up on it. Left at
+    // its default (the camera at the robot's center), it tells nothing.
+    if (!T_robot_camera.isApprox(Pose::Identity(), 1e-6)) {
+      m.options.level_up = m.T_body_robot.linear() * Vec3::UnitZ();
+    }
     const ImuPreset preset = RawPreset(j);
     m.options.mode = EstimatorOptions::Mode::kVio;
     m.options.imu = Eskf::Options::FromPreset(preset);

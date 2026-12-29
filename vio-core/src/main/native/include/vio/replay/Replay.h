@@ -63,6 +63,9 @@ struct ReplayOptions {
   // it, mode b levels itself from the IMU readings before its first frame
   // (0.2 s of them) and the first tags give the place on the field.
   bool start_at_ground_truth = false;
+  // The body is a robot's: its z axis points up when it stands level
+  // (EstimatorOptions::level_up)
+  bool robot = false;
   // Start this far from the pose the start would otherwise have, already
   // taken as the place on the field: a robot told the wrong starting pose.
   // Position (m, along x), heading and tilt (deg).

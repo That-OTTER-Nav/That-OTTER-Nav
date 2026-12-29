@@ -51,6 +51,10 @@ struct EstimatorOptions {
   // with the rotation from the filter (so from the gyro). 180: ambiguous tags
   // only. 0: off, ambiguous tags are dropped.
   double tag_gyro_yaw_deg = 180.0;
+  // kVio on a robot: the direction in the body (IMU) frame that points up when
+  // the robot stands level. Used only for a start in motion, when the
+  // accelerometer does not show which way is up.
+  std::optional<Vec3> level_up;
 };
 
 // The filter at one point of a frame's processing. Mode a has no velocity,
@@ -162,6 +166,7 @@ class Estimator {
  private:
   bool vio() const { return options_.mode == EstimatorOptions::Mode::kVio; }
   void UpdateFromVo(int64_t stamp_ns, EstimatorFrame* out);
+  void CheckMovingStart(int64_t stamp_ns, const VoFrame& vo);
   void UpdateFromTags(int64_t stamp_ns, const cv::Mat& raw_left,
                       EstimatorFrame* out);
   void UpdateFromMap(int64_t stamp_ns, EstimatorFrame* out);
@@ -182,6 +187,12 @@ class Estimator {
   int64_t start_ns_ = 0;
   Pose start_ = Pose::Identity();
   bool first_ = true;
+  // Levelled from the accelerometer, and no image has shown yet whether the
+  // body was at rest then
+  bool check_start_ = false;
+  // It was not: the tilt is still being found
+  bool finding_tilt_ = false;
+  int64_t last_start_stamp_ns_ = 0;
   Pose previous_ = Pose::Identity();  // the filter's pose at the last frame
   Mat6 last_cov_ = Mat6::Identity() * 1e-4;
   Pose last_motion_ = Pose::Identity();

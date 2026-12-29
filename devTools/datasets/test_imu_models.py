@@ -27,6 +27,7 @@ EXPECTED = {
     "pigeon1",
     "navx-mxp",
     "navx2-mxp",
+    "navx3",
     "canandgyro",
     "adxrs450",
     "adis16448",

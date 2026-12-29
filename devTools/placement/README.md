@@ -26,7 +26,7 @@ center. Each drive is cut to its first 8 s if it is longer.
   not by how VIO does on them.
 - **Calibration.** Every setup gets the same four draws of a careful calibration's error: focal
   length 0.05%, center 0.3 px, 0.03° and 0.2 mm between the cameras (1 sigma, assumed).
-- **IMU.** The same simulated navX-MXP and Pigeon 2 readings for every setup of a drive.
+- **IMU.** The same simulated navX-MXP and Pigeon 2 readings for every setup of a drive, both at 100 Hz (the Pigeon 2 preset has since gone to 400 Hz).
 - **Start.** VIO with tags is told where it starts, 5 cm and 1.5° off, as robot code would.
 - **Score.** Position error over the run, as a ratio to the control on the same drive.
 - **Decision rule**, fixed beforehand: a guideline needs a ratio whose 90% range leaves out 1, or at

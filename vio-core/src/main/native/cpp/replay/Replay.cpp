@@ -212,6 +212,10 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     imu_options.time_offset_sigma = fo.time_offset_sigma;
     imu_options.time_offset_initial = fo.time_offset_initial;
     imu_options.time_offset_walk = fo.time_offset_walk;
+    imu_options.moving_start_tilt = fo.moving_start_tilt;
+    imu_options.moving_start_speed = fo.moving_start_speed;
+    imu_options.moving_start_robot_tilt = fo.moving_start_robot_tilt;
+    if (options.robot) estimator_options.level_up = Vec3::UnitZ();
   }
 
   std::unique_ptr<TagLocalizer> tags;

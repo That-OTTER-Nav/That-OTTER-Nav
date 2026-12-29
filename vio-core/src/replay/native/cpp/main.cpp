@@ -78,6 +78,9 @@ void Usage() {
       "which no\n"
       "                       robot has (default: level from the IMU, place "
       "from tags)\n"
+      "  --robot              the IMU sits level on a robot, z up: used when "
+      "the\n"
+      "                       start is in motion\n"
       "  --start-error M,YAW,TILT  start with a wrong pose (m, deg, deg)\n"
       "  --placed-start M,YAW  tell the estimator where it starts, as robot\n"
       "                       code would, off by this much (m, deg)\n"
@@ -231,6 +234,12 @@ bool SetFusion(vio::Eskf::Options& o, const std::string& key, double value) {
     o.time_offset_walk = value;
   } else if (key == "time_offset_initial") {
     o.time_offset_initial = value;
+  } else if (key == "moving_start_tilt") {
+    o.moving_start_tilt = value;
+  } else if (key == "moving_start_speed") {
+    o.moving_start_speed = value;
+  } else if (key == "moving_start_robot_tilt") {
+    o.moving_start_robot_tilt = value;
   } else {
     return false;
   }
@@ -521,6 +530,8 @@ int main(int argc, char** argv) {
       options.start_at_ground_truth = false;  // the default
     } else if (a == "--gt-start") {
       options.start_at_ground_truth = true;
+    } else if (a == "--robot") {
+      options.robot = true;
     } else if (a == "--start-error") {
       if (std::sscanf(next().c_str(), "%lf,%lf,%lf", &options.start_error_m,
                       &options.start_error_yaw_deg,

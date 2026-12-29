@@ -38,8 +38,8 @@ if str(DATASETS) not in sys.path:
 import imu_models  # noqa: E402
 
 INNER_HZ = 2000.0
-RAW_DEVICES = ("systemcore", "pigeon3", "pigeon2", "pigeon1", "canandgyro", "navx2-mxp", "navx-mxp",
-               "adis16470", "adis16448")
+RAW_DEVICES = ("systemcore", "pigeon3", "pigeon2", "pigeon1", "canandgyro", "navx3", "navx2-mxp",
+               "navx-mxp", "adis16470", "adis16448")
 HEADING_DEVICES = ("adxrs450",)
 # The library's own preset names (frcsim/imu_presets.yaml) -> vio-core's
 LIBRARY_NAMES = {"navx_mxp": "navx-mxp", "navx2_mxp": "navx2-mxp"}
