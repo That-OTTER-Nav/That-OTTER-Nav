@@ -283,14 +283,20 @@ changed nothing measurable. Keeping only the middle 85 % or 70 %, for more detai
     b.append("""<p><b>Symptom.</b> VIO takes "down" from the accelerometer over the 0.2 s before it starts. If it restarts during a match, the robot's own acceleration is in those readings too:
 "down" was up to 16° off in recordings that start in motion. The filter trusted it to about 0.6° and blamed the rest on the accelerometer.</p>
 <p><b>Change.</b> If the images of the first 150 ms show motion, "down" is trusted less, and the images correct it. If it was learned beforehand, the learned one is used instead.</p>""")
-    b.append(table(["124 real clips of 10 s; known at the start", "Median error after 10 s, before (cm)", "With the change (cm)"], [
-        ["Nothing", "14.0", "9.6"], ["\u201cDown\u201d, exactly", "6.8", "7.3"], ["\u201cDown\u201d, 2° off", "8.0", "7.8; 7.2 if trusted to 3°"]], (1, 2)))
-    b.append("""<p class="note">"Down" came from the ground truth in the last two rows, because nothing in these recordings drives on a floor.</p>
-<p><b>Decision.</b> Knowing "down" helps more than finding it on the way, so there is now a <b>level calibration</b>, done before a match and saved. It takes the filter's own idea of up,
-from 3 s of standing still or the mean of 20 s of driving. Standing still is preferred: the accelerometer then shows only gravity. A robot that tilts by more than 3° (RMS) is refused, as it is probably being carried.
-The result is dropped when the IMU changes or moves.</p>
-<p><b>Check.</b> Against the ground truth of real recordings, "up" was 0.3° off standing still (median; worst 1.0°, 12 windows) and 0.6° off while moving (worst 3.2°, 53 windows).
-That is why a start in motion trusts it to 3°, not less. A sloping floor would go unnoticed. It has not been tried on a robot yet.</p>""")
+    b.append("""<p><b>A level calibration.</b> "Down" can be learned before a match and saved, from 3 s of standing still or the mean of 20 s of driving. Standing still is preferred: the accelerometer then shows only gravity.
+A robot that tilts by more than 3° (RMS) is refused, as it is probably being carried. The result is dropped when the IMU changes or moves. Against the ground truth of real recordings, "up" was 0.3° off standing still
+(median; worst 1.0°, 12 windows) and 0.6° off while moving (worst 3.2°, 53 windows), well within the 6° that a start in motion allows.</p>
+<p><b>Slopes.</b> The 2026 field has bumps that slope by 14.6°, where "level" is wrong. We cut 154 starts in motion from 14 simulated 2026 runs, 66 of them on a bump, and also gave the filter the true "down", to see the most that could be gained.
+The true "down" gave the <i>worst</i> result. The cause was a bug: the uncertainty of the tilt was taken along the IMU's own axes, so that on a slope, or with an IMU mounted askew, part of it was heading, which then turned by up to 10°.</p>""")
+    b.append(table(["Median error after 3 s (cm); \u201cdown\u201d is", "Bump, before", "Bump, fixed", "Flat, before", "Flat, fixed"], [
+        ["from the accelerometer", "20.6", "18.5", "28.4", "22.4"], ["level (calibrated)", "15.8", "15.5", "19.4", "19.4"], ["the truth", "27.0", "14.5", "19.4", "19.4"]], (1, 2, 3, 4)))
+    b.append("""<p><b>On real recordings</b> the fix alone brought the median error of 124 ten-second clips from 15.2 to 8.4 cm, because many of their IMUs are not mounted level. Trusting "down" less after a start in motion adds 10% to that. Before the fix that change seemed to be worth 43%: it was mostly making up for the bug.</p>
+<p><b>How far to trust level.</b> It is wrong on a bump, and the images then have to find the slope. As robots run it (the accelerometer trusted less, the stereo calibration refined while driving), trusting level to 3° made a start on a bump worse than no calibration at all.
+At 6° it does not, for 0.3 to 0.4 cm on the flat, so that is the setting now.</p>""")
+    b.append(table(["Median error (cm)", "Bump, 1 s", "Bump, 3 s", "Flat, 1 s", "Flat, 3 s"], [
+        ["No level calibration", "13.7", "14.9", "8.2", "15.2"], ["Level, to 3°", "17.2", "13.4", "3.2", "11.2"], ["Level, to 6°", "11.7", "10.9", "3.6", "11.5"]], (1, 2, 3, 4)))
+    b.append("""<p><b>With AprilTags</b>, level used to replace the slope that a tag had just measured. Now a tag that came first keeps its say: the median error on a bump went from 19.3 to 13.6 cm, and the largest from 80 to 39 cm; on the flat nothing changed.</p>
+<p>The page warns if the calibration was probably done on a slope. None of this has been tried on a robot yet.</p>""")
 
     b.append("<h2>10. Earlier decisions</h2><p>Made before this round, with the evidence recorded at the time. Details: PHASE3_STATUS.md and devTools/bench/ABLATION.md.</p>")
     b.append(table(["Method", "What led to it", "Effect measured then"], [
@@ -321,7 +327,7 @@ That is why a start in motion trusts it to 3°, not less. A sloping floor would 
         ["Turn-rate averaging for the offset", "20 ms", "Judgement"],
         ["Levelling window", "0.2 s", "Earlier choice, now only past readings"],
         ["Start counts as in motion", "0.1 m/s and 0.5 px in the first 150 ms", "Above what images at rest showed in simulation"],
-        ["Trust in \u201cdown\u201d after such a start", "0.2 rad; 0.05 rad if learned or from the mounting", "Chosen on 34 simulated clips, checked on 42 others and the real ones"],
+        ["Trust in \u201cdown\u201d after such a start", "0.2 rad; 0.1 rad if learned or from the mounting", "0.2: 34 simulated clips, checked on 42 others and the real ones. 0.1: 154 starts on and off bumps"],
         ["Level calibration", "3 s at rest or 20 s driving, at most 3° RMS of tilting", "Judgement"],
         ["Starting speed uncertainty", "2 m/s", "An accelerometer can't measure speed"],
         ["Gyro and accelerometer noise", "10× datasheet", "Measured drone vibration"],

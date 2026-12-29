@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appendToPath,
+  degreesFromAxis,
   formatBytes,
   formatDuration,
   mergeServerChanges,
@@ -76,5 +77,17 @@ describe("trackingSizes", () => {
   it("keeps a saved size that is not in the list", () => {
     expect(trackingSizes(camera, 700).map((s) => s.name)).toContain("700x438");
     expect(trackingSizes(undefined, 640).map((s) => s.name)).toContain("640 wide");
+  });
+});
+
+describe("degreesFromAxis", () => {
+  it("is 0 for an IMU mounted square, whichever way round", () => {
+    expect(degreesFromAxis([0, 0, 1])).toBeCloseTo(0);
+    expect(degreesFromAxis([0, -1, 0])).toBeCloseTo(0);
+  });
+  it("shows the slope that a robot stood on", () => {
+    const slope = (14.6 * Math.PI) / 180;
+    expect(degreesFromAxis([Math.sin(slope), 0, Math.cos(slope)])).toBeCloseTo(14.6);
+    expect(degreesFromAxis([-Math.cos(slope), Math.sin(slope), 0])).toBeCloseTo(14.6);
   });
 });

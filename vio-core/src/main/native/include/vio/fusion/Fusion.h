@@ -180,8 +180,10 @@ class Eskf {
     // It counts as one when the first images show at least this speed (m/s)
     double moving_start_speed = 0.1;
     // The same for a robot, which drives about level whatever the
-    // accelerometer reads (EstimatorOptions::level_up)
-    double moving_start_robot_tilt = 0.05;
+    // accelerometer reads (EstimatorOptions::level_up). On a bump of the 2026
+    // field it is 0.25 rad off level: much tighter than this, and a start there
+    // goes worse than without knowing what is level.
+    double moving_start_robot_tilt = 0.1;
 
     static Options FromPreset(const ImuPreset& preset);
   };
@@ -269,6 +271,9 @@ class Eskf {
   // Pose covariance, [rot; trans] as a right perturbation
   Mat6 poseCovariance() const;
   const Cov& covariance() const { return P_; }
+  // A pose on the field has gone into the attitude, not just a place given by
+  // the robot: a tag, which sees the slope that the robot stands on
+  bool hasFieldPose() const { return has_field_; }
   bool localized() const { return localized_; }
   // The current pose is already in the frame field poses are given in, so the
   // next one corrects it instead of replacing it

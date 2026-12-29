@@ -259,6 +259,42 @@ TEST(EstimatorTest, ALateTagKeepsTheStartInMotion) {
   }
 }
 
+// Starting in motion on a slope, "level" is wrong. A tag seen before that shows
+// keeps its say, also when it comes in late.
+TEST(EstimatorTest, ATagKnowsTheSlopeBetterThanTheLevel) {
+  const Scene& s = TheScene();
+  const Vec3 true_up = s.path.At(1 / kFps).linear().transpose() * Vec3::UnitZ();
+  const Vec3 level = ExpSO3(0.26 * true_up.unitOrthogonal()) * true_up;
+  auto tilt_error = [&](EstimatorOptions::Background background, bool tag,
+                        int frame) {
+    EstimatorOptions o;
+    o.mode = Mode::kVio;
+    o.vo.pixel_sigma = 0.15;
+    o.map_reuse = false;
+    o.background = background;
+    o.level_up = level;
+    Estimator e(
+        s.Camera(false), s.Camera(true), o,
+        std::make_unique<TagLocalizer>(std::map<int, Pose>{{3, s.T_world_tag}},
+                                       kTagSize, s.Camera(false)));
+    for (int k = -6; k <= 0; ++k) s.AddImu(&e, k);
+    EXPECT_TRUE(e.Start(Ns(0)));
+    EstimatorFrame f;
+    for (int k = 0; k <= frame; ++k) {
+      if (k > 0) s.AddImu(&e, k);
+      f = e.Process(Ns(k / kFps), k == 0 && tag ? s.WithTag(0) : s.left[k],
+                    s.right[k]);
+    }
+    const Vec3 up = f.T_world_body.linear().transpose() * Vec3::UnitZ();
+    const Vec3 truth =
+        s.path.At(frame / kFps).linear().transpose() * Vec3::UnitZ();
+    return std::atan2(up.cross(truth).norm(), up.dot(truth));
+  };
+  EXPECT_NEAR(tilt_error({}, false, 1), 0.26, 0.03);
+  EXPECT_LT(tilt_error({}, true, 1), 0.06);
+  EXPECT_LT(tilt_error({true, 90.0, 0.0}, true, 3), 0.06);
+}
+
 TEST(EstimatorTest, TracksOnSmallImagesWithTagsAtFullSize) {
   const std::set<int> tag_frames = {15, 18, 21, 24};
   for (const Mode mode : {Mode::kVo, Mode::kVio}) {

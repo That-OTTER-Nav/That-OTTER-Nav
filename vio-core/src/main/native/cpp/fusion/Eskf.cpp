@@ -85,12 +85,16 @@ void Eskf::InitializeFromGravity(int64_t timestamp_ns, const Vec3& mean_accel,
       Eigen::Quaterniond::FromTwoVectors(mean_accel.normalized(), Vec3::UnitZ())
           .toRotationMatrix();
   R = Eigen::AngleAxisd(-Yaw(R), Vec3::UnitZ()).toRotationMatrix() * R;
-  Mat6 cov = Mat6::Zero();
   // What the readings show beyond gravity could as well tilt the mean
   const double excess = std::hypot(accel_std, mean_accel.norm() - kGravity);
   const bool still = excess < 0.3;
   const double tilt = still ? 0.01 : std::fmin(0.01 + excess / kGravity, 0.5);
-  cov.diagonal() << tilt * tilt, tilt * tilt, 1e-8, 1e-8, 1e-8, 1e-8;
+  // About the axes across "up", wherever that is in the body: the body may
+  // stand on a slope, or the IMU sit askew. The yaw is zero by definition.
+  const Vec3 up = mean_accel.normalized();
+  Mat6 cov = Mat6::Identity() * 1e-8;
+  cov.topLeftCorner<3, 3>() +=
+      tilt * tilt * (Mat3::Identity() - up * up.transpose());
   Pose T = Pose::Identity();
   T.linear() = R;
   Initialize(timestamp_ns, T, Vec3::Zero(), cov);
@@ -167,10 +171,11 @@ void Eskf::SetUp(const Vec3& up, double sigma) {
           .toRotationMatrix();
   const Mat3 P_v = turn * P_.block<3, 3>(V, V) * turn.transpose();
   Mat6 cov = poseCovariance();
-  const Vec3 u = up.normalized();
+  // The yaw stays as uncertain as it was, about what was up until now
+  const Vec3 u = up.normalized(), was = R_.transpose() * Vec3::UnitZ();
   cov.topLeftCorner<3, 3>() =
       sigma * sigma * (Mat3::Identity() - u * u.transpose()) +
-      u.dot(cov.topLeftCorner<3, 3>() * u) * u * u.transpose();
+      was.dot(cov.topLeftCorner<3, 3>() * was) * u * u.transpose();
   cov.topRightCorner<3, 3>().setZero();
   cov.bottomLeftCorner<3, 3>().setZero();
   Pose T = Pose::Identity();

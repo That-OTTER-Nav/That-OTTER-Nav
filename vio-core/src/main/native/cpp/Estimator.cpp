@@ -374,7 +374,9 @@ void Estimator::ApplyVo(const Step& step, EstimatorFrame* out) {
   }
   if (step.moving_start) {
     const Eskf::Options& o = options_.imu;
-    if (options_.level_up) {
+    // On a slope "level" is wrong. A tag sees that, so one that came first
+    // keeps its say, and the next ones correct the rest.
+    if (options_.level_up && !eskf_->hasFieldPose()) {
       eskf_->SetUp(*options_.level_up, o.moving_start_robot_tilt);
     } else {
       eskf_->WidenTilt(o.moving_start_tilt);
