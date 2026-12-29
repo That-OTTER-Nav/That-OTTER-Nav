@@ -216,6 +216,9 @@ class Eskf {
   // The body's `up` direction points up, to within sigma (rad): turns the
   // attitude there by the shortest way, and the velocity with it
   void SetUp(const Vec3& up, double sigma);
+  // Take over the pose that a better estimate of the last motions leads to.
+  // Everything else stays, the uncertainty too. Right after an image's update.
+  void Follow(const Pose& T_world_body);
   // Uncertainty of the tilt (rad): the larger of its two directions
   double tiltSigma() const;
   bool initialized() const { return initialized_; }

@@ -50,6 +50,9 @@
 //                at zero. For starts in motion ("vio" only),
 //    "learn_level": default false: find "level_up" ("vio" only),
 //    "map_reuse": default true,
+//    "tight": default false: solve the last views and the IMU readings together
+//             beside VIO, and follow that, while no tags are seen
+//             (EstimatorOptions::tight; "vio" only),
 //    "tracking_width": default 0: track on images at most this wide
 //                      (EstimatorOptions::tracking_width),
 //    "background": default true: tags and remembered views are looked for on

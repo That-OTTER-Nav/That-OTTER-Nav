@@ -65,6 +65,7 @@ export interface VioSettings {
   tagSizeMeters: number;
   mapReuse: boolean;
   learnStereoError: boolean;
+  tightFusion: boolean;
   /** 0: the cameras' own size */
   trackingWidth: number;
   stereo: VioStereoCalibration | null;

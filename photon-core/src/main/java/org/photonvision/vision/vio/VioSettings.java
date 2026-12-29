@@ -104,6 +104,13 @@ public class VioSettings {
     public boolean learnStereoError = true;
 
     /**
+     * With an IMU: while no AprilTags are seen, solve the last camera views and the IMU readings
+     * between them together, on a thread of its own, and correct VIO with it. With tags in view it
+     * rests: it gained nothing then (devTools/bench/ABLATION.md).
+     */
+    public boolean tightFusion = false;
+
+    /**
      * VIO follows its features in images at most this wide, shrunk in proportion; 0: the cameras' own
      * size. AprilTags are always looked for in the full image. Why 640: devTools/bench/SPEED.md.
      */

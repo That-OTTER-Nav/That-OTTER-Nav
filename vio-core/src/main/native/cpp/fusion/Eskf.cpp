@@ -299,6 +299,12 @@ void Eskf::PropagateTo(int64_t timestamp_ns) {
   last_sample_ = last;
 }
 
+void Eskf::Follow(const Pose& T_world_body) {
+  R_ = ClosestRotation(T_world_body.linear());
+  p_ = T_world_body.translation();
+  ClonePose();
+}
+
 void Eskf::ClonePose() {
   ImagePose(&p_clone_, &R_clone_);
   clone_timestamp_ns_ = timestamp_ns_;

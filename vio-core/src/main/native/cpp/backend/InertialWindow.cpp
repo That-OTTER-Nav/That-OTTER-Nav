@@ -107,6 +107,10 @@ bool InertialWindow::Options::Set(const std::string& name, double value) {
   if (name == "min_points") return min_points = static_cast<int>(value), true;
   if (name == "consume_tracked") return consume_tracked = value != 0.0, true;
   const std::pair<const char*, double*> numbers[] = {
+      {"period_s", &period_s},
+      {"after_tags_s", &after_tags_s},
+      {"max_turn_error_dps", &max_turn_error_dps},
+      {"max_speed_error", &max_speed_error},
       {"pixel_sigma", &pixel_sigma},
       {"disparity_sigma", &disparity_sigma},
       {"huber", &huber},

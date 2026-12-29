@@ -411,6 +411,32 @@ TEST(LiveVioTest, LearnsWhatTheCalibrationIsOffByAndStartsFromIt) {
 }
 
 // Learned standing still, then used by one that starts while it drives
+TEST(LiveVioTest, FollowsTheTightSolveWhenAsked) {
+  const Robot robot;
+  wpi::json config = robot.Config("vio");
+  const auto run = [&] {
+    LiveVio live(config.dump());
+    wpi::json last;
+    int imu = 0;
+    for (int k = 0; k < 60; ++k) {
+      const double t = 0.3 + k / kFps;
+      for (; imu / 400.0 <= t; ++imu) live.AddImu(robot.Imu(imu / 400.0));
+      last = wpi::json::parse(live.Process(
+          Ns(t), robot.rig.Render(robot.room, robot.path.At(t), false),
+          robot.rig.Render(robot.room, robot.path.At(t), true)));
+    }
+    return last;
+  };
+  EXPECT_FALSE(run().contains("tightResults"));
+  config["tight"] = true;
+  const wpi::json tight = run();
+  EXPECT_GT(tight.at("tightResults").get<int>(), 5);
+  EXPECT_TRUE(tight.at("tightActive").get<bool>());
+  // It starts in motion: while the filter still finds its tilt, one may differ
+  EXPECT_LE(tight.at("tightRefused").get<int>(), 1);
+  EXPECT_EQ(tight.at("restarts").get<int>(), 0);
+}
+
 TEST(LiveVioTest, LearnsWhichWayIsUp) {
   const Robot robot;
   const Vec3 truth = robot.T_robot_imu.linear().transpose() * Vec3::UnitZ();

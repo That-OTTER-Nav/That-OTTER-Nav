@@ -72,10 +72,7 @@ Estimator::Estimator(const EurocSensor& cam0, const EurocSensor& cam1,
       Ad_X_(Adjoint(X_)) {
   if (vio()) eskf_.emplace(options_.imu);
   if (options_.tight) {
-    if (!vio() || tags_ || options_.map_reuse) {
-      throw std::invalid_argument(
-          "tight needs the IMU, and does not take tags or a map yet");
-    }
+    if (!vio()) throw std::invalid_argument("tight needs the IMU");
     const Eskf::Options& o = options_.imu;
     Preintegration::Noise noise;
     noise.gyro = o.noise_inflation * o.gyro_noise_density;
@@ -245,30 +242,30 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
   first_ = false;
   out.vo = vo_.Process(stamp_ns, left_, right_, predicted);
 
-  // Before MakeStep, which settles whether the start was in motion
-  std::optional<Pose> solved;
-  if (window_) {
-    const auto t_window = Clock::now();
-    solved = SolveWindow(eskf_->timestamp_ns(), out.vo, &out);
-    out.window_ms = MsSince(t_window);
-  }
   Step step = MakeStep(stamp_ns, out.vo);
   ApplyVo(step, &out);
-  if (window_) {
-    const auto t_window = Clock::now();
-    FollowWindow(out.vo, solved);
-    out.window_ms += MsSince(t_window);
-  }
+  Chain(previous_);
   out.after_vo = state();
   double waited_ms = 0.0;
-  if (options_.background.on && (tags_ || map_)) {
-    Save(&step);
-    step.T_world_body = state().T_world_body;
+  Save(&step);
+  step.T_world_body = state().T_world_body;
+  if (options_.background.on && (tags_ || map_ || window_)) {
     steps_.push_back(std::move(step));
     waited_ms = Collect(stamp_ns, &out);
     UpdateFindingTilt(stamp_ns);
     HandOut(stamp_ns, raw_left);
+    if (window_) HandOutWindow(stamp_ns, out.vo);
   } else {
+    if (window_) {
+      steps_.clear();
+      steps_.push_back(std::move(step));
+      HandOutWindow(stamp_ns, out.vo);
+      if (window_job_.result.valid()) {
+        if (TakeWindow(window_job_.result.get(), &out)) Rerun(0, &out);
+      }
+      step = std::move(steps_.back());
+      steps_.clear();
+    }
     if (tags_) {
       const auto t_tags = Clock::now();
       step.tags = FindTags(stamp_ns, raw_left);
@@ -292,7 +289,6 @@ EstimatorFrame Estimator::Process(int64_t stamp_ns, const cv::Mat& raw_left,
 
   const FilterState s = state();
   out.T_world_body = previous_ = s.T_world_body;
-  if (window_) out.T_world_body = tight_pose_;
   out.velocity = s.velocity;
   if (vio()) {
     out.covariance = eskf_->poseCovariance();
@@ -408,9 +404,29 @@ void Estimator::AddWindowImu(const ImuSample& s) {
   has_imu_ = true;
 }
 
-std::optional<Pose> Estimator::SolveWindow(int64_t taken_ns, const VoFrame& vo,
-                                           EstimatorFrame* out) {
-  // Up to the image, holding the last reading
+bool Estimator::SeesTags(int64_t stamp_ns) const {
+  return last_tag_ns_ &&
+         stamp_ns - *last_tag_ns_ <
+             static_cast<int64_t>(options_.window.after_tags_s * 1e9);
+}
+
+void Estimator::HandOutWindow(int64_t stamp_ns, const VoFrame& vo) {
+  if (window_job_.result.valid()) return;
+  if (SeesTags(stamp_ns)) {
+    window_->Stop();
+    window_steps_.clear();
+    tight_active_ = false;
+    return;
+  }
+  const bool running = tight_active_ = window_->running();
+  if (running && stamp_ns - window_from_ns_ <
+                     static_cast<int64_t>(options_.window.period_s * 1e9)) {
+    return;
+  }
+  // Begin once the start is settled and VO has measured the speed
+  if (!running && (vo.first || vo.pnp_failed || check_start_)) return;
+  // The IMU up to the image, holding the last reading
+  const int64_t taken_ns = eskf_->timestamp_ns();
   if (has_imu_ && taken_ns > window_until_ns_) {
     if (window_until_ns_ > 0) {
       window_steps_.push_back({last_imu_.gyro, last_imu_.accel,
@@ -432,59 +448,95 @@ std::optional<Pose> Estimator::SolveWindow(int64_t taken_ns, const VoFrame& vo,
              ? u - m.right_u[i] + m.disparity_error.At(vo_.config().camera, u)
              : std::numeric_limits<double>::quiet_NaN()});
   }
-  constexpr double kMaxGap = 0.5;  // s, as in the Eskf
-  double length = 0.0;
-  for (const auto& s : steps) length = std::fmax(length, s.dt);
-  if (length > kMaxGap) window_->Stop();
-  if (window_->running()) {
-    auto motion =
-        window_->Add(steps, sightings, vo_.matcher().disparityError());
-    if (motion && motion->points >= options_.window.min_points) {
-      window_starved_ = 0;
-      out->tight = true;
-      return motion->T_prev_curr;
-    }
-    if (motion && ++window_starved_ < 5) return std::nullopt;
-    window_->Stop();
-    return std::nullopt;
+  if (!running) {
+    StartWindow(stamp_ns, sightings);
+    return;
   }
-  // Begin once the start is settled and VO has measured the speed
-  if (vo.first || vo.pnp_failed || check_start_) return std::nullopt;
-  start_window_ = std::move(sightings);
-  return std::nullopt;
+  constexpr double kMaxGap = 0.5;  // s, as in the Eskf
+  for (const auto& s : steps) {
+    if (s.dt > kMaxGap) {
+      window_->Stop();
+      return;
+    }
+  }
+  auto solve = [this, steps = std::move(steps),
+                sightings = std::move(sightings),
+                disparity = vo_.matcher().disparityError()] {
+    const auto start = Clock::now();
+    WindowResult r;
+    r.motion = window_->Add(steps, sightings, disparity);
+    r.ms = MsSince(start);
+    return r;
+  };
+  window_job_ = {std::async(options_.background.on ? std::launch::async
+                                                   : std::launch::deferred,
+                            std::move(solve)),
+                 stamp_ns, false};
 }
 
-void Estimator::FollowWindow(const VoFrame& vo,
-                             const std::optional<Pose>& solved) {
-  if (!start_window_.empty()) {
-    InertialWindow::State s;
-    const Pose pose = eskf_->pose();
-    s.R = pose.linear();
-    s.p = pose.translation();
-    s.v = eskf_->velocity();
-    s.bg = eskf_->gyroBias();
-    s.ba = eskf_->accelBias();
-    InertialWindow::StartSigma sigma;
-    const auto largest = [this](int at) {
-      return std::sqrt(
-          eskf_->covariance().block<3, 3>(at, at).diagonal().maxCoeff());
-    };
-    sigma.tilt = std::fmax(eskf_->tiltSigma(), 1e-3);
-    sigma.speed = largest(3);
-    sigma.gyro_bias = largest(9);
-    sigma.accel_bias = largest(12);
-    window_->Start(s, sigma, start_window_);
-    window_starved_ = 0;
-    start_window_.clear();
+void Estimator::StartWindow(
+    int64_t stamp_ns, const std::vector<InertialWindow::Sighting>& sightings) {
+  InertialWindow::State s;
+  const Pose pose = eskf_->pose();
+  s.R = pose.linear();
+  s.p = pose.translation();
+  s.v = eskf_->velocity();
+  s.bg = eskf_->gyroBias();
+  s.ba = eskf_->accelBias();
+  const auto largest = [this](int at) {
+    return std::sqrt(
+        eskf_->covariance().block<3, 3>(at, at).diagonal().maxCoeff());
+  };
+  InertialWindow::StartSigma sigma;
+  sigma.tilt = std::fmax(eskf_->tiltSigma(), 1e-3);
+  sigma.speed = largest(3);
+  sigma.gyro_bias = largest(9);
+  sigma.accel_bias = largest(12);
+  window_->Start(s, sigma, sightings);
+  window_starved_ = 0;
+  window_from_ns_ = stamp_ns;
+  window_from_ = chain_;
+}
+
+Estimator::Step* Estimator::TakeWindow(WindowResult result,
+                                       EstimatorFrame* out) {
+  out->window_ms = result.ms;
+  Step* step = window_job_.stale ? nullptr : FindStep(window_job_.stamp_ns);
+  if (!step || !result.motion || SeesTags(step->stamp_ns)) {
+    window_->Stop();
+    return nullptr;
   }
-  const Pose now = eskf_->pose();
-  if (vo.first) {
-    tight_pose_ = now;
-  } else {
-    tight_pose_ =
-        Rigid(tight_pose_ * (solved ? *solved : eskf_before_.inverse() * now));
+  const double dt = (step->stamp_ns - window_from_ns_) * 1e-9;
+  window_from_ns_ = step->stamp_ns;
+  if (result.motion->points < options_.window.min_points) {
+    // The filter's own motion stands in
+    window_from_ = step->chain;
+    if (++window_starved_ >= 5) window_->Stop();
+    return nullptr;
   }
-  eskf_before_ = now;
+  window_starved_ = 0;
+  const Pose chain = Rigid(window_from_ * result.motion->T_prev_curr);
+  // Next to the filter, which does not run away as an optimization can: the
+  // gyro knows a turn this short far better than that
+  const Pose off = step->chain.inverse() * chain;
+  constexpr double kDeg = std::numbers::pi / 180.0;
+  if (LogSO3(off.linear()).norm() >
+          options_.window.max_turn_error_dps * kDeg * dt ||
+      off.translation().norm() > options_.window.max_speed_error * dt) {
+    window_->Stop();
+    out->tight_refused = true;
+    return nullptr;
+  }
+  window_from_ = chain;
+  step->tight = chain;
+  out->tight = true;
+  return step;
+}
+
+void Estimator::ApplyTight(const Step& step) {
+  if (!step.tight) return;
+  eskf_->Follow(Rigid(eskf_->pose() * chain_.inverse() * *step.tight));
+  chain_ = *step.tight;
 }
 
 bool Estimator::ShowsMovingStart(int64_t stamp_ns, const VoFrame& vo) {
@@ -532,6 +584,9 @@ void Estimator::ApplyTags(Step* step, EstimatorFrame* out) {
   u.stamp_ns = step->stamp_ns;
   u.detect_ms = t.detect_ms;
   const TagLocalizer::Result& tr = t.result;
+  if (tr.known > 0 && (!last_tag_ns_ || *last_tag_ns_ < step->stamp_ns)) {
+    last_tag_ns_ = step->stamp_ns;
+  }
   // Yaw from the gyro where the tags pin it poorly. Not before the first full
   // pose, which has to place the filter on the field.
   const bool weak_yaw =
@@ -592,10 +647,15 @@ void Estimator::ApplyMap(Step* step, EstimatorFrame* out) {
   out->map_update = result;
 }
 
+void Estimator::Chain(const Pose& before) {
+  chain_ = Rigid(chain_ * before.inverse() * state().T_world_body);
+}
+
 void Estimator::Save(Step* step) const {
   step->eskf = eskf_;
   step->pose_filter = pose_filter_;
   step->next_imu = next_imu_;
+  step->chain = chain_;
 }
 
 double Estimator::Collect(int64_t stamp_ns, EstimatorFrame* out) {
@@ -622,6 +682,10 @@ double Estimator::Collect(int64_t stamp_ns, EstimatorFrame* out) {
       step->tags = std::move(tags);
       first = step;
     }
+  }
+  if (ready(window_job_, options_.background.window_ms)) {
+    Step* step = TakeWindow(window_job_.result.get(), out);
+    if (step && (!first || step->stamp_ns < first->stamp_ns)) first = step;
   }
   std::optional<KeyframeMap::Keyframe> view;
   if (ready(map_job_, options_.background.map_ms)) {
@@ -651,7 +715,8 @@ double Estimator::Collect(int64_t stamp_ns, EstimatorFrame* out) {
   const auto oldest = [&](const auto& job) {
     return job.result.valid() && !job.stale ? job.stamp_ns : stamp_ns;
   };
-  const int64_t keep = std::min(oldest(tag_job_), oldest(map_job_));
+  const int64_t keep =
+      std::min({oldest(tag_job_), oldest(map_job_), oldest(window_job_)});
   while (steps_.size() > 1 &&
          (steps_.front().stamp_ns < keep || steps_.size() > kMaxSteps)) {
     steps_.pop_front();
@@ -688,13 +753,17 @@ void Estimator::Rerun(size_t first, EstimatorFrame* out) {
   eskf_ = steps_[first].eskf;
   pose_filter_ = steps_[first].pose_filter;
   next_imu_ = steps_[first].next_imu;
+  chain_ = steps_[first].chain;
   for (size_t i = first; i < steps_.size(); ++i) {
     Step& step = steps_[i];
     if (i > first) {
       if (vio()) PropagateImu(step.stamp_ns);
       ApplyVo(step, nullptr);
-      Save(&step);
+      Chain(steps_[i - 1].T_world_body);
     }
+    // Saved with it: from then on it is part of what the filter was
+    ApplyTight(step);
+    Save(&step);
     if (step.tags) ApplyTags(&step, out);
     if (step.map) ApplyMap(&step, out);
     step.T_world_body = state().T_world_body;
@@ -717,7 +786,7 @@ void Estimator::ClearMap() {
 
 void Estimator::Forget() {
   steps_.clear();
-  tag_job_.stale = map_job_.stale = true;
+  tag_job_.stale = map_job_.stale = window_job_.stale = true;
 }
 
 }  // namespace vio

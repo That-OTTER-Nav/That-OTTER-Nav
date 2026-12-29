@@ -121,7 +121,7 @@ Error is ATE after SE(3) alignment, ratios are geometric means with a 90% range.
   0.19 px RMS. It needs motion, not tags.
 - **`--tight`** ([InertialWindow.h](../../vio-core/src/main/native/include/vio/backend/InertialWindow.h))
   solves the last 16 views, their points and the IMU together. It is 0.89 (0.81 to 0.96) of "both", and 0.81
-  (0.73 to 0.89) without place recognition, which it cannot use yet. Nor can it use tags. It costs about
+  (0.73 to 0.89) without place recognition, which it could not use yet, nor tags ([now it can](#tight-fusion-at-a-slower-pace-in-the-background)). It cost about
   4 to 5 ms more per frame on the desktop, on top of 8. The two 2022 and 2023 autonomous sets get worse (1.20, 1.17).
 
 **On real recordings the gain is small or none.** None of these is a robot, and their cameras are well
@@ -175,6 +175,53 @@ The saved start is 0.88 (0.78 to 1.00) of starting from zero.
   and 6 m decide their scores.
 - **Duke, head-worn (16):** 0.90 from zero, median 7.2 to 4.3 cm, but only 7 of the 16 get better.
 
+### Tight fusion at a slower pace, in the background
+
+The tight solve does not have to run on every frame. On the 18 tuning drives (60 fps, full-size images), against
+every frame: every 5th 0.97 (0.87 to 1.10), every 10th 1.29 (1.08 to 1.57). So `--tight` now solves every
+80 ms, beside VIO on a thread of its own. The result goes back to the frame it came from: the filter's pose takes over
+the window's motion since the last solve, and the filter's later steps run again. Tags and place
+recognition correct the filter as before, so all three now work together. Passing on the window's speed,
+tilt and biases too did not help, and with tags the tilt did harm.
+
+**A result is refused** when it turns 5 deg/s or moves 0.5 m/s differently from the filter; the window then
+begins again. Healthy solves stay within about 1 deg/s. This fixes the failures on two of the Duke recordings (147 and 19 cm,
+now 7.4 and 2.0 cm).
+
+Run as the server does (640 wide, tags 80 ms, places 50 ms and this 40 ms late), against the same without it:
+
+| | Median before | After | Ratio | Better |
+|---|---:|---:|---:|---:|
+| 94 held-out drives, no tags | 0.061 m | 0.048 m | **0.87 (0.83 to 0.92)** | 64 |
+| 83 held-out drives, with tags | 0.034 m | 0.038 m | **1.00 (0.96 to 1.04)** | 47 |
+| EuRoC (11), on time | 0.064 m | 0.051 m | 0.88 (0.74 to 1.02) | 6 |
+| Duke, head-worn (16), on time | 4.1 cm | 3.5 cm | 0.85 | 11 |
+
+**With tags there is no gain**, although the 18 tuning drives had shown 0.86 to 0.92. So it rests while tags are seen,
+and works once none of the map's tags has been seen for 0.5 s (`after_tags_s`; 0: always, as in this table). On the 83
+drives with tags that is 1.00 (0.98 to 1.01) of the filter alone. On the 18 tuning drives it takes a fifth of the solves, and
+waits from 0.3 to 2 s do equally well. Even the 14 drives that solved most, with long stretches without tags, show no
+gain (1.02): there the tags before and after decide the error. It is off by default in PhotonVision (Tight Camera and IMU Fusion
+on the VIO page). EuRoC and Duke helped to choose the
+limits, so they are not independent. V2_03 got worse (0.58 to 0.71 m).
+
+**Time** on four desktop cores, 640 wide: about 4 to 5 ms per solve, on its own thread. A frame's own time does not change
+(4.0 and 4.3 ms on two drives, with and without). Not timed on an Orange Pi 5; at 3 to 4 times the
+desktop's time it would take about a fifth of one big core.
+
+Other steps at a slower pace, on the 18 tuning drives at full size:
+
+| Step | Pace | Error | Time per frame |
+|---|---|---:|---:|
+| Left-right matching | every 2nd frame | 0.97 (0.90 to 1.04) | -1.8 of 10.3 ms |
+| | every 3rd | 1.00 (0.93 to 1.08) | -2.3 ms |
+| Place recognition (now 4 times a second) | once a second | 0.98 (0.91 to 1.05) | under -0.4 ms |
+| | every 3 s | 1.12 (1.04 to 1.21) | |
+| AprilTags | every 5th frame | 1.15 (1.02 to 1.31) | -14 of 28 ms |
+| | every 10th | 1.21 (1.05 to 1.43) | -16 ms |
+
+Matching less often is not built. Tags are worth looking for as often as their thread can.
+
 ### TagSLAM's factor graph
 
 [TagSLAM](https://arxiv.org/abs/1910.00679) puts tag corners and the motion from a separate odometry into one graph. It
@@ -226,7 +273,7 @@ run VIO at 640x400. AprilTag detection is not in any figure here.
 |---|---|---|
 | 3.6 AprilTag updates | **Likely, largest on a field** | bounds drift, as map reuse does here, without needing a static scene |
 | 6.3 calibration flow, 8 online calibration | **Likely** | a 0.21 degree pitch error in one camera caused V2's failures. Extend autocal to yaw and camera-IMU time offset |
-| Tightly coupled fusion | Yes in simulation, open on real recordings | See [above](#calibration-accelerometer-noise-and-tight-fusion-2026-12-29) |
+| Tightly coupled fusion | Yes without tags, no with them | See [above](#tight-fusion-at-a-slower-pace-in-the-background) |
 | Filter re-initialisation (not in the plan yet) | Likely, for robustness | the `bf` failure above |
 | 2.3 synchronised capture, 3.7 time offset | Prevents losses | the datasets are already synchronised; a robot turning fast is not forgiving |
 | 8 live tuning by RL | Doubtful | try simple rules first: `refresh_depthless` is one, and it fixed MH_01 |
