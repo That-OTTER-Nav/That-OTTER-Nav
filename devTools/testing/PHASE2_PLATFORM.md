@@ -41,7 +41,8 @@ image rely on the radio never being configured.
 Found while building the image: the service's `AllowedCPUs=4-7` limits which CPUs PhotonVision may
 use, so `compute.json` selections are now limited to the process's allowed CPUs. A selection
 entirely outside them (`"little"` on the stock service) leaves the role unpinned with a warning,
-instead of failing in `sched_setaffinity` at every thread start.
+instead of failing in `sched_setaffinity` at every thread start. (Since then the image lifts that
+limit and comes with a `compute.json` of its own: see [the image's README](../image/README.md).)
 
 ## Step 2: compute paths
 

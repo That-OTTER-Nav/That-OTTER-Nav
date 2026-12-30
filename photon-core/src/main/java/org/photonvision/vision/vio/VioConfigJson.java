@@ -29,6 +29,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.opencv.core.Size;
+import org.photonvision.common.hardware.compute.ComputeManager;
+import org.photonvision.common.hardware.compute.ThreadRole;
 import org.photonvision.vio.LiveVio;
 import org.photonvision.vision.pipe.impl.FindBoardCornersPipe.FindCornersPipeParams;
 
@@ -137,6 +139,9 @@ final class VioConfigJson {
             }
         }
         out.put("tracking_width", s.trackingWidth);
+        ComputeManager.getInstance()
+                .resolve(ThreadRole.BACKGROUND)
+                .ifPresent(cores -> out.set("background_cpus", mapper.valueToTree(cores.cpus())));
         if (imu) {
             out.set("imu_from_camera", matrix(s.imuToCamera.toTransform()));
             out.put("imu_noise_scale", s.imuNoiseScale);

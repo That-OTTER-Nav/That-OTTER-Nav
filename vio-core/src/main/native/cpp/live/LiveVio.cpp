@@ -167,7 +167,9 @@ struct LiveVio::Impl {
   void Build() {
     std::unique_ptr<TagLocalizer> tags;
     if (has_tags) {
-      tags = std::make_unique<TagLocalizer>(layout, tag_size, left);
+      TagLocalizer::Options t;
+      t.threads = std::max<int>(1, options.background.cpus.size());
+      tags = std::make_unique<TagLocalizer>(layout, tag_size, left, t);
     }
     estimator =
         std::make_unique<Estimator>(left, right, options, std::move(tags));
@@ -281,6 +283,8 @@ LiveVio::LiveVio(const std::string& config_json)
   m.options.tight = m.vio && j.value("tight", false);
   m.options.tracking_width = j.value("tracking_width", 0);
   m.options.background.on = j.value("background", true);
+  m.options.background.cpus =
+      j.value("background_cpus", std::vector<int>{});
   if (j.contains("disparity") && !j.at("disparity").is_null()) {
     const wpi::json& d = j.at("disparity");
     VoConfig& vo = m.options.vo;
@@ -339,6 +343,15 @@ void LiveVio::SetFieldPose(int64_t id, int64_t stamp_ns,
   if (m.field_pose && m.field_pose->id == id && m.estimator->started()) return;
   m.field_pose = {id, stamp_ns, Rigid(T_field_robot), position_sigma,
                   yaw_sigma};
+}
+
+void LiveVio::AddTags(int64_t stamp_ns, std::vector<TagDetection> detections) {
+  // As for those that TagLocalizer finds
+  const double margin = TagLocalizer::Options{}.min_decision_margin;
+  std::erase_if(detections, [&](const TagDetection& d) {
+    return !(d.decision_margin >= margin);
+  });
+  impl_->estimator->AddTags(stamp_ns, std::move(detections));
 }
 
 std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,

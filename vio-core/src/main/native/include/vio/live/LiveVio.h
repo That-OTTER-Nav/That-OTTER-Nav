@@ -26,6 +26,7 @@
 #include "vio/calib/RigCalibrator.h"
 #include "vio/imu/Imu.h"
 #include "vio/math/Se3.h"
+#include "vio/tags/TagLocalizer.h"
 
 // The estimator as a server uses it: configured by JSON, fed live, and
 // reporting JSON. This is all that vio-jni wraps.
@@ -57,6 +58,8 @@
 //                      (EstimatorOptions::tracking_width),
 //    "background": default true: tags and remembered views are looked for on
 //                  threads of their own (EstimatorOptions::Background),
+//    "background_cpus": default any: a list of the CPU cores for those threads.
+//                       The tag detector uses one thread per core listed,
 //    "disparity": {"offset_px", "slope_px": default 0, "offset_sigma_px",
 //                  "slope_sigma_px": how well they are known, default 0.7},
 //                  optional: learn what the stereo calibration is off by
@@ -88,6 +91,13 @@ class LiveVio {
   // Throws std::exception for values that are not a pose.
   void SetFieldPose(int64_t id, int64_t stamp_ns, const Pose& T_field_robot,
                     double position_sigma, double yaw_sigma);
+
+  // What someone else, such as PhotonVision's AprilTag pipeline, found in the
+  // left image of the pair with this stamp, also when that is nothing. Before
+  // or after the Process of that pair. While these come, and with
+  // "background", nothing is spent on looking for tags here
+  // (Estimator::AddTags). Without "tags" they are ignored.
+  void AddTags(int64_t stamp_ns, std::vector<TagDetection> detections);
 
   // Grayscale, raw images taken together. Returns the frame's status:
   //   {"status": "waitingForImu" | "waitingForTag" | "running",

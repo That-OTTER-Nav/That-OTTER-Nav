@@ -19,6 +19,11 @@ export enum AprilTagFamily {
   Family16h5 = 1
 }
 
+export enum AprilTagDetectorType {
+  Napa = 0,
+  AprilTagLibrary = 1
+}
+
 export enum RobotOffsetPointMode {
   None = 0,
   Single = 1,
@@ -227,6 +232,7 @@ export interface AprilTagPipelineSettings extends PipelineSettings {
   debug: boolean;
   threads: number;
   tagFamily: AprilTagFamily;
+  detector: AprilTagDetectorType;
   doMultiTarget: boolean;
   doSingleTargetAlways: boolean;
 }
@@ -251,6 +257,7 @@ export const DefaultAprilTagPipelineSettings: AprilTagPipelineSettings = {
   debug: false,
   threads: 4,
   tagFamily: AprilTagFamily.Family36h11,
+  detector: AprilTagDetectorType.Napa,
   doMultiTarget: false,
   doSingleTargetAlways: false
 };

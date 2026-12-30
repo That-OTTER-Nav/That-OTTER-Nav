@@ -217,6 +217,62 @@ TEST(EstimatorTest, ALateTagCountsLikeOneOnTime) {
   }
 }
 
+// Tags that someone else found count like its own, and are not looked for again
+TEST(EstimatorTest, GivenTagsCountLikeItsOwn) {
+  const Scene& s = TheScene();
+  const std::set<int> tag_frames = {15, 18, 21, 24};
+  const TagLocalizer finder({{3, s.T_world_tag}}, kTagSize, s.Camera(false));
+  for (const Mode mode : {Mode::kVo, Mode::kVio}) {
+    const Outcome on_time = Drive(s.Make(mode, {}).get(), tag_frames, mode);
+    // Before their image, and four images after it
+    for (const int late : {0, 4}) {
+      auto e = s.Make(mode, {true, 30.0, 0.0});
+      int applied = 0;
+      for (int k = 0; k < kFrames; ++k) {
+        if (mode == Mode::kVio) s.AddImu(e.get(), k);
+        const int seen = k - late;
+        if (seen >= 0 && seen % 3 == 0) {
+          // Nothing found counts as an answer too
+          e->AddTags(Ns(seen / kFps), tag_frames.contains(seen)
+                                          ? finder.Detect(s.WithTag(seen))
+                                          : std::vector<TagDetection>{});
+        }
+        const EstimatorFrame f =
+            e->Process(Ns(k / kFps),
+                       tag_frames.contains(k) ? s.WithTag(k) : s.left[k],
+                       s.right[k]);
+        if (f.tags && f.tags->update == UpdateResult::kApplied) {
+          ++applied;
+          EXPECT_EQ(f.tags->stamp_ns, Ns(seen / kFps));
+          EXPECT_EQ(f.tags->detect_ms, 0.0) << "looked for it itself";
+        }
+        if (k >= 24 + late) {
+          EXPECT_LT(Metres(f, on_time.frames[k]),
+                    mode == Mode::kVo ? 1e-9 : 2e-3)
+              << late << " " << k;
+        }
+      }
+      EXPECT_EQ(applied, 4) << late;
+    }
+  }
+}
+
+// When they stop coming, it looks for tags itself again
+TEST(EstimatorTest, LooksForTagsWhenNoneAreGiven) {
+  const Scene& s = TheScene();
+  auto e = s.Make(Mode::kVo, {true, 30.0, 0.0});
+  e->AddTags(Ns(0), {});
+  int before = 0, after = 0;
+  for (int k = 0; k < kFrames; ++k) {
+    const EstimatorFrame f =
+        e->Process(Ns(k / kFps), s.WithTag(k), s.right[k]);
+    if (!f.tags || f.tags->detections.empty()) continue;
+    ++(Ns(k / kFps) <= Estimator::kTagsLate_ns ? before : after);
+  }
+  EXPECT_EQ(before, 0);
+  EXPECT_GT(after, 0);
+}
+
 // The tracking's size is its own: the tags are found as in the full image
 // A tag in the first image comes in after the next images have shown that the
 // start was in motion: going back to it must not lose that
@@ -414,7 +470,7 @@ TEST(EstimatorTest, ANewPlaceDropsWhatIsStillBeingLookedFor) {
 TEST(EstimatorTest, RemembersViewsBesideVio) {
   const Scene& s = TheScene();
   for (const bool background : {false, true}) {
-    auto e = s.Make(Mode::kVo, {background, 30.0, 60.0}, true);
+    auto e = s.Make(Mode::kVo, {background, 30.0, 60.0, 0.0, {0}}, true);
     int updates = 0;
     // The same second of driving, back and forth
     for (int i = 0; i < 260; ++i) {

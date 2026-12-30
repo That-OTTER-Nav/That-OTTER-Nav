@@ -19,6 +19,7 @@ package org.photonvision.vision.vio;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import edu.wpi.first.apriltag.AprilTagDetection;
 import edu.wpi.first.math.geometry.Quaternion;
 import edu.wpi.first.math.geometry.Rotation3d;
 import java.io.IOException;
@@ -31,8 +32,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import org.opencv.core.CvType;
 import org.opencv.core.Mat;
 import org.opencv.core.Size;
 import org.opencv.imgproc.Imgproc;
@@ -53,6 +56,7 @@ import org.photonvision.vio.LiveVio;
 import org.photonvision.vision.calibration.CameraCalibrationCoefficients;
 import org.photonvision.vision.calibration.CameraLensModel;
 import org.photonvision.vision.frame.Frame;
+import org.photonvision.vision.frame.FrameThresholdType;
 import org.photonvision.vision.pipe.impl.FindBoardCornersPipe.FindCornersPipeParams;
 import org.photonvision.vision.pipeline.UICalibrationData;
 import org.photonvision.vision.stereo.StereoPair;
@@ -128,6 +132,13 @@ public class VioManager {
     private volatile RigCalibration rigCalibration;
     // The latest recording; it stays here after it has ended
     private volatile VioRecorder recorder;
+
+    /** What the left camera's own pipeline found in the image taken then. */
+    private record FoundTags(long leftNanos, List<AprilTagDetection> tags) {}
+
+    private final ArrayBlockingQueue<FoundTags> foundTags = new ArrayBlockingQueue<>(16);
+    // Used by the VIO thread: the last pairs' times, by their left image's
+    private final TreeMap<Long, Long> pairTimes = new TreeMap<>();
     private final ArrayDeque<ImuReadings> recentImu = new ArrayDeque<>();
     private final ArrayBlockingQueue<StereoPair<Image>> pairs = new ArrayBlockingQueue<>(2);
 
@@ -531,7 +542,10 @@ public class VioManager {
         var side = cameraUniqueName.equals(leftCamera) ? StereoSide.LEFT : StereoSide.RIGHT;
         (side == StereoSide.LEFT ? leftRate : rightRate).add(1);
         var gray = new Mat();
-        if (color.channels() == 1) color.copyTo(gray);
+        var processed = frame.processedImage.getMat();
+        if (frame.type == FrameThresholdType.GREYSCALE && processed.type() == CvType.CV_8UC1) {
+            processed.copyTo(gray); // The pipeline's, so that it is not made twice
+        } else if (color.channels() == 1) color.copyTo(gray);
         else Imgproc.cvtColor(color, gray, Imgproc.COLOR_BGR2GRAY);
         var image =
                 new Image(
@@ -555,6 +569,43 @@ public class VioManager {
                     if (oldest != null) release(oldest);
                 }
             }
+        }
+    }
+
+    /**
+     * What the camera's own AprilTag pipeline found in a frame that {@link #onFrame} had, so that the
+     * estimator need not look for tags again.
+     */
+    public void onTags(String cameraUniqueName, long leftNanos, List<AprilTagDetection> tags) {
+        if (activity != Activity.RUNNING || !cameraUniqueName.equals(leftCamera)) return;
+        var found = new FoundTags(leftNanos, tags);
+        while (!foundTags.offer(found)) foundTags.poll();
+    }
+
+    /** Gives the estimator the tags of this pair and of those before it. */
+    private void giveTags(StereoPair<Image> pair) {
+        pairTimes.put(pair.left().captureNanos(), pair.captureNanos());
+        if (pairTimes.size() > 256) pairTimes.pollFirstEntry();
+        for (int n = foundTags.size(); n > 0; n--) {
+            var found = foundTags.poll();
+            if (found == null) return;
+            var time = pairTimes.get(found.leftNanos);
+            if (time == null) {
+                // Its pair is still to come, or was dropped
+                if (found.leftNanos > pairTimes.lastKey()) foundTags.offer(found);
+                continue;
+            }
+            int count = found.tags.size();
+            var ids = new int[count];
+            var corners = new double[8 * count];
+            var margins = new double[count];
+            for (int i = 0; i < count; i++) {
+                var tag = found.tags.get(i);
+                ids[i] = tag.getId();
+                System.arraycopy(tag.getCorners(), 0, corners, 8 * i, 8);
+                margins[i] = tag.getDecisionMargin();
+            }
+            vio.addTags(time, ids, corners, margins);
         }
     }
 
@@ -661,6 +712,8 @@ public class VioManager {
         failedAt = 0;
         lastFrame = null;
         lastPairNanos = 0;
+        foundTags.clear();
+        pairTimes.clear();
         unusableImu = 0;
         for (var r : List.of(leftRate, rightRate, pairRate, imuRate)) r.clear();
         if (imuInput != null) imuInput.close();
@@ -802,6 +855,7 @@ public class VioManager {
                     vio.setFieldPose(p.id(), p.timeNanos(), p.pose(), p.positionSigma(), p.yawSigma());
                     if (recorder != null) recorder.fieldPose(stamp, p);
                 }
+                giveTags(pair);
                 lastFrame =
                         VioConfigJson.read(vio.process(stamp, left.gray.nativeObj, right.gray.nativeObj));
                 latencyMs = (MathUtils.wpiNanoTime() - stamp) * 1e-6;

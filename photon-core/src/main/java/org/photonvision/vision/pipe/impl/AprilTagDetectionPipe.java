@@ -19,8 +19,15 @@ package org.photonvision.vision.pipe.impl;
 
 import edu.wpi.first.apriltag.AprilTagDetection;
 import edu.wpi.first.apriltag.AprilTagDetector;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import org.photonvision.common.LoadJNI;
+import org.photonvision.common.LoadJNI.JNITypes;
+import org.photonvision.common.logging.LogGroup;
+import org.photonvision.common.logging.Logger;
+import org.photonvision.vio.NapaDetector;
+import org.photonvision.vision.apriltag.AprilTagDetectorType;
 import org.photonvision.vision.apriltag.AprilTagFamily;
 import org.photonvision.vision.opencv.CVMat;
 import org.photonvision.vision.opencv.Releasable;
@@ -30,7 +37,12 @@ public class AprilTagDetectionPipe
         extends CVPipe<
                 CVMat, List<AprilTagDetection>, AprilTagDetectionPipe.AprilTagDetectionPipeParams>
         implements Releasable {
+    private static final Logger logger =
+            new Logger(AprilTagDetectionPipe.class, LogGroup.VisionModule);
+
     private AprilTagDetector m_detector = new AprilTagDetector();
+    // photonvision-vio: used instead of m_detector while it is not null
+    private NapaDetector napa = null;
 
     public AprilTagDetectionPipe() {
         super();
@@ -47,6 +59,10 @@ public class AprilTagDetectionPipe
 
         if (m_detector == null) {
             throw new RuntimeException("Apriltag detector was released!");
+        }
+
+        if (napa != null) {
+            return napa.detect(in.getMat().getNativeObjAddr());
         }
 
         var ret = m_detector.detect(in.getMat());
@@ -106,13 +122,44 @@ public class AprilTagDetectionPipe
 
             m_detector.clearFamilies();
             m_detector.addFamily(newParams.family().getNativeName());
+
+            if (this.params == null
+                    || this.params.family() != newParams.family()
+                    || this.params.detector() != newParams.detector()
+                    || this.params.maxHamming() != newParams.maxHamming()) {
+                closeNapa();
+                if (newParams.detector() != AprilTagDetectorType.kAprilTagLibrary) {
+                    napa = createNapa(newParams);
+                }
+            }
         }
 
         super.setParams(newParams);
     }
 
+    /** Whether the tags come from NAPA, not the AprilTag library */
+    public boolean usesNapa() {
+        return napa != null;
+    }
+
+    private static NapaDetector createNapa(AprilTagDetectionPipeParams params) {
+        try {
+            LoadJNI.forceLoad(JNITypes.VIO);
+            return new NapaDetector(params.family().getNativeName(), params.maxHamming());
+        } catch (IOException | UnsatisfiedLinkError | IllegalArgumentException e) {
+            logger.error("NAPA is not available, so the AprilTag library finds the tags", e);
+            return null;
+        }
+    }
+
+    private void closeNapa() {
+        if (napa != null) napa.close();
+        napa = null;
+    }
+
     @Override
     public void release() {
+        closeNapa();
         m_detector.close();
         m_detector = null;
     }
@@ -120,5 +167,15 @@ public class AprilTagDetectionPipe
     public static record AprilTagDetectionPipeParams(
             AprilTagFamily family,
             AprilTagDetector.Config detectorParams,
-            AprilTagDetector.QuadThresholdParameters quadParams) {}
+            AprilTagDetector.QuadThresholdParameters quadParams,
+            AprilTagDetectorType detector,
+            int maxHamming) {
+        /** With the AprilTag library, as in PhotonVision */
+        public AprilTagDetectionPipeParams(
+                AprilTagFamily family,
+                AprilTagDetector.Config detectorParams,
+                AprilTagDetector.QuadThresholdParameters quadParams) {
+            this(family, detectorParams, quadParams, AprilTagDetectorType.kAprilTagLibrary, 0);
+        }
+    }
 }

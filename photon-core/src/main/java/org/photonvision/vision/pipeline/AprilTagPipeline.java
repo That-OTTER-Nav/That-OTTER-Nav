@@ -60,6 +60,8 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
     private final MultiTargetPNPPipe multiTagPNPPipe = new MultiTargetPNPPipe();
     private final CalculateFPSPipe calculateFPSPipe = new CalculateFPSPipe();
 
+    private List<AprilTagDetection> fieldTags = null;
+
     private static final FrameThresholdType PROCESSING_TYPE = FrameThresholdType.GREYSCALE;
 
     public AprilTagPipeline() {
@@ -106,7 +108,8 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
         quadParams.deglitch = false;
 
         aprilTagDetectionPipe.setParams(
-                new AprilTagDetectionPipeParams(settings.tagFamily, config, quadParams));
+                new AprilTagDetectionPipeParams(
+                        settings.tagFamily, config, quadParams, settings.detector, settings.hammingDist));
 
         if (frameStaticProperties.cameraCalibration != null) {
             var cameraMatrix = frameStaticProperties.cameraCalibration.getCameraIntrinsicsMat();
@@ -130,9 +133,21 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
         }
     }
 
+    /**
+     * photonvision-vio: the field's tags that the last frame shows, for stereo VIO, whatever this
+     * pipeline's settings make of them. Empty if the settings are not good enough for that: another
+     * tag family, or corners found too coarsely. Each frame's are returned once.
+     */
+    public Optional<List<AprilTagDetection>> takeFieldTags() {
+        var found = Optional.ofNullable(fieldTags);
+        fieldTags = null;
+        return found;
+    }
+
     @Override
     protected CVPipelineResult process(Frame frame, AprilTagPipelineSettings settings) {
         long sumPipeNanosElapsed = 0L;
+        fieldTags = null;
 
         if (frame.type != FrameThresholdType.GREYSCALE) {
             // We asked for a GREYSCALE frame, but didn't get one -- best we can do is give up
@@ -144,6 +159,11 @@ public class AprilTagPipeline extends CVPipeline<CVPipelineResult, AprilTagPipel
         sumPipeNanosElapsed += tagDetectionPipeResult.nanosElapsed;
 
         List<AprilTagDetection> detections = tagDetectionPipeResult.output;
+        if (settings.tagFamily == AprilTagFamily.kTag36h11
+                && (aprilTagDetectionPipe.usesNapa()
+                        || settings.refineEdges && settings.blur == 0 && settings.decimate <= 2)) {
+            fieldTags = detections.stream().filter(d -> d.getHamming() == 0).toList();
+        }
         List<AprilTagDetection> usedDetections = new ArrayList<>();
         List<TrackedTarget> targetList = new ArrayList<>();
 

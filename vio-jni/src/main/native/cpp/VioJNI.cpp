@@ -18,6 +18,7 @@
 #include <exception>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Geometry>
@@ -25,6 +26,7 @@
 
 #include "org_photonvision_vio_VioJNI.h"
 #include "vio/live/LiveVio.h"
+#include "vio/tags/NapaDetector.h"
 
 namespace {
 
@@ -154,6 +156,34 @@ Java_org_photonvision_vio_VioJNI_setFieldPose
   });
 }
 
+JNIEXPORT void JNICALL
+Java_org_photonvision_vio_VioJNI_addTags
+  (JNIEnv* env, jclass, jlong handle, jlong stamp, jintArray ids,
+   jdoubleArray corners, jdoubleArray margins)
+{
+  Guard(env, [&] {
+    const jsize n = env->GetArrayLength(ids);
+    if (env->GetArrayLength(corners) != 8 * n ||
+        env->GetArrayLength(margins) != n) {
+      throw std::invalid_argument("a tag has eight corner values and a margin");
+    }
+    std::vector<jint> id(n);
+    std::vector<jdouble> px(8 * n), margin(n);
+    env->GetIntArrayRegion(ids, 0, n, id.data());
+    env->GetDoubleArrayRegion(corners, 0, 8 * n, px.data());
+    env->GetDoubleArrayRegion(margins, 0, n, margin.data());
+    std::vector<vio::TagDetection> tags(n);
+    for (jsize i = 0; i < n; ++i) {
+      tags[i].id = id[i];
+      tags[i].decision_margin = margin[i];
+      for (int k = 0; k < 4; ++k) {
+        tags[i].corners[k] = {px[8 * i + 2 * k], px[8 * i + 2 * k + 1]};
+      }
+    }
+    Vio(handle)->AddTags(stamp, std::move(tags));
+  });
+}
+
 JNIEXPORT jstring JNICALL
 Java_org_photonvision_vio_VioJNI_process
   (JNIEnv* env, jclass, jlong handle, jlong stamp, jlong left, jlong right)
@@ -250,6 +280,48 @@ Java_org_photonvision_vio_VioJNI_solveRig
 {
   return Guard(env, [&] {
     return env->NewStringUTF(Rig(handle)->Solve().c_str());
+  });
+}
+
+JNIEXPORT jlong JNICALL
+Java_org_photonvision_vio_VioJNI_createNapa
+  (JNIEnv* env, jclass, jstring family, jint maxHamming)
+{
+  return Guard(env, [&] {
+    return reinterpret_cast<jlong>(
+        new vio::NapaDetector(ToString(env, family), maxHamming));
+  });
+}
+
+JNIEXPORT void JNICALL
+Java_org_photonvision_vio_VioJNI_destroyNapa
+  (JNIEnv*, jclass, jlong handle)
+{
+  delete reinterpret_cast<vio::NapaDetector*>(handle);
+}
+
+JNIEXPORT jdoubleArray JNICALL
+Java_org_photonvision_vio_VioJNI_detectNapa
+  (JNIEnv* env, jclass, jlong handle, jlong gray)
+{
+  return Guard(env, [&] {
+    const auto tags =
+        reinterpret_cast<vio::NapaDetector*>(handle)->Detect(Image(gray));
+    std::vector<jdouble> values;
+    values.reserve(11 * tags.size());
+    for (const auto& t : tags) {
+      values.push_back(t.id);
+      values.push_back(t.hamming);
+      values.push_back(t.decision_margin);
+      for (const auto& c : t.corners) {
+        values.push_back(c.x);
+        values.push_back(c.y);
+      }
+    }
+    const jsize n = static_cast<jsize>(values.size());
+    jdoubleArray out = env->NewDoubleArray(n);
+    if (out) env->SetDoubleArrayRegion(out, 0, n, values.data());
+    return out;
   });
 }
 

@@ -17,10 +17,12 @@
 
 #include "vio/tags/TagLocalizer.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <numbers>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -337,16 +339,57 @@ TEST(TagLocalizerTest, DetectsARenderedTagInOpenCvConvention) {
   dict.generateImageMarker(7, 160, marker, 1);
   cv::Mat img(480, 640, CV_8UC1, cv::Scalar(255));
   marker.copyTo(img(cv::Rect(100, 100, 160, 160)));
-  TagLocalizer loc({}, kSize, Camera("radial-tangential"));
-  const auto dets = loc.Detect(img);
-  ASSERT_EQ(dets.size(), 1u);
-  EXPECT_EQ(dets[0].id, 7);
-  for (const auto& c : dets[0].corners) {
-    const double ex = c.x < 180 ? 99.5 : 259.5;
-    const double ey = c.y < 180 ? 99.5 : 259.5;
-    EXPECT_NEAR(c.x, ex, 0.3);
-    EXPECT_NEAR(c.y, ey, 0.3);
+  std::vector<std::vector<TagDetection>> found;
+  for (const bool napa : {true, false}) {
+    SCOPED_TRACE(napa ? "NAPA" : "AprilTag library");
+    TagLocalizer::Options options;
+    options.napa = napa;
+    TagLocalizer loc({}, kSize, Camera("radial-tangential"), options);
+    const auto dets = loc.Detect(img);
+    ASSERT_EQ(dets.size(), 1u);
+    EXPECT_EQ(dets[0].id, 7);
+    for (const auto& c : dets[0].corners) {
+      const double ex = c.x < 180 ? 99.5 : 259.5;
+      const double ey = c.y < 180 ? 99.5 : 259.5;
+      EXPECT_NEAR(c.x, ex, 0.3);
+      EXPECT_NEAR(c.y, ey, 0.3);
+    }
+    found.push_back(dets);
   }
+  // The same corners in the same order, or poses come out turned
+  for (int i = 0; i < 4; ++i) {
+    EXPECT_NEAR(found[0][0].corners[i].x, found[1][0].corners[i].x, 0.3);
+    EXPECT_NEAR(found[0][0].corners[i].y, found[1][0].corners[i].y, 0.3);
+  }
+}
+
+TEST(NapaDetectorTest, ReadsPartOfALargerImageAndManyTags) {
+  const auto dict =
+      cv::aruco::getPredefinedDictionary(cv::aruco::DICT_APRILTAG_36h11);
+  // 100 tags, more than its first buffer holds, in an image with a wider row
+  cv::Mat whole(700, 760, CV_8UC1, cv::Scalar(255));
+  cv::Mat img = whole(cv::Rect(20, 10, 660, 660));
+  for (int id = 0; id < 100; ++id) {
+    cv::Mat marker;
+    dict.generateImageMarker(id, 40, marker, 1);
+    marker.copyTo(img(cv::Rect(15 + 64 * (id % 10), 15 + 64 * (id / 10), 40,
+                               40)));
+  }
+  NapaDetector napa("tag36h11");
+  std::vector<bool> seen(100, false);
+  for (const auto& t : napa.Detect(img)) {
+    ASSERT_LT(t.id, 100);
+    seen[t.id] = true;
+    EXPECT_GT(t.decision_margin, 35.0);
+    const cv::Point2d center =
+        (t.corners[0] + t.corners[1] + t.corners[2] + t.corners[3]) / 4;
+    EXPECT_NEAR(center.x, 34.5 + 64 * (t.id % 10), 0.5);
+    EXPECT_NEAR(center.y, 34.5 + 64 * (t.id / 10), 0.5);
+  }
+  EXPECT_EQ(std::count(seen.begin(), seen.end(), true), 100);
+  EXPECT_TRUE(napa.Detect(cv::Mat(480, 640, CV_8UC1, cv::Scalar(90))).empty());
+  EXPECT_THROW(napa.Detect(cv::Mat(480, 640, CV_8UC3)), std::runtime_error);
+  EXPECT_THROW(NapaDetector("tag99h1"), std::runtime_error);
 }
 
 TEST(TagLocalizerTest, LoadsAWpilibLayout) {

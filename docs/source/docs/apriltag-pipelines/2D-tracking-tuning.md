@@ -25,6 +25,10 @@ Target families are defined by two numbers (before and after the h). The first n
 
 The 2026 FRC game will be using 36h11 tags, which can be found [here](https://github.com/AprilRobotics/apriltag-imgs/tree/2bc821edb4eb7b408d13c6a590d326d8a9ec98f3/tag36h11).
 
+### Detector
+
+The code that finds the tags. **NAPA** ([by Zachary Wilson](https://github.com/zwatx/NAPA)) is the default: on an Orange Pi 5 it takes about 1 ms for a 1280x780 image on one core, where the **AprilTag library**, the detector PhotonVision uses, takes about 60 ms, and it finds smaller tags. It has no decimate, blur, threads or refine edges settings, so those are only shown for the AprilTag library. The other settings mean the same for both.
+
 ### Decimate
 
 Decimation (also known as down-sampling) is the process of reducing the sampling frequency of a signal (in our case, the image). Increasing decimate will lead to an increased detection rate while decreasing detection distance. We recommend keeping this at the default value.

@@ -33,6 +33,12 @@ configurations {
     wpilibNatives
 }
 
+wpilibTools.deps.wpilibVersion = wpi.versions.wpilibVersion.get()
+
+dependencies {
+    implementation wpilibTools.deps.wpilibJava("apriltag")
+}
+
 model {
     components {
         "${nativeName}"(JniNativeLibrarySpec) {

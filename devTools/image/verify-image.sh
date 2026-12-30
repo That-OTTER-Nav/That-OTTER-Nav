@@ -23,7 +23,8 @@ check "installer present (ubuntu-rockchip-install, copies to NVMe)" test -x "$RO
 
 echo "-- PhotonVision"
 check "photonvision.service enabled" test -L "$ROOT/etc/systemd/system/multi-user.target.wants/photonvision.service"
-check "photonvision.service pinned to the A76 cores (AllowedCPUs=4-7)" grep -q '^AllowedCPUs=4-7' "$ROOT/etc/systemd/system/photonvision.service"
+check "photonvision.service may use all cores (AllowedCPUs=0-7)" grep -q '^AllowedCPUs=0-7' "$ROOT/etc/systemd/system/photonvision.service.d/cores.conf"
+check "compute.json puts VIO on the fast cores, its searches on the small ones" grep -q '"vioCores": "big", "backgroundCores": "little"' "$ROOT/opt/photonvision/photonvision_config/compute.json"
 check "Java 17 present" test -x "$ROOT/usr/lib/jvm/java-17-openjdk-arm64/bin/java"
 if [ -n "$JAR" ]; then
     check "photonvision.jar is the fork's jar" cmp -s "$JAR" "$ROOT/opt/photonvision/photonvision.jar"

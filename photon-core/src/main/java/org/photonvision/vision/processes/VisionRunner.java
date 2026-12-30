@@ -17,6 +17,7 @@
 
 package org.photonvision.vision.processes;
 
+import edu.wpi.first.apriltag.AprilTagDetection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -35,8 +36,10 @@ import org.photonvision.common.logging.Logger;
 import org.photonvision.vision.camera.QuirkyCamera;
 import org.photonvision.vision.frame.Frame;
 import org.photonvision.vision.frame.FrameProvider;
+import org.photonvision.vision.frame.provider.CpuImageProcessor;
 import org.photonvision.vision.pipe.impl.HSVPipe;
 import org.photonvision.vision.pipeline.AdvancedPipelineSettings;
+import org.photonvision.vision.pipeline.AprilTagPipeline;
 import org.photonvision.vision.pipeline.CVPipeline;
 import org.photonvision.vision.pipeline.result.CVPipelineResult;
 
@@ -60,11 +63,19 @@ public class VisionRunner {
         /** Whether it wants the color image, which some cameras only copy on request. */
         boolean wantsFrames();
 
-        /** On the vision thread; the frame is only valid during the call. */
+        /** The frame is only valid during the call. One call at a time, not always on one thread. */
         void onFrame(Frame frame);
+
+        /**
+         * What an AprilTag pipeline found in a frame that {@link #onFrame} had, also when that is
+         * nothing: some time later, and not for every frame.
+         */
+        void onTags(long timestampNanos, List<AprilTagDetection> tags);
     }
 
     private volatile FrameListener frameListener = null;
+    // Only while the listener wants frames. Used by the vision thread alone.
+    private FrameCapture capture = null;
 
     void setFrameListener(FrameListener listener) {
         this.frameListener = listener;
@@ -148,11 +159,26 @@ public class VisionRunner {
     }
 
     private void update() {
+        try {
+            run();
+        } finally {
+            stopCapture();
+        }
+    }
+
+    private void stopCapture() {
+        if (capture != null) capture.close();
+        capture = null;
+    }
+
+    private void run() {
         // photonvision-vio: pin this thread per compute.json (no-op by default)
         ComputeManager.getInstance().applyToCurrentThread(ThreadRole.VISION);
 
         // wait for the camera to connect
-        while (!frameSupplier.checkCameraConnected() && !Thread.interrupted()) {
+        while (!frameSupplier.checkCameraConnected()) {
+            // photonvision-vio: stop here. This clears the flag, so the loop below would not see it
+            if (Thread.interrupted()) return;
             // yield
             pipelineResultConsumer.accept(new CVPipelineResult(0l, 0, 0, null, new Frame()));
             try {
@@ -168,6 +194,7 @@ public class VisionRunner {
                                 "fullsettings",
                                 UIPhotonConfiguration.programStateToUi(ConfigManager.getInstance().getConfig())));
 
+        CVPipeline lastPipeline = null;
         while (!Thread.interrupted()) {
             long start = System.currentTimeMillis();
             changeSubscriber.processSettingChanges();
@@ -206,13 +233,27 @@ public class VisionRunner {
                     settings.inputShouldShow || listening, settings.outputShouldShow);
             frameSupplier.requestBlockForFrames(settings.blockForFrames);
 
-            // Grab the new camera frame
-            var frame = frameSupplier.get();
-            if (listening) {
+            // Grab the new camera frame. photonvision-vio: a listener gets every frame, so the
+            // camera does not wait for the pipeline then
+            Frame frame;
+            if (listening && frameSupplier instanceof CpuImageProcessor) {
+                if (capture == null) capture = new FrameCapture(frameSupplier, listener::onFrame);
+                else if (pipeline != lastPipeline) capture.discard();
+                lastPipeline = pipeline;
                 try {
-                    listener.onFrame(frame);
-                } catch (Exception ex) {
-                    logger.error("Exception in the frame listener", ex);
+                    frame = capture.take();
+                } catch (InterruptedException e) {
+                    return;
+                }
+            } else {
+                stopCapture();
+                frame = frameSupplier.get();
+                if (listening) {
+                    try {
+                        listener.onFrame(frame);
+                    } catch (Exception ex) {
+                        logger.error("Exception in the frame listener", ex);
+                    }
                 }
             }
 
@@ -230,7 +271,11 @@ public class VisionRunner {
                 // There's no guarantee the processing type change will occur this tick, so
                 // pipelines should check themselves
                 try {
+                    long timestamp = frame.timestampNanos;
                     var pipelineResult = pipeline.run(frame, cameraQuirks);
+                    if (listening && pipeline instanceof AprilTagPipeline tags) {
+                        tags.takeFieldTags().ifPresent(found -> listener.onTags(timestamp, found));
+                    }
                     pipelineResultConsumer.accept(pipelineResult);
                 } catch (Exception ex) {
                     logger.error("Exception on loop " + loopCount, ex);

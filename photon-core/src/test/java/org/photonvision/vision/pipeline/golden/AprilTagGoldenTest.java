@@ -35,6 +35,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.photonvision.common.LoadJNI;
 import org.photonvision.common.configuration.ConfigManager;
 import org.photonvision.common.util.TestUtils;
+import org.photonvision.vision.apriltag.AprilTagDetectorType;
 import org.photonvision.vision.apriltag.AprilTagFamily;
 import org.photonvision.vision.calibration.CameraCalibrationCoefficients;
 import org.photonvision.vision.camera.QuirkyCamera;
@@ -141,6 +142,8 @@ public class AprilTagGoldenTest {
         var settings = pipeline.getSettings();
         settings.solvePNPEnabled = true;
         settings.tagFamily = c.family();
+        // The goldens are upstream PhotonVision's, so its detector
+        settings.detector = AprilTagDetectorType.kAprilTagLibrary;
         settings.targetModel = c.targetModel();
         settings.doMultiTarget = c.field() != null;
 

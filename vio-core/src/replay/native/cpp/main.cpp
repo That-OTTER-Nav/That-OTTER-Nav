@@ -117,6 +117,10 @@ void Usage() {
       "  --tag-trace PATH     per-detection CSV of the tag poses\n"
       "  --tag-sigma M,DEG    how far each tag may be off its place on the "
       "map\n"
+      "  --tag-detector D     napa (default) or apriltag, the AprilTag "
+      "library's\n"
+      "  --tag-threads N      threads of the tag detector (default 1)\n"
+      "  --tag-decimate D     look for tags in an image D times smaller\n"
       "  --map-sigma M        map error added to tag poses (m, default 0)\n"
       "  --vo KEY=VALUE       set one VoConfig field (bools: 0 or 1); may be\n"
       "                       repeated; applies after --config, --baseline\n"
@@ -130,6 +134,7 @@ void Usage() {
       "                       as the server does, as if each search took T\n"
       "                       and M ms. 0: as long as it does, which does not\n"
       "                       repeat (default: VIO waits for both)\n"
+      "  --background-cpus A-B  Linux: the cores for those searches\n"
       "  --live               a recording made by the server: run it as the\n"
       "                       server did, with live/config.json, and compare\n"
       "                       with its results (only --max-frames, --out-dir\n"
@@ -561,6 +566,17 @@ int main(int argc, char** argv) {
         return 2;
       }
       options.tag_options.tag_sigma_rad = deg / 57.29577951308232;
+    } else if (a == "--tag-detector") {
+      const std::string which = next();
+      if (which != "napa" && which != "apriltag") {
+        std::fprintf(stderr, "--tag-detector needs napa or apriltag\n");
+        return 2;
+      }
+      options.tag_options.napa = which == "napa";
+    } else if (a == "--tag-threads") {
+      options.tag_options.threads = std::atoi(next().c_str());
+    } else if (a == "--tag-decimate") {
+      options.tag_options.decimate = std::atof(next().c_str());
     } else if (a == "--map-sigma") {
       options.tag_options.map_sigma_m = std::atof(next().c_str());
     } else if (a == "--map-reuse") {
@@ -576,6 +592,13 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "--background needs TAGS_MS,MAP_MS\n");
         return 2;
       }
+    } else if (a == "--background-cpus") {
+      int from = 0, to = 0;
+      if (std::sscanf(next().c_str(), "%d-%d", &from, &to) != 2) {
+        std::fprintf(stderr, "--background-cpus needs FIRST-LAST\n");
+        return 2;
+      }
+      for (int c = from; c <= to; ++c) options.background.cpus.push_back(c);
     } else if (a == "--threads") {
       cv::setNumThreads(std::atoi(next().c_str()));
     } else if (a == "--vo") {

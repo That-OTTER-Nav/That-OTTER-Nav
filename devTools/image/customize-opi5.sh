@@ -30,6 +30,20 @@ cat > "$ROOT/opt/photonvision/image-version.json" << JSON
 }
 JSON
 
+echo "== PhotonVision may use the small cores (A55) too"
+# The base image allows only 4-7, the big ones, and leaves the others idle. A drop-in, so that an
+# update of the service file keeps it. AllowedCPUs adds up; the empty one clears the earlier list.
+mkdir -p "$ROOT/etc/systemd/system/photonvision.service.d"
+cat > "$ROOT/etc/systemd/system/photonvision.service.d/cores.conf" << 'CORES'
+[Service]
+AllowedCPUs=
+AllowedCPUs=0-7
+CORES
+# VIO on the fast cores; its searches for tags and places, and recording, on the small ones
+mkdir -p "$ROOT/opt/photonvision/photonvision_config"
+echo '{"vioCores": "big", "backgroundCores": "little", "opencvThreads": 4}' \
+    > "$ROOT/opt/photonvision/photonvision_config/compute.json"
+
 echo "== radios off (FRC rules forbid wireless on the robot)"
 {
     echo "# photonvision-vio: no wireless or Bluetooth on an FRC robot."
