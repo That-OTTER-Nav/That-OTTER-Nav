@@ -153,12 +153,17 @@ TagLocalizer::TagLocalizer(std::map<int, Pose> tags, double tag_size_m,
       size_(tag_size_m),
       camera_(camera),
       options_(options),
-      detector_(std::make_unique<frc::AprilTagDetector>()) {
+      detector_(options.napa ? nullptr
+                             : std::make_unique<frc::AprilTagDetector>()),
+      napa_(options.napa ? std::make_unique<NapaDetector>(options.family,
+                                                          options.max_hamming)
+                         : nullptr) {
   if (camera_.intrinsics.size() != 4) {
     throw std::runtime_error("tag camera needs fu, fv, cu, cv");
   }
   fx_ = camera_.intrinsics[0];
   fy_ = camera_.intrinsics[1];
+  if (!detector_) return;
   // As PhotonVision's AprilTagPipeline sets them
   if (!detector_->AddFamily(options_.family, options_.max_hamming)) {
     throw std::runtime_error("unknown tag family " + options_.family);
@@ -215,8 +220,19 @@ std::vector<TagDetection> TagLocalizer::Detect(const cv::Mat& gray) const {
     }
     img = gray.clone();
   }
-  auto results = detector_->Detect(img.cols, img.rows, img.cols, img.data);
   std::vector<TagDetection> out;
+  if (napa_) {
+    for (const NapaDetector::Tag& d : napa_->Detect(img)) {
+      if (d.decision_margin < options_.min_decision_margin) continue;
+      TagDetection t;
+      t.id = d.id;
+      t.decision_margin = d.decision_margin;
+      t.corners = d.corners;
+      out.push_back(t);
+    }
+    return out;
+  }
+  auto results = detector_->Detect(img.cols, img.rows, img.cols, img.data);
   for (const auto* d : results) {
     if (d->GetDecisionMargin() < options_.min_decision_margin ||
         d->GetHamming() > options_.max_hamming) {

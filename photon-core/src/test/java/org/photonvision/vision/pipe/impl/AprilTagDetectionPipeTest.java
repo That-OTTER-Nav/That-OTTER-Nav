@@ -26,14 +26,18 @@ import edu.wpi.first.apriltag.AprilTagDetector;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.opencv.core.CvType;
 import org.opencv.core.Mat;
+import org.opencv.core.MatOfPoint2f;
+import org.opencv.core.Point;
 import org.opencv.core.Rect;
 import org.opencv.core.Size;
 import org.opencv.imgproc.Imgproc;
 import org.opencv.objdetect.Objdetect;
 import org.photonvision.common.LoadJNI;
+import org.photonvision.vision.apriltag.AprilTagDetectorType;
 import org.photonvision.vision.apriltag.AprilTagFamily;
 import org.photonvision.vision.opencv.CVMat;
 
@@ -50,8 +54,8 @@ public class AprilTagDetectionPipeTest {
      * must land there with no half-pixel bias.
      */
     @ParameterizedTest
-    @ValueSource(ints = {1, 2})
-    public void cornersUseOpenCvPixelConvention(int decimate) {
+    @CsvSource({"kAprilTagLibrary, 1", "kAprilTagLibrary, 2", "kNapa, 1"})
+    public void cornersUseOpenCvPixelConvention(AprilTagDetectorType detector, int decimate) {
         int cell = 12;
         int n = 8 * cell; // black square of 36h11: 8 cells
         int x0 = 101;
@@ -76,7 +80,8 @@ public class AprilTagDetectionPipeTest {
         var pipe = new AprilTagDetectionPipe();
         pipe.setParams(
                 new AprilTagDetectionPipe.AprilTagDetectionPipeParams(
-                        AprilTagFamily.kTag36h11, config, quad));
+                        AprilTagFamily.kTag36h11, config, quad, detector, 0));
+        assertEquals(detector == AprilTagDetectorType.kNapa, pipe.usesNapa());
         var dets = pipe.run(new CVMat(img)).output;
         pipe.release();
         assertEquals(1, dets.size());
@@ -111,6 +116,73 @@ public class AprilTagDetectionPipeTest {
         assertEquals(0, sumDy / 4, 0.08, "mean y bias");
         assertEquals(x0 + n / 2.0 - 0.5, det.getCenterX(), 0.15);
         assertEquals(y0 + n / 2.0 - 0.5, det.getCenterY(), 0.15);
+    }
+
+    /** Both detectors on a turned, tilted tag: the same id, corners in the same order, homography. */
+    @ParameterizedTest
+    @EnumSource(AprilTagFamily.class)
+    public void napaAgreesWithTheAprilTagLibrary(AprilTagFamily family) {
+        boolean h11 = family == AprilTagFamily.kTag36h11;
+        var dict =
+                Objdetect.getPredefinedDictionary(
+                        h11 ? Objdetect.DICT_APRILTAG_36h11 : Objdetect.DICT_APRILTAG_16h5);
+        var marker = new Mat();
+        int n = (h11 ? 8 : 6) * 20;
+        Objdetect.generateImageMarker(dict, 7, n, marker, 1);
+        var warp =
+                Imgproc.getPerspectiveTransform(
+                        new MatOfPoint2f(new Point(0, 0), new Point(n, 0), new Point(n, n), new Point(0, n)),
+                        new MatOfPoint2f(
+                                new Point(150, 90), new Point(262, 118), new Point(248, 221), new Point(128, 214)));
+        var img = new Mat();
+        Imgproc.warpPerspective(
+                marker,
+                img,
+                warp,
+                new Size(400, 320),
+                Imgproc.INTER_LINEAR,
+                org.opencv.core.Core.BORDER_CONSTANT,
+                new org.opencv.core.Scalar(255));
+        Imgproc.GaussianBlur(img, img, new Size(0, 0), 0.8);
+
+        var config = new AprilTagDetector.Config();
+        config.refineEdges = true;
+        config.quadSigma = 0;
+        config.quadDecimate = 1;
+        var quad = new AprilTagDetector.QuadThresholdParameters();
+        quad.minClusterPixels = 5;
+        var found = new java.util.ArrayList<AprilTagDetection>();
+        for (var detector : AprilTagDetectorType.values()) {
+            var pipe = new AprilTagDetectionPipe();
+            pipe.setParams(
+                    new AprilTagDetectionPipe.AprilTagDetectionPipeParams(family, config, quad, detector, 0));
+            assertEquals(detector == AprilTagDetectorType.kNapa, pipe.usesNapa());
+            var dets = pipe.run(new CVMat(img)).output;
+            pipe.release();
+            assertEquals(1, dets.size(), detector.name());
+            found.add(dets.get(0));
+        }
+        var napa = found.get(0);
+        var library = found.get(1);
+        assertEquals(7, napa.getId());
+        assertEquals(library.getId(), napa.getId());
+        assertEquals(library.getFamily(), napa.getFamily());
+        assertEquals(0, napa.getHamming());
+        assertEquals(library.getDecisionMargin(), napa.getDecisionMargin(), 40);
+        double[][] ideal = {{-1, 1}, {1, 1}, {1, -1}, {-1, -1}, {0, 0}, {0.5, -0.3}};
+        for (int i = 0; i < ideal.length; i++) {
+            double[] p = apply(napa.getHomography(), ideal[i][0], ideal[i][1]);
+            assertArrayEquals(apply(library.getHomography(), ideal[i][0], ideal[i][1]), p, 0.7);
+            if (i < 4) {
+                assertEquals(library.getCornerX(i), napa.getCornerX(i), 0.4);
+                assertEquals(library.getCornerY(i), napa.getCornerY(i), 0.4);
+                assertArrayEquals(new double[] {napa.getCornerX(i), napa.getCornerY(i)}, p, 1e-9);
+            }
+        }
+        assertArrayEquals(
+                new double[] {napa.getCenterX(), napa.getCenterY()},
+                apply(napa.getHomography(), 0, 0),
+                1e-9);
     }
 
     @Test

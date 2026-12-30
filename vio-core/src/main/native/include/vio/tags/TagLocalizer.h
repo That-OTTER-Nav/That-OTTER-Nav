@@ -31,6 +31,7 @@
 #include "vio/fusion/Fusion.h"
 #include "vio/math/Se3.h"
 #include "vio/replay/Euroc.h"
+#include "vio/tags/NapaDetector.h"
 
 namespace frc {
 class AprilTagDetector;
@@ -52,6 +53,9 @@ class TagLocalizer {
  public:
   struct Options {
     std::string family = "tag36h11";
+    // NAPA's detector (NapaDetector.h) instead of the AprilTag library's, whose
+    // decimate and threads below then do nothing
+    bool napa = true;
     // AprilTagPipelineSettings' defaults
     double decimate = 1.0;
     int threads = 1;
@@ -150,7 +154,9 @@ class TagLocalizer {
   EurocSensor camera_;
   Options options_;
   double fx_, fy_;
+  // One of the two, as Options::napa says
   std::unique_ptr<frc::AprilTagDetector> detector_;
+  std::unique_ptr<NapaDetector> napa_;
 };
 
 // field.json (WPILib AprilTagFieldLayout) -> id -> field-from-tag pose

@@ -75,6 +75,7 @@
   "cornerDetectionSideCount" : 4,
   "cornerDetectionAccuracyPercentage" : 10.0,
   "tagFamily" : "kTag36h11",
+  "detector" : "kNapa",
   "decimate" : 1,
   "blur" : 0.0,
   "threads" : 4,

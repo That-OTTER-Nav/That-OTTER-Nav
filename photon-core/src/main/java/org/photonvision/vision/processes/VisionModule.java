@@ -17,6 +17,7 @@
 
 package org.photonvision.vision.processes;
 
+import edu.wpi.first.apriltag.AprilTagDetection;
 import edu.wpi.first.cscore.CameraServerJNI;
 import edu.wpi.first.cscore.VideoException;
 import edu.wpi.first.math.util.Units;
@@ -151,6 +152,11 @@ public class VisionModule {
                     @Override
                     public void onFrame(Frame frame) {
                         VioManager.getInstance().onFrame(name, frame);
+                    }
+
+                    @Override
+                    public void onTags(long timestampNanos, List<AprilTagDetection> tags) {
+                        VioManager.getInstance().onTags(name, timestampNanos, tags);
                     }
                 });
         this.streamRunnable = new StreamRunnable(new OutputStreamPipeline());

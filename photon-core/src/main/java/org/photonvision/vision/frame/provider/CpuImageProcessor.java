@@ -45,8 +45,8 @@ public abstract class CpuImageProcessor extends FrameProvider {
     private final HSVPipe m_hsvPipe = new HSVPipe();
     private final RotateImagePipe m_rImagePipe = new RotateImagePipe();
     private final GrayscalePipe m_grayPipe = new GrayscalePipe();
-    FrameThresholdType m_processType;
-    boolean m_blockForFrames = true;
+    volatile FrameThresholdType m_processType;
+    volatile boolean m_blockForFrames = true;
 
     private final Object m_mutex = new Object();
 
@@ -67,12 +67,14 @@ public abstract class CpuImageProcessor extends FrameProvider {
 
         m_rImagePipe.run(input.colorImage.getMat());
 
+        // Once: another thread may ask for a different one meanwhile
+        var processType = m_processType;
         CVMat outputMat = null;
         if (!input.colorImage.getMat().empty()) {
-            if (m_processType == FrameThresholdType.HSV) {
+            if (processType == FrameThresholdType.HSV) {
                 var hsvResult = m_hsvPipe.run(input.colorImage.getMat());
                 outputMat = new CVMat(hsvResult.output);
-            } else if (m_processType == FrameThresholdType.GREYSCALE) {
+            } else if (processType == FrameThresholdType.GREYSCALE) {
                 var result = m_grayPipe.run(input.colorImage.getMat());
                 outputMat = new CVMat(result.output);
             } else {
@@ -89,7 +91,7 @@ public abstract class CpuImageProcessor extends FrameProvider {
                 sequenceID,
                 input.colorImage,
                 outputMat,
-                m_processType,
+                processType,
                 input.captureTimestamp,
                 input.staticProps != null
                         ? input.staticProps.rotate(m_rImagePipe.getParams().rotation())

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PipelineType } from "@/types/PipelineTypes";
+import { AprilTagDetectorType, PipelineType } from "@/types/PipelineTypes";
 import PvSelect from "@/components/common/pv-select.vue";
 import PvSlider from "@/components/common/pv-slider.vue";
 import PvSwitch from "@/components/common/pv-switch.vue";
@@ -29,7 +29,16 @@ const interactiveCols = computed(() =>
       :select-cols="interactiveCols"
       @update:modelValue="(value) => useCameraSettingsStore().changeCurrentPipelineSetting({ tagFamily: value }, false)"
     />
+    <pv-select
+      v-model="currentPipelineSettings.detector"
+      label="Detector"
+      tooltip="NAPA, by Zachary Wilson, is much faster and finds smaller tags. The AprilTag library is what PhotonVision uses."
+      :items="['NAPA', 'AprilTag library']"
+      :select-cols="interactiveCols"
+      @update:modelValue="(value) => useCameraSettingsStore().changeCurrentPipelineSetting({ detector: value }, false)"
+    />
     <pv-slider
+      v-if="currentPipelineSettings.detector === AprilTagDetectorType.AprilTagLibrary"
       v-model="currentPipelineSettings.decimate"
       :slider-cols="interactiveCols"
       label="Decimate"
@@ -39,6 +48,7 @@ const interactiveCols = computed(() =>
       @update:modelValue="(value) => useCameraSettingsStore().changeCurrentPipelineSetting({ decimate: value }, false)"
     />
     <pv-slider
+      v-if="currentPipelineSettings.detector === AprilTagDetectorType.AprilTagLibrary"
       v-model="currentPipelineSettings.blur"
       :slider-cols="interactiveCols"
       label="Blur"
@@ -49,6 +59,7 @@ const interactiveCols = computed(() =>
       @update:modelValue="(value) => useCameraSettingsStore().changeCurrentPipelineSetting({ blur: value }, false)"
     />
     <pv-slider
+      v-if="currentPipelineSettings.detector === AprilTagDetectorType.AprilTagLibrary"
       v-model="currentPipelineSettings.threads"
       :slider-cols="interactiveCols"
       label="Threads"
@@ -80,6 +91,7 @@ const interactiveCols = computed(() =>
       "
     />
     <pv-switch
+      v-if="currentPipelineSettings.detector === AprilTagDetectorType.AprilTagLibrary"
       v-model="currentPipelineSettings.refineEdges"
       :switch-cols="interactiveCols"
       label="Refine Edges"

@@ -33,15 +33,20 @@ const acronym = [
           software for the <i>FIRST</i> Robotics Competition, and would not exist without the work of its
           <a href="https://github.com/PhotonVision/photonvision/graphs/contributors" target="_blank" rel="noopener"
             >contributors</a
-          >. Cameras, pipelines, AprilTag detection, calibration and PhotonLib come from PhotonVision; That OTTER Nav
-          adds visual-inertial odometry.
+          >. Cameras, pipelines, calibration and PhotonLib come from PhotonVision; That OTTER Nav adds visual-inertial
+          odometry.
         </p>
         <p class="mt-3">
-          It is a separate project, not affiliated with or endorsed by PhotonVision. Please don't ask the PhotonVision
-          team for help with it.
+          AprilTags are found by
+          <a href="https://github.com/zwatx/NAPA" target="_blank" rel="noopener">NAPA</a>, Copyright (c) 2026 Zachary
+          Wilson, or by the AprilTag library, as each pipeline's settings say.
         </p>
         <p class="mt-3">
-          Both are free software under the
+          That OTTER Nav is a separate project, not affiliated with or endorsed by PhotonVision. Please don't ask the
+          PhotonVision team for help with it.
+        </p>
+        <p class="mt-3">
+          All are free software under the
           <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener"
             >GNU General Public License v3</a
           >.

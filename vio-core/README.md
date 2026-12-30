@@ -16,6 +16,7 @@ C++ stereo visual(-inertial) odometry library. Planned in [PLAN.md](../PLAN.md),
 | `vio/imu/Imu.h`, [imu-presets.json](imu-presets.json) | IMU device presets (SystemCore, Pigeon, navX, Canandgyro, ADI, Pinpoint) and simulator |
 | `vio/calib/` | Where the cameras and the IMU sit: `CameraImuCalibrator` from turning, `RigCalibrator` from a ChArUco board |
 | `vio/fusion/Fusion.h` | `Eskf` (mode b), `PoseFilter` (mode a, heading-only IMUs), AprilTag field-pose updates |
+| `vio/tags/`, `third_party/napa/` | Camera poses from AprilTags (`TagLocalizer`), found by NAPA (`NapaDetector`) or the AprilTag library |
 | `vio/fusion/VisionMeasurement.h` | Mode c output |
 | `vio/transport/ImuTransport.h` | IMU wire format, sample buffer, clock-offset estimate |
 | `vio/replay/` | EuRoC-layout reader/writer, KITTI odometry reader, stereo rectification, ATE/RPE and KITTI drift metrics |

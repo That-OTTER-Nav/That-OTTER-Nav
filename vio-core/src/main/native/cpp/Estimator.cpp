@@ -22,9 +22,14 @@
 #include <cmath>
 #include <future>
 #include <limits>
+#include <map>
 #include <numbers>
 #include <stdexcept>
 #include <utility>
+
+#ifdef __linux__
+#include <sched.h>
+#endif
 
 namespace vio {
 
@@ -49,6 +54,22 @@ using Clock = std::chrono::steady_clock;
 double MsSince(Clock::time_point start) {
   return std::chrono::duration<double, std::milli>(Clock::now() - start)
       .count();
+}
+
+// Keeps the calling thread, and those it starts, on these cores. Cores that
+// the process may not use leave it where it was.
+void RunOn(const std::vector<int>& cpus) {
+#ifdef __linux__
+  if (cpus.empty()) return;
+  cpu_set_t set;
+  CPU_ZERO(&set);
+  for (int c : cpus) {
+    if (c >= 0 && c < CPU_SETSIZE) CPU_SET(c, &set);
+  }
+  sched_setaffinity(0, sizeof(set), &set);
+#else
+  static_cast<void>(cpus);
+#endif
 }
 
 StereoConfig VoSetup(const StereoRectifier& rectifier, const VoConfig& vo) {
@@ -462,6 +483,8 @@ void Estimator::HandOutWindow(int64_t stamp_ns, const VoFrame& vo) {
   auto solve = [this, steps = std::move(steps),
                 sightings = std::move(sightings),
                 disparity = vo_.matcher().disparityError()] {
+    // Else this is VIO's own thread
+    if (options_.background.on) RunOn(options_.background.cpus);
     const auto start = Clock::now();
     WindowResult r;
     r.motion = window_->Add(steps, sightings, disparity);
@@ -675,12 +698,22 @@ double Estimator::Collect(int64_t stamp_ns, EstimatorFrame* out) {
     return true;
   };
   const Step* first = nullptr;
+  while (!given_tags_.empty() && given_tags_.begin()->first <= stamp_ns) {
+    auto given = given_tags_.extract(given_tags_.begin());
+    Step* step = FindStep(given.key());
+    if (!step || step->tags) continue;
+    Step::Tags t;
+    t.detections = std::move(given.mapped());
+    t.result = tags_->Localize(given.key(), t.detections);
+    step->tags = std::move(t);
+    if (!first) first = step;
+  }
   if (ready(tag_job_, options_.background.tags_ms)) {
     Step::Tags tags = tag_job_.result.get();
     Step* step = tag_job_.stale ? nullptr : FindStep(tag_job_.stamp_ns);
-    if (step) {
+    if (step && !step->tags) {
       step->tags = std::move(tags);
-      first = step;
+      if (!first || step->stamp_ns < first->stamp_ns) first = step;
     }
   }
   if (ready(window_job_, options_.background.window_ms)) {
@@ -716,7 +749,8 @@ double Estimator::Collect(int64_t stamp_ns, EstimatorFrame* out) {
     return job.result.valid() && !job.stale ? job.stamp_ns : stamp_ns;
   };
   const int64_t keep =
-      std::min({oldest(tag_job_), oldest(map_job_), oldest(window_job_)});
+      std::min({oldest(tag_job_), oldest(map_job_), oldest(window_job_),
+                GetsTags(stamp_ns) ? stamp_ns - kTagsLate_ns : stamp_ns});
   while (steps_.size() > 1 &&
          (steps_.front().stamp_ns < keep || steps_.size() > kMaxSteps)) {
     steps_.pop_front();
@@ -725,10 +759,11 @@ double Estimator::Collect(int64_t stamp_ns, EstimatorFrame* out) {
 }
 
 void Estimator::HandOut(int64_t stamp_ns, const cv::Mat& raw_left) {
-  if (tags_ && !tag_job_.result.valid()) {
+  if (tags_ && !tag_job_.result.valid() && !GetsTags(stamp_ns)) {
     // A copy: the caller's image may be gone before the thread is done
     tag_job_ = {std::async(std::launch::async,
                            [this, stamp_ns, image = raw_left.clone()] {
+                             RunOn(options_.background.cpus);
                              return FindTags(stamp_ns, image);
                            }),
                 stamp_ns, false};
@@ -744,6 +779,7 @@ void Estimator::HandOut(int64_t stamp_ns, const cv::Mat& raw_left) {
                  [this, job = std::move(*job), matcher = vo_.matcher(),
                   left = own ? std::move(left_) : left_.clone(),
                   right = own ? std::move(right_) : right_.clone()]() mutable {
+                   RunOn(options_.background.cpus);
                    return map_->Run(job, left, right, matcher);
                  }),
       stamp_ns, false};
@@ -775,6 +811,19 @@ Estimator::Step* Estimator::FindStep(int64_t stamp_ns) {
     if (s.stamp_ns == stamp_ns) return &s;
   }
   return nullptr;
+}
+
+void Estimator::AddTags(int64_t stamp_ns,
+                        std::vector<TagDetection> detections) {
+  if (!tags_ || !options_.background.on) return;
+  if (!last_given_ns_ || *last_given_ns_ < stamp_ns) last_given_ns_ = stamp_ns;
+  given_tags_[stamp_ns] = std::move(detections);
+  // Of images that never came
+  while (given_tags_.size() > kMaxSteps) given_tags_.erase(given_tags_.begin());
+}
+
+bool Estimator::GetsTags(int64_t stamp_ns) const {
+  return last_given_ns_ && stamp_ns - *last_given_ns_ < kTagsLate_ns;
 }
 
 void Estimator::ClearMap() {

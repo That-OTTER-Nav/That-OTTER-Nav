@@ -23,3 +23,9 @@ Adapted files (see [vio-core/STEREO_VO_PORT.md](vio-core/STEREO_VO_PORT.md)):
 - Source: https://github.com/borglab/gtsam, release 4.3.0
 - License: BSD-2-Clause; the libraries it compiles in are CCOLAMD (BSD-3-Clause), SuiteSparse_config (no restrictions), METIS (Apache 2.0) and cephes (MIT)
 - Use: the sliding-window bundle adjustment in `vio-core` (`vio/backend/SlidingWindowBA.h`). Not vendored: [vio-core/third_party/build_gtsam.sh](vio-core/third_party/build_gtsam.sh) builds it from the release tarball into `build/third_party/gtsam/`, and vio-core links it statically where that build exists. License texts: [ExternalLicenses/GTSAM-License](ExternalLicenses/GTSAM-License).
+
+## NAPA
+
+- Source: https://github.com/zwatx/NAPA, release 1.1.0 (`napa_vision-1.1.0.tar.gz` on PyPI)
+- License: GPL-3.0-only, Copyright (c) 2026 Zachary Wilson, NAPA's author. Copies and works based on NAPA must keep its notice and this credit.
+- Use: finds AprilTags in the AprilTag pipelines and in `vio-core`. Vendored in [vio-core/third_party/napa](vio-core/third_party/napa) without its Python parts; of its files only `families.h` is changed, to keep just the tag families PhotonVision offers. License texts, including the AprilTag library's for the families' codes: [ExternalLicenses/NAPA-License](ExternalLicenses/NAPA-License).

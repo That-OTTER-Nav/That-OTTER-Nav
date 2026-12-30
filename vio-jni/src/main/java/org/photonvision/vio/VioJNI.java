@@ -37,6 +37,10 @@ final class VioJNI {
     static native void setFieldPose(
             long handle, long id, long stampNanos, double[] pose, double positionSigma, double yawSigma);
 
+    /** corners: x and y (px) of four corners for each tag, in the detector's order */
+    static native void addTags(
+            long handle, long stampNanos, int[] ids, double[] corners, double[] margins);
+
     static native String process(long handle, long stampNanos, long leftMat, long rightMat);
 
     static native long createCalibration(String config);
@@ -65,4 +69,11 @@ final class VioJNI {
             double[] rightPixels);
 
     static native String solveRig(long handle);
+
+    static native long createNapa(String family, int maxHamming);
+
+    static native void destroyNapa(long handle);
+
+    /** For each tag 11 values: id, hamming, decision margin, then x and y (px) of its corners */
+    static native double[] detectNapa(long handle, long grayMat);
 }

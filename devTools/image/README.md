@@ -47,9 +47,9 @@ PhotonVision v2026.1.3's `photonvision_opi5b.img.xz` (624 MB) is Ubuntu 24.04.1 
   Bluetooth setup service: under emulation its `modprobe` would load `bcmdhd` and the Bluetooth
   stack, `wpa_supplicant` is enabled, and rfkill starts radios unblocked.
   PhotonVision's newer Armbian-based script blacklists `brcmfmac` but not `bcmdhd`.
-- **PhotonVision:** `photonvision.service` runs the jar with `AllowedCPUs=4-7` (the A76 cores).
-  `compute.json` selections are limited to those CPUs (a `"little"` selection is left unpinned with a
-  warning); remove `AllowedCPUs` from the service to use the A55s.
+- **PhotonVision:** `photonvision.service` runs the jar on all cores: a drop-in lifts the base
+  image's `AllowedCPUs=4-7`. The image's `compute.json` keeps VIO on the A76 cores and its background
+  work on the A55s.
 
 ## Radios off
 

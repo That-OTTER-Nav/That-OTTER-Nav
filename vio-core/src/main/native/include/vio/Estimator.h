@@ -21,6 +21,7 @@
 #include <deque>
 #include <future>
 #include <memory>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -69,6 +70,9 @@ struct EstimatorOptions {
     double tags_ms = 0.0;
     double map_ms = 0.0;
     double window_ms = 0.0;
+    // Linux: the CPU cores that they run on, such as a board's small ones, so
+    // that VIO has the fast ones to itself. Empty: any.
+    std::vector<int> cpus;
   };
   Background background;
   // kVio on a robot: the direction in the body (IMU) frame that points up when
@@ -171,6 +175,12 @@ class Estimator {
   // Readings in time order, kept until the frame that needs them
   void AddImu(const ImuSample& sample);
 
+  // With Background and tags: what someone else found in the left image of the
+  // pair with this stamp, also when that is nothing. Before the Process of
+  // that pair, or up to kTagsLate_ns of images after it. While these come, the
+  // estimator does not look for tags itself.
+  void AddTags(int64_t stamp_ns, std::vector<TagDetection> detections);
+
   // Start at the origin. kVio first levels itself from the readings of the
   // 0.2 s before t0_ns; false when there are none yet.
   bool Start(int64_t t0_ns);
@@ -208,6 +218,7 @@ class Estimator {
   size_t mapSize() const { return map_ ? map_->size() : 0; }
 
   static constexpr int64_t kLevelling_ns = 200'000'000;
+  static constexpr int64_t kTagsLate_ns = 500'000'000;
 
  private:
   bool vio() const { return options_.mode == EstimatorOptions::Mode::kVio; }
@@ -268,6 +279,8 @@ class Estimator {
   // The filter again from steps_[first] on, with what has come in for it
   void Rerun(size_t first, EstimatorFrame* out);
   Step* FindStep(int64_t stamp_ns);
+  // Tags have been given (AddTags) for an image shortly before this one
+  bool GetsTags(int64_t stamp_ns) const;
   void ClearMap();  // the filter's frame moved
   void Forget();    // the filter was set to something else
 
@@ -309,6 +322,9 @@ class Estimator {
   int64_t window_from_ns_ = 0;
   Pose window_from_ = Pose::Identity();
   std::optional<int64_t> last_tag_ns_;  // the last image with a known tag
+  // AddTags: not used yet, by the image's stamp, and the newest stamp
+  std::map<int64_t, std::vector<TagDetection>> given_tags_;
+  std::optional<int64_t> last_given_ns_;
   bool tight_active_ = false;
   int window_starved_ = 0;  // frames in a row with too few points
   StationaryDetector still_;

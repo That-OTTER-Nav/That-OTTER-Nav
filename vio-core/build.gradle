@@ -11,6 +11,7 @@ ext {
 }
 
 apply plugin: 'cpp'
+apply plugin: 'c'
 apply plugin: 'google-test-test-suite'
 apply plugin: 'edu.wpi.first.NativeUtils'
 
@@ -55,11 +56,46 @@ ext.useGtsam = { binary ->
     }
 }
 
+// NAPA's AprilTag detector (third_party/napa), one C file that includes the rest. Its own build's
+// options: no fused multiply-adds, so every platform finds the same corners.
+ext.napaSources = { sources ->
+    sources.c {
+        source {
+            srcDirs 'third_party/napa'
+            include 'napa_core.c'
+        }
+        exportedHeaders {
+            srcDirs 'third_party/napa'
+            include 'napa_core.h'
+        }
+    }
+}
+model {
+    binaries {
+        // After shared/config.gradle's, whose warnings as errors are not for this code. Optimized in
+        // debug builds as well
+        withType(NativeBinarySpec).all { binary ->
+            def c = binary.cCompiler
+            c.define 'NAPA_STATIC'
+            binary.cppCompiler.define 'NAPA_STATIC'
+            if (binary.targetPlatform.operatingSystem.isWindows()) {
+                c.args.removeAll(['/WX', '/W3', '/Od', '/RTC1'])
+                c.args '/O2', '/w'
+            } else {
+                c.args.removeAll { it.startsWith('-W') || it.startsWith('-O') || it == '-pedantic' }
+                c.args '-O3', '-std=gnu99', '-fno-wrapv', '-ffp-contract=off', '-w'
+            }
+        }
+    }
+}
+
 model {
     components {
         "${nativeName}"(NativeLibrarySpec) {
-            sources {
+            sources { sources ->
+                napaSources(sources)
                 cpp {
+                    lib sources.c
                     source {
                         srcDirs 'src/main/native/cpp'
                         include '**/*.cpp'

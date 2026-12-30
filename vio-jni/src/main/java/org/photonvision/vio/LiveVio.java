@@ -68,6 +68,21 @@ public final class LiveVio implements AutoCloseable {
     }
 
     /**
+     * What someone else found in the left image of the pair with this stamp, also when that is
+     * nothing: before or after {@link #process} has that pair. While these come, the estimator does
+     * not look for tags itself.
+     *
+     * @param ids of the tags of the field layout's family, read without corrected bits
+     * @param corners x and y (px, pixel centers at integers) of four corners for each tag, in the
+     *     detector's order
+     * @param margins the decision margin of each tag
+     */
+    public void addTags(long stampNanos, int[] ids, double[] corners, double[] margins) {
+        if (handle == 0) throw new IllegalStateException("closed");
+        VioJNI.addTags(handle, stampNanos, ids, corners, margins);
+    }
+
+    /**
      * Processes a stereo pair of grayscale images (native addresses of the Mats) and returns the
      * status.
      */
