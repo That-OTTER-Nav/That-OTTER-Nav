@@ -1,0 +1,51 @@
+run,system,seconds,path_m,truth_offset_s,truth_dropped,coverage,ate_m,median_m,max_m,true_size
+corridors-dolly,"Ours (VIO), default settings",91.9,79.7,0.11,0,0.9978,0.1664,0.1512,0.5317,1.009
+corridors-dolly,"Ours (VIO), default settings and tight fusion",91.9,79.7,0.11,0,0.9978,0.198,0.1852,0.4885,1.014
+corridors-dolly,"Ours (VIO), default settings, full-size images",91.9,79.7,0.11,0,0.9978,0.1943,0.1808,0.4741,1.013
+corridors-dolly,"Ours (VIO), default settings, no place recognition",91.9,79.7,0.11,0,0.9978,0.1665,0.1437,0.5469,1.008
+corridors-dolly,"Ours (VIO), only Refine Stereo Calibration",91.9,79.7,0.11,0,0.9978,0.1433,0.1282,0.5258,1.007
+corridors-dolly,"Ours (VIO), only Accelerometer Noise",91.9,79.7,0.11,0,0.9978,0.3553,0.3415,0.6116,1.021
+corridors-dolly,"Ours (VIO), both corrections off",91.9,79.7,0.11,0,0.9978,0.301,0.288,0.5701,1.017
+corridors-dolly,Ours (VO),91.9,79.7,0.11,0,0.9989,0.7039,0.4736,1.475,1.026
+corridors-dolly,"BASALT, half-size images",91.9,79.7,0.11,0,0.9989,0.6677,0.666,0.8479,1.057
+corridors-dolly,"BASALT, full-size images",91.9,79.7,0.11,0,0.9989,0.8595,0.8471,1.029,1.077
+school-dolly,"Ours (VIO), default settings",111.5,119.7,0.005,88,0.9973,0.3519,0.1954,0.9633,1.009
+school-dolly,"Ours (VIO), default settings and tight fusion",111.5,119.7,0.005,88,0.9973,0.3348,0.1802,0.8787,1.01
+school-dolly,"Ours (VIO), default settings, full-size images",111.5,119.7,0.005,88,0.9973,0.4094,0.2004,1.129,1.01
+school-dolly,"Ours (VIO), default settings, no place recognition",111.5,119.7,0.005,88,0.9973,0.3349,0.19,0.8761,1.009
+school-dolly,"Ours (VIO), only Refine Stereo Calibration",111.5,119.7,0.005,88,0.9973,0.7752,0.5923,1.354,1.01
+school-dolly,"Ours (VIO), only Accelerometer Noise",111.5,119.7,0.005,88,0.9973,1.434,1.017,2.841,1.048
+school-dolly,"Ours (VIO), both corrections off",111.5,119.7,0.005,88,0.9973,1.703,1.256,3.275,1.049
+school-dolly,Ours (VO),111.5,119.7,0.005,88,0.9991,1.698,1.04,3.401,1.058
+school-dolly,"BASALT, half-size images",111.5,119.7,0.005,88,0.9982,0.7448,0.62,1.116,1.031
+school-dolly,"BASALT, full-size images",111.5,119.7,0.005,88,0.9982,0.9447,0.802,1.451,1.04
+units-dolly,"Ours (VIO), default settings",197,237.7,0,97,0.9985,0.4171,0.2767,1.133,1.008
+units-dolly,"Ours (VIO), default settings and tight fusion",197,237.7,0,97,0.9985,0.4649,0.3632,1.188,1.009
+units-dolly,"Ours (VIO), default settings, full-size images",197,237.7,0,97,0.9985,0.4713,0.3587,1.16,1.018
+units-dolly,"Ours (VIO), default settings, no place recognition",197,237.7,0,97,0.9985,0.8035,0.3722,2.044,1.01
+units-dolly,"Ours (VIO), only Refine Stereo Calibration",197,237.7,0,97,0.9985,0.6146,0.5105,1.517,1.013
+units-dolly,"Ours (VIO), only Accelerometer Noise",197,237.7,0,97,0.9985,2.217,1.681,5.653,1.059
+units-dolly,"Ours (VIO), both corrections off",197,237.7,0,97,0.9985,2.423,1.884,6.058,1.064
+units-dolly,Ours (VO),197,237.7,0,97,0.9995,2.217,1.977,4.454,1.043
+units-dolly,"BASALT, half-size images",197,237.7,0,97,0.9995,1.14,1.046,1.893,1.063
+units-dolly,"BASALT, full-size images",197,237.7,0,97,0.9995,1.446,1.194,2.424,1.087
+school-scooter,"Ours (VIO), default settings",44.2,110.9,0.14,0,0.9955,0.316,0.2719,0.6592,1.001
+school-scooter,"Ours (VIO), default settings and tight fusion",44.2,110.9,0.14,0,0.9955,0.2763,0.2261,0.624,1.002
+school-scooter,"Ours (VIO), default settings, full-size images",44.2,110.9,0.14,0,0.9955,0.4034,0.34,0.8624,1.005
+school-scooter,"Ours (VIO), default settings, no place recognition",44.2,110.9,0.14,0,0.9955,0.316,0.2719,0.6592,1.001
+school-scooter,"Ours (VIO), only Refine Stereo Calibration",44.2,110.9,0.14,0,0.9955,0.3271,0.2648,0.7025,1.002
+school-scooter,"Ours (VIO), only Accelerometer Noise",44.2,110.9,0.14,0,0.9955,1.23,1.025,2.607,1.04
+school-scooter,"Ours (VIO), both corrections off",44.2,110.9,0.14,0,0.9955,1.135,0.9213,2.476,1.037
+school-scooter,Ours (VO),44.2,110.9,0.14,0,0.9977,1.839,1.633,3.775,1.056
+school-scooter,"BASALT, half-size images",44.2,110.9,0.14,0,0.9977,0.6842,0.5733,1.351,1.026
+school-scooter,"BASALT, full-size images",44.2,110.9,0.14,0,0.9977,1.174,1.029,2.198,1.048
+units-scooter,"Ours (VIO), default settings",101.5,239.4,0.01,77,0.997,0.3532,0.2971,0.8192,1.002
+units-scooter,"Ours (VIO), default settings and tight fusion",101.5,239.4,0.01,77,0.997,0.4037,0.3278,1.192,1.003
+units-scooter,"Ours (VIO), default settings, full-size images",101.5,239.4,0.01,77,0.997,0.8494,0.8174,1.569,1.007
+units-scooter,"Ours (VIO), default settings, no place recognition",101.5,239.4,0.01,77,0.997,0.3869,0.3249,0.8535,0.9974
+units-scooter,"Ours (VIO), only Refine Stereo Calibration",101.5,239.4,0.01,77,0.997,0.342,0.2809,0.8076,1.001
+units-scooter,"Ours (VIO), only Accelerometer Noise",101.5,239.4,0.01,77,0.997,4.958,2.696,10.99,0.9191
+units-scooter,"Ours (VIO), both corrections off",101.5,239.4,0.01,77,0.997,4.736,2.544,10.6,0.9252
+units-scooter,Ours (VO),101.5,239.4,0.01,77,0.999,4.97,3.547,10.92,0.9138
+units-scooter,"BASALT, half-size images",101.5,239.4,0.01,77,0.999,0.4511,0.3424,0.8546,0.9928
+units-scooter,"BASALT, full-size images",101.5,239.4,0.01,77,0.999,0.6547,0.383,1.424,0.9913

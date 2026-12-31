@@ -97,6 +97,12 @@ repaired: at a stop, their true heading jumped (22 of them by 1.5 to 10 deg) and
 drives that chose no setting, 15 are among those 22; VIO's median error without tags was 5.2 cm on
 the others against 6.1 cm on all. Tag detections stored for these 27 before that date are out of date.
 
+### On recordings no setting was chosen on
+
+[vector.py](pvbench/vector.py) converts five of [VECtor's](https://star-datasets.github.io/vector/download/)
+recordings, runs our VIO on them and scores it; its first lines list the files and commands. **Do not choose
+settings on them**: they are our only test that nothing was fitted to.
+
 ## IMU presets
 
 `--imu PRESET` evaluates a hard-linked copy of the dataset whose `imu0` is synthesized from ground
