@@ -179,7 +179,7 @@ one does cost. A robot with wheel odometry would use that meanwhile, in both cas
 
 ## Impacts
 
-The simulated matches (`devTools/sim`, library v3): the 112 runs our VIO is scored on without tags in
+The simulated matches (`devTools/sim`, library v3), measured in the first round of 2026-12-25: the 112 runs our VIO is scored on without tags in
 [BENCHMARKS.md](BENCHMARKS.md#simulated-frc-matches). In the 10 hard ones, opponents ram the robot. Our
 VIO was run on the rendered images; the headset is modeled from the true motion. RMS position error
 after an SE(3) alignment, without tags; modeled figures are the median of 20 random draws per run:

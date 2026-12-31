@@ -17,6 +17,11 @@
 
 package org.photonvision.vio;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+
 /**
  * The stereo VIO estimator (vio-core's {@code vio::LiveVio}). The JSON it takes and returns is
  * described in vio-core/src/main/native/include/vio/live/LiveVio.h.
@@ -24,7 +29,23 @@ package org.photonvision.vio;
  * <p>{@link #addImu} may be called from any thread; the rest from one at a time.
  */
 public final class LiveVio implements AutoCloseable {
+    private static Path xfeatModel;
+
     private long handle;
+
+    /** XFeat's network for the NPU, as a file for the configuration's {@code xfeat_model}. */
+    public static synchronized Path xfeatModel() throws IOException {
+        if (xfeatModel == null || !Files.exists(xfeatModel)) {
+            try (var in = LiveVio.class.getResourceAsStream("xfeat.rnpu")) {
+                if (in == null) throw new IOException("xfeat.rnpu is missing from the program");
+                var file = Files.createTempFile("xfeat", ".rnpu");
+                file.toFile().deleteOnExit();
+                Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
+                xfeatModel = file;
+            }
+        }
+        return xfeatModel;
+    }
 
     /**
      * @throws IllegalArgumentException with a message for the user, if the configuration cannot work

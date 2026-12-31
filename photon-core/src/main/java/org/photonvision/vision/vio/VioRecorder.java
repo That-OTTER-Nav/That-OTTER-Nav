@@ -459,8 +459,12 @@ class VioRecorder {
         var s = setup.settings;
         double[] camera =
                 opticalFrom((setup.withImu ? s.imuToCamera : s.robotToCamera).toTransform().toMatrix());
-        writeCamera(mav.resolve("cam0"), setup, setup.left, camera);
-        writeCamera(mav.resolve("cam1"), setup, setup.right, times(camera, s.stereo.leftFromRight));
+        writeCamera(mav.resolve("cam0"), setup, setup.left.with(s.stereo.leftRefined), camera);
+        writeCamera(
+                mav.resolve("cam1"),
+                setup,
+                setup.right.with(s.stereo.rightRefined),
+                times(camera, s.stereo.leftFromRight));
         if (setup.withImu) {
             var yaml = new StringBuilder("sensor_type: imu\n");
             yaml.append(pose(new double[] {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}));

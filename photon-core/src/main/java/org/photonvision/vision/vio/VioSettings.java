@@ -111,6 +111,15 @@ public class VioSettings {
     public boolean tightFusion = false;
 
     /**
+     * Find features that were lost, after a jolt or a blurred image, with the XFeat neural network.
+     * It needs the NPU of an RK3588; elsewhere VIO runs without, and says so.
+     */
+    public boolean xfeatRecover = false;
+
+    /** With {@link #mapReuse}: know places again by XFeat's descriptors. Needs the same NPU. */
+    public boolean xfeatPlaces = false;
+
+    /**
      * VIO follows its features in images at most this wide, shrunk in proportion; 0: the cameras' own
      * size. AprilTags are always looked for in the full image. Why 640: devTools/bench/SPEED.md.
      */
@@ -165,6 +174,12 @@ public class VioSettings {
         /** fx, fy, cx, cy of each camera at the time: a new camera calibration makes this stale. */
         public double[] leftIntrinsics = {}, rightIntrinsics = {};
 
+        /**
+         * The same, refined on the pictures both cameras took of the board. VIO uses these; null: the
+         * cameras' own. The distortion is always the cameras' own.
+         */
+        public double[] leftRefined = null, rightRefined = null;
+
         /** 4x4, row by row, right optical frame to left. */
         public double[] leftFromRight = {};
 
@@ -176,7 +191,10 @@ public class VioSettings {
         /** How far matching corners are off the same image row once rectified (px RMS). */
         public double rowErrorPixels;
 
+        /** Those used, and those taken: ones that did not fit the others are left out. */
         public int snapshots;
+
+        public int taken;
 
         /** Null until learned. It is part of the calibration, so that a new one starts without. */
         public LearnedError learned = null;

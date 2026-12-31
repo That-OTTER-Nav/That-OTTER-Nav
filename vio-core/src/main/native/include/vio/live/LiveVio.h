@@ -56,6 +56,9 @@
 //             (EstimatorOptions::tight; "vio" only),
 //    "tracking_width": default 0: track on images at most this wide
 //                      (EstimatorOptions::tracking_width),
+//    "xfeat_recover", "xfeat_places": default false: XFeat finds features that
+//                      were lost, or knows remembered views again (XFeat.h),
+//    "xfeat_model": the path of its network,
 //    "background": default true: tags and remembered views are looked for on
 //                  threads of their own (EstimatorOptions::Background),
 //    "background_cpus": default any: a list of the CPU cores for those threads.
@@ -109,7 +112,8 @@ class LiveVio {
   //    "disparitySlopeSigmaPx", "disparityPairs" (of views they were learned
   //    from since the start; all of these only with "disparity"), "gyroBias",
   //    "accelBias", "timeOffsetMs", "timeOffsetSigmaMs", "restarts",
-  //    "onField", "fieldPoseId", "computeMs"}
+  //    "onField", "fieldPoseId", "computeMs",
+  //    "xfeatProblem": only when XFeat was asked for and does not run}
   // The pose is the robot's, on the field if "onField": after a tag or
   // SetFieldPose. The tag values are of the last image whose tags are known,
   // with "background" an earlier one. Without a tag layout it is until then

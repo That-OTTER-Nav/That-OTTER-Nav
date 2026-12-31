@@ -104,10 +104,31 @@ Estimator::Estimator(const EurocSensor& cam0, const EurocSensor& cam1,
     window_.emplace(rectifier_.camera(), X_, options_.window, noise,
                     o.gyro_bias_random_walk, o.accel_bias_random_walk);
   }
+  // Each its own: the map may run on another thread. Every frame waits for the
+  // one that finds features, so it gets the whole NPU.
+  const auto open = [&](int core) -> std::shared_ptr<XFeat> {
+    try {
+      return xfeats_.emplace_back(
+          std::make_shared<XFeat>(options_.xfeat_model, core));
+    } catch (const std::exception& e) {
+      xfeat_problem_ = e.what();  // VIO works without it
+      return nullptr;
+    }
+  };
+  if (options_.xfeat_recover) vo_.RecoverWith(open(XFeat::kAllCores));
   if (options_.map_reuse) {
-    map_.emplace(rectifier_.camera(), KeyframeMap::Options{});
+    map_.emplace(rectifier_.camera(), KeyframeMap::Options{},
+                 options_.xfeat_places ? open(1) : nullptr);
   }
   if (!vio() && (tags_ || map_)) pose_filter_.emplace();
+}
+
+std::string Estimator::xfeatProblem() const {
+  if (!xfeat_problem_.empty()) return xfeat_problem_;
+  for (const auto& x : xfeats_) {
+    if (std::string p = x->problem(); !p.empty()) return p;
+  }
+  return "";
 }
 
 void Estimator::AddImu(const ImuSample& sample) { imu_.push_back(sample); }

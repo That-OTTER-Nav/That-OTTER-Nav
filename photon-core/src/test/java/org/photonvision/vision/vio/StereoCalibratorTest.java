@@ -17,8 +17,10 @@
 
 package org.photonvision.vision.vio;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +33,8 @@ import org.opencv.calib3d.Calib3d;
 import org.opencv.core.Core;
 import org.opencv.core.CvType;
 import org.opencv.core.Mat;
+import org.opencv.core.Point;
+import org.opencv.core.Point3;
 import org.opencv.core.Scalar;
 import org.opencv.core.Size;
 import org.opencv.imgproc.Imgproc;
@@ -176,6 +180,124 @@ public class StereoCalibratorTest {
             assertTrue(got.rowErrorPixels < 0.3, "rows " + got.rowErrorPixels);
             assertTrue(got.snapshots >= 8);
         }
+    }
+
+    /** The corners the two cameras would see, without pictures; blurred: moved in between. */
+    private static StereoCalibrator.Snapshot corners(Random random, boolean blurred) {
+        double[] turn = {
+            1.1 * (random.nextDouble() - 0.5),
+            1.1 * (random.nextDouble() - 0.5),
+            0.6 * (random.nextDouble() - 0.5)
+        };
+        double z = 0.4 + 0.35 * random.nextDouble();
+        double[] at = {
+            0.06 + 0.8 * z * (random.nextDouble() - 0.5), 0.6 * z * (random.nextDouble() - 0.5), z
+        };
+        Mat r = rotation(turn), between = rotation(TURN);
+        double dx = blurred ? 1.5 + random.nextDouble() : 0;
+        var board = new ArrayList<Point3>();
+        var l = new ArrayList<Point>();
+        var rr = new ArrayList<Point>();
+        for (int i = 0; i < 49; i++) {
+            double x = (i % 7) * SQUARE, y = (i / 7) * SQUARE;
+            var a = new double[3];
+            var b = SHIFT.clone();
+            for (int j = 0; j < 3; j++) {
+                a[j] = at[j] + r.get(j, 0)[0] * (x - 3 * SQUARE) + r.get(j, 1)[0] * (y - 3 * SQUARE);
+            }
+            for (int j = 0; j < 3; j++) for (int k = 0; k < 3; k++) b[j] += between.get(j, k)[0] * a[k];
+            var p = pixel(a, LEFT, random, 0);
+            var q = pixel(b, RIGHT, random, dx);
+            if (p == null || q == null) continue;
+            board.add(new Point3(x, y, 0));
+            l.add(p);
+            rr.add(q);
+        }
+        r.release();
+        between.release();
+        return new StereoCalibrator.Snapshot(
+                board.toArray(new Point3[0]), l.toArray(new Point[0]), rr.toArray(new Point[0]));
+    }
+
+    private static Point pixel(double[] p, StereoCalibrator.Lens k, Random random, double off) {
+        double u = k.fx() * p[0] / p[2] + k.cx() + off + 0.1 * random.nextGaussian();
+        double v = k.fy() * p[1] / p[2] + k.cy() + off + 0.1 * random.nextGaussian();
+        return u < 0 || v < 0 || u >= SIZE.width || v >= SIZE.height ? null : new Point(u, v);
+    }
+
+    /** The lenses' own calibrations are off a little, and some snapshots are no good. */
+    @Test
+    void refinesTheLensesAndLeavesOutBadSnapshots() {
+        var random = new Random(7);
+        try (var calibrator = new StereoCalibrator(StereoCalibrator.boardFrom(settings()))) {
+            for (int i = 0; calibrator.snapshots() < 24; i++) {
+                var s = corners(random, i % 8 == 3);
+                if (s.board().length >= 20) calibrator.add(s);
+            }
+            var left = LEFT.with(new double[] {622, 624, 401, 303});
+            var right = RIGHT.with(new double[] {613.5, 614.5, 407, 298});
+            var got = calibrator.solve(left, right, SIZE);
+            assertEquals(24, got.taken);
+            assertTrue(got.snapshots <= 21 && got.snapshots >= 17, "used " + got.snapshots);
+            // The cameras' own, to notice a new calibration
+            assertArrayEquals(left.intrinsics(), got.leftIntrinsics);
+            assertArrayEquals(right.intrinsics(), got.rightIntrinsics);
+            // What was wrong with them is gone
+            assertArrayEquals(LEFT.intrinsics(), got.leftRefined, 0.7);
+            assertArrayEquals(RIGHT.intrinsics(), got.rightRefined, 0.7);
+            assertEquals(0.12, got.baselineMeters, 2e-4);
+            assertTrue(got.rmsPixels < 0.2, "rms " + got.rmsPixels);
+
+            var settings = new VioSettings();
+            settings.stereo = got;
+            var sent = VioConfigJson.cameras(settings, left, right);
+            assertEquals(got.leftRefined[2], sent.get("left").get("intrinsics").get(2).asDouble());
+            got.leftRefined = null; // As calibrated before there was such a thing
+            sent = VioConfigJson.cameras(settings, left, right);
+            assertEquals(401, sent.get("left").get("intrinsics").get(2).asDouble());
+        }
+    }
+
+    /** Lenses that cannot be refined into something believable stay as they are. */
+    @Test
+    void keepsTheLensesWhenRefiningGoesAstray() {
+        var random = new Random(8);
+        try (var calibrator = new StereoCalibrator(StereoCalibrator.boardFrom(settings()))) {
+            while (calibrator.snapshots() < 12) {
+                var s = corners(random, false);
+                if (s.board().length >= 20) calibrator.add(s);
+            }
+            // Far from the truth: a calibration of another lens
+            var wrong = LEFT.with(new double[] {700, 700, 398, 305});
+            var got = calibrator.solve(wrong, RIGHT, SIZE);
+            assertNull(got.leftRefined);
+            assertTrue(got.rmsPixels > 1, "rms " + got.rmsPixels);
+        }
+    }
+
+    @Test
+    void showsWhereTheBoardHasBeen() {
+        try (var calibrator = new StereoCalibrator(StereoCalibrator.boardFrom(settings()))) {
+            assertEquals(0, count(calibrator.coverage(false, SIZE)));
+            calibrator.add(
+                    new StereoCalibrator.Snapshot(
+                            new Point3[2],
+                            new Point[] {new Point(5, 5), new Point(6, 5)},
+                            new Point[] {new Point(799, 599), new Point(5, 5)}));
+            var left = calibrator.coverage(false, SIZE);
+            var right = calibrator.coverage(true, SIZE);
+            assertEquals(40, left.length);
+            assertTrue(left[0]);
+            assertEquals(1, count(left));
+            assertTrue(right[0] && right[39]);
+            assertEquals(2, count(right));
+        }
+    }
+
+    private static int count(boolean[] cells) {
+        int n = 0;
+        for (var c : cells) if (c) n++;
+        return n;
     }
 
     @Test

@@ -70,6 +70,16 @@ ext.napaSources = { sources ->
         }
     }
 }
+// RCDL's runtime for the NPU of an RK3588 (third_party/rcdl), for XFeat: C++ without other
+// libraries. On other platforms its files are empty (units).
+ext.rcdlSources = { sources ->
+    sources.create('rcdl', CppSourceSet) {
+        source {
+            srcDirs 'third_party/rcdl/units'
+            include '*.cpp'
+        }
+    }
+}
 model {
     binaries {
         // After shared/config.gradle's, whose warnings as errors are not for this code. Optimized in
@@ -84,6 +94,9 @@ model {
             } else {
                 c.args.removeAll { it.startsWith('-W') || it.startsWith('-O') || it == '-pedantic' }
                 c.args '-O3', '-std=gnu99', '-fno-wrapv', '-ffp-contract=off', '-w'
+                // As system headers, so that their warnings are not ours
+                binary.cppCompiler.args '-isystem', file('third_party/rcdl/include').absolutePath,
+                        '-isystem', file('third_party/rcdl/src').absolutePath
             }
         }
     }
@@ -94,6 +107,7 @@ model {
         "${nativeName}"(NativeLibrarySpec) {
             sources { sources ->
                 napaSources(sources)
+                rcdlSources(sources)
                 cpp {
                     lib sources.c
                     source {

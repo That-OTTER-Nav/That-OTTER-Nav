@@ -101,8 +101,9 @@ final class VioConfigJson {
     static ObjectNode cameras(
             VioSettings s, StereoCalibrator.Lens left, StereoCalibrator.Lens right) {
         var out = mapper.createObjectNode();
-        out.set("left", camera(left, s.stereo.width, s.stereo.height));
-        out.set("right", camera(right, s.stereo.width, s.stereo.height));
+        var c = s.stereo;
+        out.set("left", camera(left.with(c.leftRefined), c.width, c.height));
+        out.set("right", camera(right.with(c.rightRefined), c.width, c.height));
         out.set("left_from_right", mapper.valueToTree(s.stereo.leftFromRight));
         return out;
     }
@@ -139,6 +140,12 @@ final class VioConfigJson {
             }
         }
         out.put("tracking_width", s.trackingWidth);
+        boolean places = s.xfeatPlaces && s.mapReuse;
+        if (s.xfeatRecover || places) {
+            out.put("xfeat_recover", s.xfeatRecover);
+            out.put("xfeat_places", places);
+            out.put("xfeat_model", LiveVio.xfeatModel().toString());
+        }
         ComputeManager.getInstance()
                 .resolve(ThreadRole.BACKGROUND)
                 .ifPresent(cores -> out.set("background_cpus", mapper.valueToTree(cores.cpus())));

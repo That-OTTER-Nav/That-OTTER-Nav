@@ -55,6 +55,8 @@
 #include <opencv2/imgproc.hpp>
 #include <opencv2/video/tracking.hpp>
 
+#include "vio/frontend/PatchFlow.h"
+
 namespace vio {
 
 namespace {
@@ -107,6 +109,7 @@ void StereoOdometry::Reset() {
   prev_features_ = Features{};
   prev_stereo_ = StereoMatches{};
   prev_pyramid_.clear();
+  prev_x_ = {};
   landmarks_.clear();
   last_motion_measured_ = false;
   last_refresh_ = 0;
@@ -229,6 +232,9 @@ VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left_in,
                                       prev_features_, expected, source)
                      : tracker_.Track(prev_left_, left, left.size(),
                                       prev_features_, expected, source);
+    if (xfeat_ && share && config_.vo.patch_flow) {
+      Recover(left, left_pyramid, &features, &source);
+    }
     out.tracked = static_cast<int>(features.size());
     if (features.size() >= 20) {
       std::vector<float> flow(features.size());
@@ -396,6 +402,86 @@ VoFrame StereoOdometry::Process(int64_t timestamp_ns, const cv::Mat& left_in,
   out.pose_covariance = pose_covariance_;
   out.total_ms = MillisecondsSince(t_start);
   return out;
+}
+
+void StereoOdometry::Recover(const cv::Mat& left,
+                             const std::vector<cv::Mat>& left_pyramid,
+                             Features* features, std::vector<size_t>* source) {
+  constexpr int kReach = 18;            // cells to look at each way
+  constexpr float kAlike = 0.75f;       // cosine
+  constexpr int kPyramidLevels = 2;     // for what a cell leaves open
+  constexpr float kBorder = 8.0f;       // px
+  const size_t before = prev_features_.size();
+  const size_t lost = before - source->size();
+  if (lost == 0 || lost < config_.vo.xfeat_min_lost * before) {
+    prev_x_ = {};
+    return;
+  }
+  if (prev_x_.empty()) prev_x_ = xfeat_->Detect(prev_pyramid_[0], 0);
+  XFeat::Result now = xfeat_->Detect(left, 0);
+  if (prev_x_.empty() || now.empty()) {
+    prev_x_ = std::move(now);
+    return;
+  }
+
+  // The most alike cell near where each was
+  std::vector<bool> have(before, false);
+  for (const size_t s : *source) have[s] = true;
+  std::vector<size_t> found;
+  std::vector<cv::Point2f> from, to;
+  for (size_t s = 0; s < before; ++s) {
+    if (have[s]) continue;
+    const cv::Point2f p = prev_features_.points[s];
+    float d[XFeat::kSize];
+    prev_x_.At(p, d);
+    const auto alike = [&](int column, int row) {
+      const float* q = now.Cell(column, row);
+      return q ? XFeat::Alike(d, q) : -1.0f;
+    };
+    const int u0 = static_cast<int>(p.x / now.cell);
+    const int v0 = static_cast<int>(p.y / now.cell);
+    float best = kAlike;
+    int u = -1, v = -1;
+    for (int row = v0 - kReach; row <= v0 + kReach; ++row) {
+      for (int column = u0 - kReach; column <= u0 + kReach; ++column) {
+        if (const float a = alike(column, row); a > best) {
+          best = a;
+          u = column;
+          v = row;
+        }
+      }
+    }
+    if (u < 0) continue;
+    const auto peak = [&](float a, float b) {
+      const float bend = a - 2 * best + b;
+      return bend < 0 ? std::clamp(0.5f * (a - b) / bend, -0.5f, 0.5f) : 0.0f;
+    };
+    found.push_back(s);
+    from.push_back(p);
+    to.push_back(now.Pixel(u + peak(alike(u - 1, v), alike(u + 1, v)),
+                           v + peak(alike(u, v - 1), alike(u, v + 1))));
+  }
+  prev_x_ = std::move(now);
+  if (from.empty()) return;
+
+  // To the pixel, there and back, as the tracker does
+  const std::vector<cv::Point2f> guess = to;
+  std::vector<cv::Point2f> back = from;
+  std::vector<uchar> ok, ok_back;
+  PatchFlow(prev_pyramid_, left_pyramid, from, to, ok, kPyramidLevels);
+  for (size_t i = 0; i < to.size(); ++i) back[i] += to[i] - guess[i];
+  PatchFlow(left_pyramid, prev_pyramid_, to, back, ok_back, kPyramidLevels);
+  for (size_t i = 0; i < from.size(); ++i) {
+    const cv::Point2f& p = to[i];
+    if (!ok[i] || !ok_back[i] || p.x < kBorder || p.y < kBorder ||
+        p.x >= left.cols - kBorder || p.y >= left.rows - kBorder ||
+        cv::norm(back[i] - from[i]) > config_.vo.patch_round_trip_px) {
+      continue;
+    }
+    features->points.push_back(p);
+    features->ids.push_back(prev_features_.ids[found[i]]);
+    source->push_back(found[i]);
+  }
 }
 
 }  // namespace vio

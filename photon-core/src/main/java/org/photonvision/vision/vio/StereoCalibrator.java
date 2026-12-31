@@ -36,7 +36,8 @@ import org.photonvision.vision.pipeline.UICalibrationData;
 
 /**
  * Finds how the right camera sits next to the left one, from pictures of a calibration board that
- * both see at once. Each camera's own calibration (Cameras page) is taken as it is.
+ * both see at once. Each camera's own calibration (Cameras page) is the start: its distortion is
+ * kept, its focal lengths and image center are refined on the pairs, for VIO alone.
  */
 public class StereoCalibrator implements AutoCloseable {
     /** Corners both cameras have to see. */
@@ -44,6 +45,23 @@ public class StereoCalibrator implements AutoCloseable {
 
     /** Enough for a solution, and enough to trust it. */
     public static final int MIN_SNAPSHOTS = 8;
+
+    /** Past this many, more help little. */
+    public static final int GOOD_SNAPSHOTS = 20;
+
+    /** An image is divided into this many cells, to see where the board has been. */
+    static final int COVERAGE_COLUMNS = 8;
+
+    static final int COVERAGE_ROWS = 5;
+
+    /** The share of the cells to reach: it matters more than the number of snapshots. */
+    public static final double GOOD_COVERAGE = 0.85;
+
+    /** How often snapshots that stand out are left out and the rest solved again. */
+    private static final int MAX_ROUNDS = 6;
+
+    /** Refined by more than this (share of the focal length or the image's width): not believable. */
+    private static final double MAX_REFINEMENT = 0.05;
 
     /** The board moved less than this (px) since the last pair: held still. */
     private static final double STEADY_PIXELS = 1.5;
@@ -76,6 +94,11 @@ public class StereoCalibrator implements AutoCloseable {
 
         double[] intrinsics() {
             return new double[] {fx, fy, cx, cy};
+        }
+
+        /** The same distortion with other fx, fy, cx, cy; null: as it is. */
+        Lens with(double[] k) {
+            return k == null ? this : new Lens(k[0], k[1], k[2], k[3], distortion);
         }
     }
 
@@ -126,12 +149,34 @@ public class StereoCalibrator implements AutoCloseable {
         if (current == null || current.board.length < MIN_COMMON_CORNERS) {
             throw new IllegalStateException("Both cameras have to see the board.");
         }
-        snapshots.add(current);
+        add(current);
         current = null;
+    }
+
+    void add(Snapshot snapshot) {
+        snapshots.add(snapshot);
     }
 
     public int snapshots() {
         return snapshots.size();
+    }
+
+    /**
+     * Which cells of an image the board's corners have been in, row by row.
+     *
+     * @param right the right camera's image, else the left one's
+     */
+    public boolean[] coverage(boolean right, Size size) {
+        var out = new boolean[COVERAGE_COLUMNS * COVERAGE_ROWS];
+        for (var s : snapshots) {
+            for (var p : right ? s.right : s.left) {
+                int column = (int) (p.x * COVERAGE_COLUMNS / size.width);
+                int row = (int) (p.y * COVERAGE_ROWS / size.height);
+                if (column < 0 || column >= COVERAGE_COLUMNS || row < 0 || row >= COVERAGE_ROWS) continue;
+                out[row * COVERAGE_COLUMNS + column] = true;
+            }
+        }
+        return out;
     }
 
     public void removeLast() {
@@ -164,19 +209,35 @@ public class StereoCalibrator implements AutoCloseable {
             throw new IllegalStateException(
                     "Take at least " + MIN_SNAPSHOTS + " snapshots first (" + snapshots.size() + " so far).");
         }
-        var used = new ArrayList<>(snapshots);
-        var solution = solve(used, left, right, size);
-        // A snapshot blurred or taken in motion stands out: leave it out and solve again
-        double[] sorted = solution.perSnapshot.clone();
-        Arrays.sort(sorted);
-        double limit = Math.max(3 * sorted[sorted.length / 2], 0.3);
-        var kept = new ArrayList<Snapshot>();
-        for (int i = 0; i < used.size(); i++) {
-            if (solution.perSnapshot[i] <= limit) kept.add(used.get(i));
-        }
-        if (kept.size() < used.size() && kept.size() >= MIN_SNAPSHOTS / 2) {
+        var out = solve(left, right, size, true);
+        return out != null ? out : solve(left, right, size, false);
+    }
+
+    /**
+     * @param refine the focal lengths and image centers as well
+     * @return null if refining them led nowhere
+     */
+    private VioSettings.StereoCalibration solve(Lens left, Lens right, Size size, boolean refine) {
+        List<Snapshot> used = new ArrayList<>(snapshots);
+        var solution = solve(used, left, right, size, refine);
+        // A snapshot blurred or taken in motion stands out: leave it out and solve again. The worst
+        // hide the next worst, so this repeats
+        for (int round = 0; round < MAX_ROUNDS; round++) {
+            double limit = limit(solution.perSnapshot);
+            var kept = new ArrayList<Snapshot>();
+            for (int i = 0; i < used.size(); i++) {
+                if (solution.perSnapshot[i] <= limit) kept.add(used.get(i));
+            }
+            if (kept.size() == used.size()
+                    || kept.size() < Math.max(MIN_SNAPSHOTS - 2, snapshots.size() / 2)) {
+                break;
+            }
             used = kept;
-            solution = solve(used, left, right, size);
+            solution = solve(used, left, right, size, refine);
+        }
+        if (refine
+                && !(believable(left, solution.left, size) && believable(right, solution.right, size))) {
+            return null;
         }
 
         // Right to left camera: the inverse of OpenCV's left to right
@@ -189,7 +250,37 @@ public class StereoCalibrator implements AutoCloseable {
             }
         }
         m[15] = 1;
-        return describe(m, used, left, right, size, solution.rms);
+        var out = describe(m, used, solution.left, solution.right, size, solution.rms);
+        // What the Cameras page says, to notice when that changes
+        out.leftIntrinsics = left.intrinsics();
+        out.rightIntrinsics = right.intrinsics();
+        if (refine) {
+            out.leftRefined = solution.left.intrinsics();
+            out.rightRefined = solution.right.intrinsics();
+        }
+        out.taken = snapshots.size();
+        return out;
+    }
+
+    /** Errors beyond this stand out from the others (median and median deviation). */
+    private static double limit(double[] errors) {
+        double middle = median(errors);
+        double spread = median(Arrays.stream(errors).map(e -> Math.abs(e - middle)).toArray());
+        return Math.max(middle + 3 * 1.4826 * spread, 1.5 * middle);
+    }
+
+    private static double median(double[] values) {
+        var sorted = values.clone();
+        Arrays.sort(sorted);
+        int n = sorted.length;
+        return (sorted[(n - 1) / 2] + sorted[n / 2]) / 2;
+    }
+
+    private static boolean believable(Lens before, Lens after, Size size) {
+        return Math.abs(after.fx / before.fx - 1) < MAX_REFINEMENT
+                && Math.abs(after.fy / before.fy - 1) < MAX_REFINEMENT
+                && Math.abs(after.cx - before.cx) < MAX_REFINEMENT * size.width
+                && Math.abs(after.cy - before.cy) < MAX_REFINEMENT * size.width;
     }
 
     /**
@@ -224,9 +315,11 @@ public class StereoCalibrator implements AutoCloseable {
         return out;
     }
 
-    private record Solution(double[] R, double[] T, double rms, double[] perSnapshot) {}
+    private record Solution(
+            double[] R, double[] T, Lens left, Lens right, double rms, double[] perSnapshot) {}
 
-    private static Solution solve(List<Snapshot> snapshots, Lens left, Lens right, Size size) {
+    private static Solution solve(
+            List<Snapshot> snapshots, Lens left, Lens right, Size size, boolean refine) {
         var board = new ArrayList<Mat>();
         var ls = new ArrayList<Mat>();
         var rs = new ArrayList<Mat>();
@@ -238,7 +331,19 @@ public class StereoCalibrator implements AutoCloseable {
         Mat K1 = left.matrix(), D1 = left.distortionMat();
         Mat K2 = right.matrix(), D2 = right.distortionMat();
         Mat R = new Mat(), T = new Mat(), E = new Mat(), F = new Mat(), perView = new Mat();
-        int flags = Calib3d.CALIB_FIX_INTRINSIC;
+        // A few pairs do not show the distortion well: refined too, it gets worse, most of all where
+        // the board has not been
+        int flags =
+                refine
+                        ? Calib3d.CALIB_USE_INTRINSIC_GUESS
+                                | Calib3d.CALIB_FIX_K1
+                                | Calib3d.CALIB_FIX_K2
+                                | Calib3d.CALIB_FIX_K3
+                                | Calib3d.CALIB_FIX_K4
+                                | Calib3d.CALIB_FIX_K5
+                                | Calib3d.CALIB_FIX_K6
+                                | Calib3d.CALIB_FIX_TANGENT_DIST
+                        : Calib3d.CALIB_FIX_INTRINSIC;
         if (Math.max(left.distortion.length, right.distortion.length) >= 8) {
             flags |= Calib3d.CALIB_RATIONAL_MODEL;
         }
@@ -269,11 +374,17 @@ public class StereoCalibrator implements AutoCloseable {
         for (int i = 0; i < each.length; i++) {
             each[i] = Math.max(perView.get(i, 0)[0], perView.get(i, 1)[0]);
         }
+        var newLeft = refine ? left.with(intrinsics(K1)) : left;
+        var newRight = refine ? right.with(intrinsics(K2)) : right;
         for (var m : List.of(K1, D1, K2, D2, R, T, E, F, perView)) m.release();
         board.forEach(Mat::release);
         ls.forEach(Mat::release);
         rs.forEach(Mat::release);
-        return new Solution(r, t, rms, each);
+        return new Solution(r, t, newLeft, newRight, rms, each);
+    }
+
+    private static double[] intrinsics(Mat k) {
+        return new double[] {k.get(0, 0)[0], k.get(1, 1)[0], k.get(0, 2)[0], k.get(1, 2)[0]};
     }
 
     private static double rowError(

@@ -12,6 +12,7 @@ from pvbench.modes import _chassis_to_body
 
 from frcsim.camera import CameraModel  # isort: skip
 from frcsim.fields import Tag  # isort: skip
+from frcsim.validate import read_sensor_yaml  # isort: skip
 
 SIZE = 0.1651
 LENS = np.array([1.389, 0.5114, 0, 0, 0.0416, 1.489, 0.6002, 0.0552])
@@ -172,9 +173,22 @@ def test_calibration_error_is_small_and_repeatable(tmp_path):
     np.testing.assert_array_equal(T0, np.eye(4))  # the first camera defines the pair
     angle = np.degrees(Rotation.from_matrix(T1[:3, :3]).magnitude())
     assert 0 < angle < 9 * simlib.STEREO_ERROR_DEG and T1[0, 3] == 0.2
+    true = [read_sensor_yaml(tmp_path / "mav0" / f"cam{c}" / "sensor.yaml") for c in (0, 1)]
+    assert abs(simlib.pair_error(true, true)) < 1e-3
     again = simlib.calibration(tmp_path)
     assert again[1][0].cx == m1.cx and np.array_equal(again[1][1], T1)
 
+def test_pairs_are_off_by_the_expected_calibration_error(tmp_path):
+    errors = []
+    for k in range(200):
+        d = tmp_path / f"s{k}" / "v00"
+        _camera(d)
+        true = [read_sensor_yaml(d / "mav0" / f"cam{c}" / "sensor.yaml") for c in (0, 1)]
+        errors.append(simlib.pair_error(true, simlib.calibration(d)))
+    size = np.abs(errors)
+    assert size.mean() == pytest.approx(simlib.PAIR_ERROR_PX[0], abs=0.06)
+    assert size.std() == pytest.approx(simlib.PAIR_ERROR_PX[1], abs=0.05)
+    assert 70 < np.sum(np.array(errors) > 0) < 130  # too near as often as too far
 
 
 def test_scoring(tmp_path):
@@ -217,7 +231,7 @@ def test_tables_keep_the_drawn_imu_and_count_lost_runs():
             {**base, "system": "vo", "imu": "none", "coverage": 0.4, "ate_m": 0.1},
             {**base, "system": "vio", "imu": "adxrs450", "drawn_imu": "adxrs450", "coverage": 0.0}]
     a, d = simlib.tables(rows)
-    assert [(r["system"], r["lost"]) for r in a] == [("Ours (VIO)", 0), ("Ours (VO)", 1)]
+    assert [(r["system"], r["lost"]) for r in a] == [("Ours (VIO), both corrections off", 0), ("Ours (VO)", 1)]
     assert [r["lost"] for r in d] == [0, 1, 1]
 
 

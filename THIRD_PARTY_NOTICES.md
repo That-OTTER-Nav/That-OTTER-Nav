@@ -29,3 +29,15 @@ Adapted files (see [vio-core/STEREO_VO_PORT.md](vio-core/STEREO_VO_PORT.md)):
 - Source: https://github.com/zwatx/NAPA, release 1.1.0 (`napa_vision-1.1.0.tar.gz` on PyPI)
 - License: GPL-3.0-only, Copyright (c) 2026 Zachary Wilson, NAPA's author. Copies and works based on NAPA must keep its notice and this credit.
 - Use: finds AprilTags in the AprilTag pipelines and in `vio-core`. Vendored in [vio-core/third_party/napa](vio-core/third_party/napa) without its Python parts; of its files only `families.h` is changed, to keep just the tag families PhotonVision offers. License texts, including the AprilTag library's for the families' codes: [ExternalLicenses/NAPA-License](ExternalLicenses/NAPA-License).
+
+## XFeat
+
+- Source: https://github.com/verlab/accelerated_features ("XFeat: Accelerated Features for Lightweight Image Matching", Potje et al., CVPR 2024)
+- License: Apache-2.0
+- Use: optional, for finding lost features and knowing places again in `vio-core` (`vio/frontend/XFeat.h`). [vio-core/models/xfeat.rnpu](vio-core/models/xfeat.rnpu) holds its trained weights, converted for the NPU by [devTools/xfeat](devTools/xfeat). License text: [ExternalLicenses/XFeat-License](ExternalLicenses/XFeat-License).
+
+## RCDL
+
+- Source: https://github.com/ruisv/rcdl, commit e1230a5cdc76b94da20c6781ab3164470083ca7c
+- License: Apache-2.0
+- Use: runs XFeat on the NPU of an RK3588. Only its open NPU runtime is vendored, unchanged, in [vio-core/third_party/rcdl](vio-core/third_party/rcdl). License text: [ExternalLicenses/RCDL-License](ExternalLicenses/RCDL-License).

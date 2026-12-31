@@ -19,12 +19,15 @@ Choose both cameras on the VIO page and save. Then, on the **Stereo Calibration*
 2. Click **Start Calibration**. Both cameras' images appear.
 3. **Hold the board where both cameras see it.** The page counts the corners seen by each camera and by both, and says when the board is ready.
 4. **Hold it still** and click **Take Snapshot**. Better, lean it on something.
-5. **Repeat at least 8 times.** Move the board to another part of the images, tilt it, and change its distance each time. More snapshots help. **Remove Last** drops a bad one.
+5. **Repeat about 20 times** (8 is the least). Move the board to another part of the images, tilt it, and change its distance each time. The maps under the images show where the board has been: fill them, the edges and corners too. In our tests that mattered more than the number of snapshots. **Remove Last** drops a bad one.
 6. Click **Finish Calibration**.
+
+Any board from the list works. The calibration starts from each camera's own and refines the focal lengths and image centers of both together, for VIO only: the camera calibrations stay as they are. Snapshots that do not fit the others, because of blur or movement, are left out.
 
 Then check the result:
 
 - **Distance between the cameras:** measure it between the centers of the lenses. It should agree within a few millimeters.
+- **Snapshots used:** if many were left out, the board moved or the light was poor. Repeat it.
 - **Row error:** how well the two images line up.
 
 | Row error | |

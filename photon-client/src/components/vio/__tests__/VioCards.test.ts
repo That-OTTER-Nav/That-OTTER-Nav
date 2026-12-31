@@ -5,6 +5,7 @@ import VioSetupCard from "@/components/vio/VioSetupCard.vue";
 import VioLevelCalibrationCard from "@/components/vio/VioLevelCalibrationCard.vue";
 import VioRigCalibrationCard from "@/components/vio/VioRigCalibrationCard.vue";
 import VioStatusCard from "@/components/vio/VioStatusCard.vue";
+import VioStereoCalibrationCard from "@/components/vio/VioStereoCalibrationCard.vue";
 import { useVioStore } from "@/stores/VioStore";
 import type { VioFrame, VioImuSource, VioLevelProgress, VioRigProgress, VioSettings } from "@/types/VioTypes";
 
@@ -28,6 +29,8 @@ const settings = (imuSource: VioImuSource): VioSettings => {
     mapReuse: true,
     learnStereoError: true,
     tightFusion: false,
+    xfeatRecover: false,
+    xfeatPlaces: false,
     trackingWidth: 640,
     stereo: null,
     imuCalibration: null,
@@ -49,6 +52,52 @@ describe("VIO page", () => {
     expect(device.text()).toContain("IMU Connected To");
     expect(device.text()).not.toContain("NetworkTables Topic");
     device.unmount();
+  });
+
+  it("offers XFeat for places only when places are recognized", () => {
+    const text = (mapReuse: boolean) => {
+      useVioStore().settings = { ...settings("ROBOT"), mapReuse };
+      const wrapper = mountComponent(VioSetupCard);
+      const out = wrapper.text();
+      wrapper.unmount();
+      return out;
+    };
+    expect(text(true)).toContain("Recognize Places with XFeat");
+    expect(text(false)).not.toContain("Recognize Places with XFeat");
+    expect(text(false)).toContain("Recover Lost Features with XFeat");
+  });
+
+  it("shows where the board has been in each image", () => {
+    const vio = useVioStore();
+    vi.spyOn(vio, "load").mockResolvedValue();
+    vio.settings = settings("ROBOT");
+    const show = (snapshots: number, seen: number) => {
+      const cells = Array.from({ length: 40 }, (_, i) => i < seen);
+      vio.updateStatusFromWebsocket({
+        activity: "STEREO_CALIBRATION",
+        settingsRevision: 0,
+        warnings: [],
+        stereo: {
+          snapshots,
+          minSnapshots: 8,
+          goodSnapshots: 20,
+          waiting: false,
+          leftCoverage: cells,
+          rightCoverage: cells,
+          coverageColumns: 8,
+          goodCoverage: 0.85
+        }
+      });
+      const wrapper = mountComponent(VioStereoCalibrationCard);
+      const out = { text: wrapper.text(), seen: wrapper.findAll(".coverage > .seen").length };
+      wrapper.unmount();
+      return out;
+    };
+    expect(show(3, 10).text).toContain("3 of at least 8");
+    const later = show(9, 36);
+    expect(later.text).toContain("9 of about 20");
+    expect(later.text).toContain("90% left, 90% right");
+    expect(later.seen).toBeGreaterThan(0);
   });
 
   it("shows what a rig calibration found, and what it did not", () => {

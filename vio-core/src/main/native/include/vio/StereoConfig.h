@@ -137,6 +137,9 @@ struct VoConfig {
   // features have a match. In between, such a feature is tracked by the depth
   // it had (local_map), and one that never had any waits for its first.
   int stereo_rescue_every = 5;
+  // With XFeat (StereoOdometry::RecoverWith): look for lost features where at
+  // least this share of them was lost
+  double xfeat_min_lost = 0.0;
   int grid_cell = 60;     // px, for grid_detection
   int klt_window = 21;    // px, optical flow patch (odd)
   int stereo_levels = 3;  // pyramid levels for the left-right search, 0 to 3

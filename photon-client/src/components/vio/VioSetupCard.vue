@@ -178,6 +178,19 @@ const undo = () => {
         :switch-cols="8"
       />
       <pv-switch
+        v-if="draft.mapReuse"
+        v-model="draft.xfeatPlaces"
+        label="Recognize Places with XFeat"
+        tooltip="Experimental. Knows places again with a small neural network, which copes better with other angles and light. It needs the NPU of an RK3588, such as the Orange Pi 5's."
+        :switch-cols="8"
+      />
+      <pv-switch
+        v-model="draft.xfeatRecover"
+        label="Recover Lost Features with XFeat"
+        tooltip="Experimental. Finds features again that VIO lost, after a hit or a blurred image, with a small neural network. It needs the NPU of an RK3588, such as the Orange Pi 5's, and some processor time."
+        :switch-cols="8"
+      />
+      <pv-switch
         v-model="draft.learnStereoError"
         label="Refine Stereo Calibration"
         tooltip="Learns while driving what little the stereo calibration is off by, and keeps it for the next start. Turning this off forgets it, and so does a new stereo calibration."

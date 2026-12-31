@@ -88,6 +88,12 @@ struct EstimatorOptions {
   // Background, on a third thread.
   bool tight = false;
   InertialWindow::Options window;
+  // XFeat (vio/frontend/XFeat.h): to find features the tracker lost, and with
+  // map_reuse to know places again. Where it cannot run, the estimator goes on
+  // without: xfeatProblem().
+  bool xfeat_recover = false;
+  bool xfeat_places = false;
+  std::string xfeat_model;
 };
 
 // The filter at one point of a frame's processing. Mode a has no velocity,
@@ -215,6 +221,8 @@ class Estimator {
   // The window (EstimatorOptions::tight) is at work, not resting or stopped.
   // As of the last frame.
   bool tightActive() const { return tight_active_; }
+  // Why XFeat does not run though asked for; empty while it does
+  std::string xfeatProblem() const;
   size_t mapSize() const { return map_ ? map_->size() : 0; }
 
   static constexpr int64_t kLevelling_ns = 200'000'000;
@@ -309,6 +317,8 @@ class Estimator {
   std::optional<Eskf> eskf_;               // kVio
   std::optional<PoseFilter> pose_filter_;  // kVo with tags or a map
   std::optional<KeyframeMap> map_;
+  std::vector<std::shared_ptr<XFeat>> xfeats_;
+  std::string xfeat_problem_;
   std::optional<InertialWindow> window_;  // EstimatorOptions::tight
   // The readings since the last frame, for it
   std::vector<Preintegration::Step> window_steps_;
