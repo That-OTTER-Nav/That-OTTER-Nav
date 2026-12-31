@@ -2,11 +2,10 @@ name: Build
 
 on:
   # A pushed version tag makes a release: docs/source/docs/contributing/developer-docs/releasing.md.
-  # Pushes to main don't run this for now (Actions minutes in a private repo); the Actions tab can.
+  # Other commits and pull requests don't run this for now; the Actions tab can.
   push:
     tags: ['20*']
   workflow_dispatch:
-  pull_request:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -33,7 +32,7 @@ jobs:
         include:
           - os: windows-2022
             artifact-name: Win64
-          - os: macos-14
+          - os: macos-15
             artifact-name: macOS
           - os: ubuntu-24.04
             artifact-name: Linux

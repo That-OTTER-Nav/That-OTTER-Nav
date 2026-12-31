@@ -69,7 +69,8 @@ WPILib keeps its own list of vendor dependencies in [vendor-json-repo](https://g
    WPILib decides case by case which libraries it accepts. Every new year has its own metadata file, so check there that our entry is in it.
 3. **Make a token.** On GitHub, go to **Settings > Developer settings > Personal access tokens > Tokens (classic)**, and create one with the scopes `public_repo` and `workflow`. Its owner needs write access to the fork, and the pull requests appear under that name.
 4. **Add the token to this repository.** Go to **Settings > Secrets and variables > Actions > New repository secret**, and name it `PUBLISH_VENDOR_JSON_TOKEN`.
-5. **Turn it on.** On the **Variables** tab of the same page, add the repository variable `VENDOR_JSON_PR_ENABLED` with the value `true`. Delete it to turn the workflow off again.
+5. **Allow the action it uses.** WPILib's action uses another one to open the pull request. Go to **Settings > Actions > General**, and add `peter-evans/create-pull-request@*` to the list of allowed actions.
+6. **Turn it on.** Go to **Settings > Secrets and variables > Actions > Variables**, and add the repository variable `VENDOR_JSON_PR_ENABLED` with the value `true`. Delete it to turn the workflow off again.
 
 After that, publishing a release opens the pull request. Alphas, betas and release candidates are skipped. For a release that is already public, use **Actions > Vendor JSON PR > Run workflow** and enter its tag.
 

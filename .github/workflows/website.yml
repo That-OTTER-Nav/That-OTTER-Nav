@@ -1,14 +1,13 @@
 name: Website
 
 on:
-  # Runs on pull requests, and by hand from the Actions tab, which can also publish the page
+  # Doesn't run on pull requests for now. Run it from the Actions tab, which can also publish the page
   workflow_dispatch:
     inputs:
       publish:
         description: Publish to GitHub Pages (Settings > Pages > Source must be "GitHub Actions")
         type: boolean
         default: false
-  pull_request:
 
 jobs:
   build:

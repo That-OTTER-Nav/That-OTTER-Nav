@@ -1,6 +1,12 @@
 name: "Pull Request Labeler"
 on:
-  - pull_request_target
+  # Doesn't run on pull requests (pull_request_target) for now. Run it from the Actions tab instead.
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Number of the pull request to label
+        required: true
+        type: string
 
 jobs:
   labeler:
@@ -12,3 +18,4 @@ jobs:
       - uses: actions/labeler@v6
         with:
           sync-labels: true
+          pr-number: ${{ inputs.pr_number }}
