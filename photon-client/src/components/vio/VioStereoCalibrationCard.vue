@@ -1,38 +1,74 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useTheme } from "vuetify";
-import PhotonCameraStream from "@/components/app/photon-camera-stream.vue";
+import PvSelect from "@/components/common/pv-select.vue";
 import VioBoardInput from "@/components/vio/VioBoardInput.vue";
+import VioRecordingCalibration from "@/components/vio/VioRecordingCalibration.vue";
+import VioSnapshotCalibration from "@/components/vio/VioSnapshotCalibration.vue";
 import { useVioStore } from "@/stores/VioStore";
-import { useCameraSettingsStore } from "@/stores/settings/CameraSettingsStore";
+import { CalibrationBoardTypes } from "@/types/SettingTypes";
+
+enum Type {
+  Snapshots,
+  Recording
+}
 
 const theme = useTheme();
 const vio = useVioStore();
 
-const active = computed(() => vio.status?.activity === "STEREO_CALIBRATION");
-const progress = computed(() => vio.status?.stereo);
+const running = computed(() => {
+  if (vio.status?.activity === "STEREO_CALIBRATION") return Type.Snapshots;
+  if (vio.status?.activity === "RIG_CALIBRATION") return Type.Recording;
+  return null;
+});
+const chosen = ref(Type.Snapshots);
+const type = computed({ get: () => running.value ?? chosen.value, set: (t) => (chosen.value = t) });
+const usesImu = computed(() => vio.settings?.mode === "CAMERAS_AND_IMU");
+const types = computed(() => [
+  "Snapshots: cameras only",
+  usesImu.value ? "Recording: cameras and IMU" : "Recording: cameras only"
+]);
+const about = computed(() => {
+  if (type.value === Type.Snapshots) {
+    return [
+      { name: "Finds", text: "How the right camera sits next to the left one. It also refines both lenses for VIO." },
+      { name: "How", text: "The robot stands still. You move the board and take about 20 pictures." },
+      { name: "Board", text: "Any type." },
+      { name: "Use it", text: "For the most careful stereo calibration, and whenever a camera has moved." }
+    ];
+  }
+  if (usesImu.value) {
+    return [
+      {
+        name: "Finds",
+        text:
+          "How the right camera sits next to the left one, where the left camera sits on the IMU and how it is " +
+          "turned, and the delay between the two. It does not refine the lenses."
+      },
+      { name: "How", text: "The board stays fixed. You move the robot in front of it for about 30 seconds." },
+      { name: "Board", text: "ChArUco only." },
+      {
+        name: "Use it",
+        text:
+          "When the IMU or a camera has moved, or you cannot measure the distance between them. It replaces the IMU " +
+          "Calibration. It also replaces the stereo result, so for the best of both, do Snapshots after it."
+      }
+    ];
+  }
+  return [
+    { name: "Finds", text: "How the right camera sits next to the left one. It does not refine the lenses." },
+    { name: "How", text: "The board stays fixed. You move the cameras in front of it for about 30 seconds." },
+    { name: "Board", text: "ChArUco only." },
+    { name: "Use it", text: "For a quick calibration. Snapshots take longer, but refine the lenses too." }
+  ];
+});
+
+const wrongBoard = computed(
+  () => type.value === Type.Recording && vio.board.boardType !== CalibrationBoardTypes.Charuco
+);
+const start = () => vio.post(`calibration/${type.value === Type.Snapshots ? "stereo" : "rig"}/start`, vio.board);
+
 const result = computed(() => vio.settings?.stereo);
-const enough = computed(() => (progress.value?.snapshots ?? 0) >= (progress.value?.minSnapshots ?? Infinity));
-const cameras = computed(() => {
-  const all = useCameraSettingsStore().cameras;
-  return [vio.settings?.leftCamera, vio.settings?.rightCamera].flatMap((n) => (n && all[n] ? [all[n]] : []));
-});
-
-const share = (cells?: boolean[]) => (cells?.length ? cells.filter((c) => c).length / cells.length : 0);
-const covered = computed(() => {
-  const p = progress.value;
-  return Math.min(share(p?.leftCoverage), share(p?.rightCoverage)) >= (p?.goodCoverage ?? 1);
-});
-const plenty = computed(() => (progress.value?.snapshots ?? 0) >= (progress.value?.goodSnapshots ?? Infinity));
-
-const hint = computed(() => {
-  const p = progress.value;
-  if (p?.commonCorners === undefined) return "Waiting for images.";
-  if (p.commonCorners < 8) return "Hold the board where both cameras see it.";
-  if (!p.steady) return "Hold the board still.";
-  if (p.waiting) return "Taking the snapshot.";
-  return "Ready for a snapshot.";
-});
 const quality = computed(() => {
   const e = result.value?.rowErrorPixels ?? 0;
   if (e < 0.5) return { text: "Good", color: "success" };
@@ -46,48 +82,71 @@ const quality = computed(() => {
     <v-card-title>Stereo Calibration</v-card-title>
     <v-card-text class="pt-0">
       <div class="pb-2">
-        Finds how the right camera sits next to the left one, and refines both lenses for VIO. Calibrate each camera by
-        itself on the Camera page first, at the resolution you use here, and repeat this whenever a camera moves.
+        VIO measures distances with both cameras, so it has to know exactly how they sit next to each other. There are
+        two ways to find out. Calibrate each camera by itself on the Camera page first, at the resolution you use here.
       </div>
-      <v-table v-if="result && !active" density="compact" data-testid="vio-stereo-result">
+      <pv-select
+        v-model="type"
+        label="Type"
+        tooltip="How the calibration is done, and what it finds"
+        :select-cols="8"
+        :items="types"
+        :disabled="vio.calibrating"
+      />
+      <v-table class="about py-2" density="compact" data-testid="vio-stereo-about">
         <tbody>
-          <tr>
-            <td>Distance between the cameras</td>
-            <td class="number">{{ (1000 * result.baselineMeters).toFixed(1) }} mm</td>
-          </tr>
-          <tr v-if="result.snapshots">
-            <td>
-              Row error
-              <v-chip
-                class="ml-2"
-                size="small"
-                label
-                :color="quality.color"
-                :variant="theme.global.current.value.dark ? 'tonal' : 'elevated'"
-                >{{ quality.text }}</v-chip
-              >
-            </td>
-            <td class="number">{{ result.rowErrorPixels.toFixed(2) }} px</td>
-          </tr>
-          <tr v-if="result.snapshots">
-            <td>Reprojection error</td>
-            <td class="number">{{ result.rmsPixels.toFixed(2) }} px</td>
-          </tr>
-          <tr>
-            <td>Resolution</td>
-            <td class="number">{{ result.width }}x{{ result.height }}</td>
-          </tr>
-          <tr v-if="result.snapshots">
-            <td>Snapshots used</td>
-            <td class="number">
-              {{ result.snapshots }}<template v-if="result.taken > result.snapshots"> of {{ result.taken }}</template>
-            </td>
+          <tr v-for="row in about" :key="row.name">
+            <td class="font-weight-bold">{{ row.name }}</td>
+            <td>{{ row.text }}</td>
           </tr>
         </tbody>
       </v-table>
 
-      <template v-if="!active">
+      <vio-snapshot-calibration v-if="running === Type.Snapshots" />
+      <vio-recording-calibration v-else-if="running === Type.Recording" />
+      <template v-else>
+        <template v-if="result">
+          <v-card-subtitle class="pl-0 pt-2 opacity-100">Current Result</v-card-subtitle>
+          <v-table density="compact" data-testid="vio-stereo-result">
+            <tbody>
+              <tr>
+                <td>Distance between the cameras</td>
+                <td class="number">{{ (1000 * result.baselineMeters).toFixed(1) }} mm</td>
+              </tr>
+              <tr v-if="result.snapshots">
+                <td>
+                  Row error
+                  <v-chip
+                    class="ml-2"
+                    size="small"
+                    label
+                    :color="quality.color"
+                    :variant="theme.global.current.value.dark ? 'tonal' : 'elevated'"
+                    >{{ quality.text }}</v-chip
+                  >
+                </td>
+                <td class="number">{{ result.rowErrorPixels.toFixed(2) }} px</td>
+              </tr>
+              <tr v-if="result.snapshots">
+                <td>Reprojection error</td>
+                <td class="number">{{ result.rmsPixels.toFixed(2) }} px</td>
+              </tr>
+              <tr>
+                <td>Resolution</td>
+                <td class="number">{{ result.width }}x{{ result.height }}</td>
+              </tr>
+              <tr v-if="result.snapshots">
+                <td>Snapshots used</td>
+                <td class="number">
+                  {{ result.snapshots
+                  }}<template v-if="result.taken > result.snapshots"> of {{ result.taken }}</template>
+                </td>
+              </tr>
+            </tbody>
+          </v-table>
+        </template>
         <vio-board-input />
+        <div v-if="wrongBoard" class="pt-2 text-caption">Recording needs a ChArUco board.</div>
         <v-btn
           class="mt-3"
           block
@@ -95,118 +154,10 @@ const quality = computed(() => {
           color="buttonActive"
           prepend-icon="mdi-flag-outline"
           :variant="theme.global.current.value.dark ? 'outlined' : 'elevated'"
-          :disabled="vio.unavailable !== null || vio.calibrating"
-          @click="vio.post('calibration/stereo/start', vio.board)"
-          >{{ result ? "Calibrate Again" : "Start Calibration" }}</v-btn
+          :disabled="vio.unavailable !== null || vio.calibrating || wrongBoard"
+          @click="start"
+          >{{ type === Type.Recording ? "Start Recording" : "Start Calibration" }}</v-btn
         >
-      </template>
-
-      <template v-else>
-        <v-row no-gutters>
-          <v-col v-for="(camera, i) in cameras" :key="camera.uniqueName" cols="6" :class="i ? 'pl-1' : 'pr-1'">
-            <photon-camera-stream
-              :id="`vio-stream-${i}`"
-              :camera-settings="camera"
-              stream-type="Processed"
-              style="width: 100%"
-            />
-            <div
-              class="coverage mt-1"
-              :style="{ gridTemplateColumns: `repeat(${progress?.coverageColumns ?? 1}, 1fr)` }"
-              :data-testid="`vio-stereo-coverage-${i}`"
-            >
-              <div
-                v-for="(seen, cell) in (i ? progress?.rightCoverage : progress?.leftCoverage) ?? []"
-                :key="cell"
-                :class="{ seen }"
-              />
-            </div>
-          </v-col>
-        </v-row>
-        <v-alert
-          class="mt-3"
-          density="compact"
-          :variant="theme.global.current.value.dark ? 'tonal' : 'elevated'"
-          :color="progress?.usable ? 'success' : 'info'"
-          :text="hint"
-          data-testid="vio-stereo-hint"
-        />
-        <div class="py-3">
-          Corners seen: {{ progress?.leftCorners ?? 0 }} left, {{ progress?.rightCorners ?? 0 }} right,
-          {{ progress?.commonCorners ?? 0 }} in both. Between snapshots, move the board to another part of the images,
-          tilt it, and change its distance. Fill the maps above, edges and corners too: that matters more than many
-          snapshots.
-        </div>
-        <div class="d-flex justify-center pb-3">
-          <v-chip
-            label
-            :color="plenty && covered ? 'success' : enough ? 'warning' : undefined"
-            :variant="theme.global.current.value.dark ? 'tonal' : 'elevated'"
-            data-testid="vio-stereo-count"
-            >Snapshots: {{ progress?.snapshots ?? 0 }} of
-            {{ enough ? `about ${progress?.goodSnapshots ?? 0}` : `at least ${progress?.minSnapshots ?? 0}` }}</v-chip
-          >
-          <v-chip
-            class="ml-2"
-            label
-            :color="covered ? 'success' : enough ? 'warning' : undefined"
-            :variant="theme.global.current.value.dark ? 'tonal' : 'elevated'"
-            data-testid="vio-stereo-covered"
-            >Images covered: {{ (100 * share(progress?.leftCoverage)).toFixed(0) }}% left,
-            {{ (100 * share(progress?.rightCoverage)).toFixed(0) }}% right</v-chip
-          >
-        </div>
-        <div class="d-flex">
-          <v-col cols="6" class="pa-0 pr-2">
-            <v-btn
-              block
-              size="small"
-              color="buttonActive"
-              prepend-icon="mdi-camera"
-              :variant="theme.global.current.value.dark ? 'outlined' : 'elevated'"
-              :loading="progress?.waiting"
-              @click="vio.post('calibration/stereo/snapshot')"
-              >Take Snapshot</v-btn
-            >
-          </v-col>
-          <v-col cols="6" class="pa-0 pl-2">
-            <v-btn
-              block
-              size="small"
-              color="buttonPassive"
-              prepend-icon="mdi-undo"
-              :variant="theme.global.current.value.dark ? 'outlined' : 'elevated'"
-              :disabled="!progress?.snapshots"
-              @click="vio.post('calibration/stereo/undo')"
-              >Remove Last</v-btn
-            >
-          </v-col>
-        </div>
-        <div class="d-flex pt-3">
-          <v-col cols="6" class="pa-0 pr-2">
-            <v-btn
-              block
-              size="small"
-              color="buttonActive"
-              prepend-icon="mdi-flag-checkered"
-              :variant="theme.global.current.value.dark ? 'outlined' : 'elevated'"
-              :disabled="!enough"
-              @click="vio.post('calibration/stereo/finish')"
-              >Finish Calibration</v-btn
-            >
-          </v-col>
-          <v-col cols="6" class="pa-0 pl-2">
-            <v-btn
-              block
-              size="small"
-              color="error"
-              prepend-icon="mdi-flag-off-outline"
-              :variant="theme.global.current.value.dark ? 'outlined' : 'elevated'"
-              @click="vio.post('calibration/cancel')"
-              >Cancel Calibration</v-btn
-            >
-          </v-col>
-        </div>
       </template>
     </v-card-text>
   </v-card>
@@ -220,16 +171,10 @@ const quality = computed(() => {
 .v-table {
   background: transparent;
 }
-.coverage {
-  display: grid;
-  gap: 2px;
-}
-.coverage > div {
-  height: 8px;
-  border-radius: 2px;
-  background: rgba(128, 128, 128, 0.3);
-}
-.coverage > .seen {
-  background: rgb(var(--v-theme-success));
+.about td {
+  height: auto !important;
+  border: none !important;
+  padding: 2px 12px 2px 0 !important;
+  vertical-align: top;
 }
 </style>

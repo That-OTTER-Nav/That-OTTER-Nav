@@ -195,6 +195,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   EstimatorOptions estimator_options;
   estimator_options.vo = options.vo;
   estimator_options.map_reuse = options.map_reuse;
+  estimator_options.map = options.map;
   estimator_options.tight = options.tight;
   estimator_options.xfeat_recover = options.xfeat_recover;
   estimator_options.xfeat_places = options.xfeat_places;
@@ -212,6 +213,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     imu_options.noise_inflation = options.imu_noise_scale;
     const Eskf::Options& fo = options.fusion;
     imu_options.accel_inflation = fo.accel_inflation;
+    imu_options.rest_gyro_sigma = fo.rest_gyro_sigma;
     imu_options.field_sigma_m = fo.field_sigma_m;
     imu_options.field_sigma_rad = fo.field_sigma_rad;
     imu_options.field_correlation_s = fo.field_correlation_s;

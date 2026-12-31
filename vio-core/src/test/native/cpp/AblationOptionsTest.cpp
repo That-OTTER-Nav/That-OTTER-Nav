@@ -303,4 +303,29 @@ TEST(AblationOptionsTest, KeyframeMapCorrectsDrift) {
       0.01);
 }
 
+// With min_detour, driving straight on is no reason to look a view up, and
+// coming back is.
+TEST(AblationOptionsTest, KeyframeMapWaitsForAReturn) {
+  const StereoRig rig;
+  for (const double min_detour : {0.0, 3.0}) {
+    KeyframeMap::Options options;
+    options.min_detour = min_detour;
+    KeyframeMap map(rig.camera, options);
+    int64_t t = 0;
+    const auto candidates = [&](double x) {
+      t += 10'000'000'000;
+      Pose T = Pose::Identity();
+      T.translation().x() = x;
+      const auto job = map.Plan(t, T);
+      return job ? job->candidates.size() : 0;
+    };
+    EXPECT_EQ(candidates(0.0), 0u);
+    map.Add({t, Pose::Identity(), 0.0, {}, {}, {}}, Pose::Identity());
+    EXPECT_EQ(candidates(0.2), 1u);  // still there
+    EXPECT_EQ(candidates(1.0), min_detour > 0.0 ? 0u : 1u);
+    EXPECT_EQ(candidates(2.5), min_detour > 0.0 ? 0u : 1u);
+    EXPECT_EQ(candidates(0.8), 1u);  // 4.2 m of way, 0.8 m from it
+  }
+}
+
 }  // namespace vio::test

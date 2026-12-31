@@ -55,6 +55,11 @@ class KeyframeMap {
     double search_m = 3.0;
     double search_deg = 45.0;
     int max_candidates = 3;
+    // Only match a view if the way here from it was at least this many times
+    // the distance to it: driving straight on is no return, and says more
+    // about the stereo calibration than about drift. 0: any view. Views
+    // closer than spacing_m always count.
+    double min_detour = 3.0;
     int min_inliers = 25;
     size_t max_keyframes = 500;
     // Uncertainty of a keyframe's own pose, added to each measurement
@@ -84,12 +89,14 @@ class KeyframeMap {
   struct Keyframe {
     int64_t timestamp_ns;
     Pose T_world_cam;
+    double path_m = 0.0;  // the way up to it
     cv::Mat descriptors;
     std::vector<cv::Point3f> points;
     std::vector<Mat3> covariances;
   };
   struct Job {
     int64_t timestamp_ns = 0;
+    double path_m = 0.0;
     // Older views near this one, nearest first
     std::vector<std::shared_ptr<const Keyframe>> candidates;
     bool store = false;  // no view is this close yet
@@ -118,6 +125,8 @@ class KeyframeMap {
   std::shared_ptr<XFeat> xfeat_;
   std::vector<std::shared_ptr<const Keyframe>> keyframes_;
   int64_t last_ns_ = 0;
+  Vec3 last_at_ = Vec3::Zero();
+  double path_m_ = 0.0;
   bool ran_ = false;
 };
 
