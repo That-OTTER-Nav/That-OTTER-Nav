@@ -153,12 +153,9 @@ const images = import.meta.env.BASE_URL + "images/";
                 </td>
               </tr>
               <tr>
-                <th scope="row">Cameras covered for 1 second</th>
+                <th scope="row">Cameras blocked for a moment</th>
                 <td>The wheels carry on without tags.</td>
-                <td>
-                  The IMU carries on. In our test the error was 4.7 cm, against
-                  3.6 cm with nothing covered.
-                </td>
+                <td>The IMU carries on for a second or two.</td>
               </tr>
               <tr>
                 <th scope="row">Coprocessor stops</th>
@@ -179,61 +176,46 @@ const images = import.meta.env.BASE_URL + "images/";
     </section>
 
     <section class="wrap columns">
-      <h2>On real recordings</h2>
+      <h2>What the tags and the IMU add</h2>
       <div>
-        <p>
-          These are public recordings from research, with cameras and an IMU but
-          no FRC robot. ORB-SLAM3 and BASALT are research systems that do the
-          same job. In the first two rows, their figures are the published ones.
-        </p>
         <div class="scroll">
           <table>
             <thead>
               <tr>
-                <th scope="col">Recording</th>
-                <th scope="col">Our VIO</th>
-                <th scope="col">ORB-SLAM3</th>
-                <th scope="col">BASALT</th>
+                <th scope="col">VIO with</th>
+                <th scope="col">Median error</th>
+                <th scope="col">1 match in 10 is worse than</th>
+                <th scope="col">Lost track</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <th scope="row">Drone, 8 flights</th>
-                <td>5.5 cm</td>
-                <td>3.9 cm</td>
-                <td>5.8 cm</td>
+                <th scope="row">Cameras, IMU and AprilTags</th>
+                <td>2.3 cm</td>
+                <td>7.0 cm</td>
+                <td>0 of 101</td>
               </tr>
               <tr>
-                <th scope="row">Hand-held in one room</th>
-                <td>2.0 cm</td>
-                <td>1.0 cm</td>
-                <td>8.2 cm</td>
+                <th scope="row">Cameras and IMU</th>
+                <td>3.7 cm</td>
+                <td>12.6 cm</td>
+                <td>1 of 112</td>
               </tr>
               <tr>
-                <th scope="row">Cart and scooter, 80 to 239 m</th>
-                <td>35 cm</td>
-                <td class="none">No result</td>
-                <td>68 cm</td>
-              </tr>
-              <tr>
-                <th scope="row">Walks of 150 m, no tags</th>
-                <td>95 cm</td>
-                <td class="none">No result</td>
-                <td class="none">No result</td>
-              </tr>
-              <tr>
-                <th scope="row">The same walks, with AprilTags</th>
-                <td>13.9 cm</td>
-                <td class="none">No result</td>
-                <td class="none">No result</td>
+                <th scope="row">Cameras only</th>
+                <td>9.9 cm</td>
+                <td>64.9 cm</td>
+                <td>9 of 112</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p>
-          ORB-SLAM3 was more accurate on both recordings we can compare. In 112
-          simulated matches without tags, using its drone settings, it lost
-          track in 31. Our VIO lost track in 1 and BASALT in none.
+          These are simulated matches too. With tags, the error is in the
+          position on the field. Without them, it is in the shape of the path,
+          because VIO then only knows how the robot moved from where it started.
+          The cameras-only runs did not use the automatic stereo correction that
+          is now on by default, so they may do better than this.
         </p>
         <p>
           <a :href="bench + 'BENCHMARKS.md'"
@@ -252,16 +234,18 @@ const images = import.meta.env.BASE_URL + "images/";
           robot before you rely on it.
         </li>
         <li>
-          <b>Without tags, the error grows with distance.</b> On the 150 m walks
-          it averaged 95 cm.
+          <b>It needs a first tag.</b> With AprilTags on, VIO gives no position
+          on the field until it has seen one, unless robot code tells it where
+          the robot starts.
         </li>
         <li>
-          <b>Darkness together with violent motion is the weak spot.</b> One
-          drone flight like that had an error of 49 cm.
+          <b>It drifts while no tag is in view.</b> The next good view of a tag
+          corrects that.
         </li>
         <li>
-          <b>A Quest 3 headset was more accurate without tags.</b> In a study of
-          a person walking in a room, it was 2.6 cm off and our VIO 4.3 cm.
+          <b>QuestNav's headset may be more accurate between tags.</b> In a
+          study with a person walking in a room, a Quest 3 was 2.6 cm off and
+          our VIO 4.3 cm. The two have not been compared on a driving robot.
           <a :href="bench + 'QUESTNAV.md'">Comparison with QuestNav</a>
         </li>
       </ul>
@@ -307,10 +291,9 @@ const images = import.meta.env.BASE_URL + "images/";
           </table>
         </div>
         <p>
-          Times are for one desktop core. On another recording, with tags drawn
-          into the images, NAPA found 10% fewer tags than PhotonVision's default
-          and placed their corners more accurately. You can still choose the
-          other detectors.
+          Times are for one desktop core. In a second test NAPA found 10% fewer
+          tags than PhotonVision's default, but placed their corners more
+          accurately. You can still choose the other detectors.
         </p>
       </div>
     </section>
@@ -325,9 +308,9 @@ const images = import.meta.env.BASE_URL + "images/";
             did best in our simulations.
           </li>
           <li>
-            <b>A coprocessor about as fast as an Orange Pi 5.</b> From desktop
-            timings, we estimate 9 to 19 ms of computing there for each pair of
-            images at 752x480.
+            <b>A coprocessor about as fast as an Orange Pi 5.</b> We expect it
+            to keep up with 30 pairs of images a second at 640x400. That is an
+            estimate from desktop timings.
           </li>
           <li>
             <b>An IMU with raw gyro and accelerometer readings.</b> It is
@@ -365,11 +348,11 @@ const images = import.meta.env.BASE_URL + "images/";
       <h2>Built on PhotonVision</h2>
       <div>
         <p>
-          <Wordmark /> is a separate project for the <i>FIRST</i>® Robotics
-          Competition. It is built on PhotonVision, but not affiliated with or
-          endorsed by it. The camera support, pipelines, web interface and
-          PhotonLib are the work of the PhotonVision contributors. Object
-          detection works as it does there.
+          <Wordmark /> is a project for the <i>FIRST</i>® Robotics Competition.
+          It is built on PhotonVision, but not affiliated with or endorsed by
+          it. The camera support, pipelines, web interface and PhotonLib are the
+          work of the PhotonVision contributors. Object detection works as it
+          does there.
         </p>
         <p>
           It is free under the GNU GPL v3. The
