@@ -3,7 +3,7 @@
 A few centimeters in a room or on a simulated field, and about 14 cm on long walks with tags in view now and then. Without tags, the error grows with distance.
 
 :::{warning}
-None of this was measured on a robot. The recordings were processed on a desktop computer, not on the Orange Pi 5 we also tested on. The robots in the simulated matches, their calibration errors and their collisions are models.
+None of this was measured on a robot. For the accuracy, the recordings were processed on a desktop computer. Only the {ref}`speed <docs/vio/performance:Speed>` was measured on an Orange Pi 5. The robots in the simulated matches, their calibration errors and their collisions are models.
 :::
 
 ## On Real Recordings
@@ -50,9 +50,23 @@ This was with cameras and IMU. The IMU carries the estimate while the cameras se
 
 ## Speed
 
-On an Orange Pi 5 we estimate 9 to 19 ms of computing for each pair of images at 752x480, depending on the scene. In the hardest of four recordings, the slowest 1 pair in 20 would need 23 to 30 ms or more. That leaves room for 30 pairs a second. With 1280x800 images the estimate is 17 to 28 ms on average, so 30 a second would be tight.
+We timed VIO on an Orange Pi 5 with two cameras running their normal pipelines beside it. At 30 pairs a second, there are 33 ms for each pair. VIO needed 10 to 15 ms on average:
 
-We timed VIO on four cores of a desktop in December 2026, with the default 640-wide tracking images, and multiplied by 3 to 4, the difference in general speed scores. These are not measurements on the board. The search for AprilTags runs beside VIO and is not included. **Compute time** and **Stereo pairs** on the VIO page show what your own device manages.
+| Images | Recording | Average | 1 pair in 20 takes longer than | Slowest |
+|---|---|---:|---:|---:|
+| 752x480 | Machine hall (MH_02) | 14.8 ms | 23 ms | 35 ms |
+| | Room (V1_01) | 9.8 ms | 13 ms | 21 ms |
+| | Room, faster flight (V1_02) | 11.7 ms | 18 ms | 27 ms |
+| | Room, violent flight (V2_03) | 12.2 ms | 18 ms | 24 ms |
+| 1280x816 | Machine hall (MH_02) | 15.4 ms | 25 ms | 32 ms |
+| | Room, faster flight (V1_02) | 12.3 ms | 17 ms | 30 ms |
+
+- These are the first 20 seconds of recorded drone flights, with cameras and IMU. Cameras only took about as long.
+- The larger images cost little more, because VIO follows the motion in a copy 640 pixels wide by default.
+- No tags were in these recordings. The search for them runs beside VIO, on the slower cores.
+- This is VIO's computing time only. Getting the images from the cameras and sending the pose come on top.
+
+**Compute time** and **Stereo pairs** on the VIO page show what your own device manages. [How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/SPEED.md#on-the-orange-pi-5-2026-12-31)
 
 ## Compared With QuestNav
 

@@ -1,13 +1,13 @@
 # Where VIO spends its time (2026-12-26)
 
 > The first sections describe VIO as it was before 2026-12-27, when it still waited for tags and place
-> recognition. [The latest estimate for the board](#estimate-for-the-orange-pi-5-2026-12-31) is at the end. What changed: [the searches](#done-tags-and-place-recognition-beside-vio-2026-12-27) and [the images](#done-smaller-tracking-images-and-fewer-row-scans-2026-12-27).
+> recognition. [Timings from the board](#on-the-orange-pi-5-2026-12-31) are at the end. What changed: [the searches](#done-tags-and-place-recognition-beside-vio-2026-12-27) and [the images](#done-smaller-tracking-images-and-fewer-row-scans-2026-12-27).
 
 **AprilTag detection is the biggest cost: about 80 % of each frame at 1280x816.** It runs on one
 thread, at full size, and VIO waits for it. Without tags, no step stands out; matching between the
 left and right image is the largest. The slowest frames are slow because of place recognition.
 
-All times are from a desktop PC. None of them is from an Orange Pi 5.
+All times are from a desktop PC, except in [the last section](#on-the-orange-pi-5-2026-12-31).
 
 ## Average frame
 
@@ -191,22 +191,36 @@ fewer pixels keep more detail. ATE is the mean; "lost" counts frames without a m
 - The runs of 2026-12-27: `vioReplay --background 0,0` (beside VIO) against without. The accuracy runs give
   the delay in image time instead (`--background 130,50`), so that they repeat exactly.
 
-## Estimate for the Orange Pi 5 (2026-12-31)
+## On the Orange Pi 5 (2026-12-31)
 
-Milliseconds per frame at 752x480 with the server's defaults: 640-wide tracking images, tags and places searched beside VIO.
-Four cores of an i9-11900K with nothing else running, OpenCV limited to 128-bit SIMD, first 400 frames
-without the first 20, best of three runs. No tags in view.
+Milliseconds per frame, measured on the board, with the server's defaults: 640-wide tracking images, tags and places searched
+beside VIO. First 400 frames without the first 20, best of three runs. No tags in view.
+
+| | MH_02 | V1_01 | V1_02 | V2_03 | MH_02, 1280x816 | V1_02, 1280x816 |
+|---|---:|---:|---:|---:|---:|---:|
+| Cameras and IMU, mean | 14.8 | 9.8 | 11.7 | 12.2 | 15.4 | 12.3 |
+| Cameras and IMU, 95th percentile | 23.4 | 13.0 | 17.6 | 18.4 | 24.5 | 17.0 |
+| Cameras and IMU, slowest | 35.0 | 21.3 | 27.1 | 24.1 | 32.2 | 29.8 |
+| Cameras only, mean | 14.2 | 9.7 | 11.6 | 12.0 | 15.0 | 12.2 |
+| Cameras only, 95th percentile | 23.3 | 13.5 | 18.3 | 18.7 | 23.9 | 18.2 |
+
+- **30 fps fits.** It allows 33 ms per frame; 2 of the 380 frames of MH_02 with the IMU took longer, and none in the
+  other recordings. The averages of the three runs differed by at most 0.4 ms.
+- **The board was not idle.** Our image was running with two cameras on normal pipelines, which used about three of the eight
+  cores. `vioReplay` ran on the four fast cores (4 to 7) with the same priority as the server (nice -10). They stayed at
+  2352 MHz, and the board reached 64 C.
+- **The poses agree with the PC's.** In the two recordings compared, MH_02 at both sizes and V2_03, they were 0.4 to 0.8 cm
+  apart on average.
+- **Not measured:** live cameras with VIO in the server, frames with tags, tight fusion, and long runs in a hot robot.
+
+The same on four cores of an i9-11900K with nothing else running and OpenCV limited to 128-bit SIMD, at 752x480:
 
 | | MH_02 | V1_01 | V1_02 | V2_03 |
 |---|---:|---:|---:|---:|
 | Cameras and IMU, mean | 4.8 | 3.1 | 3.8 | 3.9 |
-| Cameras and IMU, 95th percentile | 7.6 | 4.1 | 5.4 | 5.7 |
 | The same with tight fusion, mean | 4.9 | 3.3 | 3.9 | 4.0 |
-| Cameras only, mean | 4.8 | 3.1 | 3.7 | 3.8 |
 
-Scaled by 3 to 4, as in [ABLATION.md](ABLATION.md#hardware), that is 9 to 19 ms on average and 12 to 30 ms at the 95th
-percentile, inside the 33 ms that 30 fps allows. With 1280x816 images, the 5.5 to 7.1 ms measured above become
-17 to 28 ms on average; the slow frames were not looked at there. **Still an estimate, not a measurement on the board.**
+So the busy board takes 3.1 to 3.2 times as long, within the factor of 3 to 4 assumed in [ABLATION.md](ABLATION.md#hardware).
 
-`vioReplay <recording> --mode vio --imu-noise-scale 10 --threads 4 --max-frames 400 --tracking-width 640 --background 0,0
---out-dir <folder>`; the times are in `timing.csv`.
+`taskset -c 4-7 vioReplay <recording> --mode vio --imu-noise-scale 10 --threads 4 --max-frames 400 --tracking-width 640
+--background 0,0 --out-dir <folder>`; the times are in `timing.csv`. Cameras only is `--mode vo`.
