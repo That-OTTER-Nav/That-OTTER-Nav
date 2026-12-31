@@ -5,9 +5,9 @@ import { createVuetify } from "vuetify";
 
 const CommonColors = {
   // From the logo
-  otterBlue: "#0189CD",
+  otterBlue: "#0093D7",
   rayYellow: "#FFD843",
-  ink: "#000A11",
+  ink: "#000001",
   // Between them
   brightBlue: "#2BA6E6",
   deepBlue: "#004A73",
