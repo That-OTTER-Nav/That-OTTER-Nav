@@ -47,6 +47,24 @@ def test_heading_is_continuous_across_a_loop():
     assert yaw[-1] - yaw[0] > np.pi  # wound past +pi without wrapping
 
 
+def test_tank_turns_the_rest_while_it_stands_between_segments():
+    # The second segment starts 8 deg off the direction in which the first one ends.
+    end = np.radians(188.0)
+    parts = [{"waypoints": [[8, 4], [4, 4]]},
+             {"waypoints": [[4, 4], [4 - 3 * np.cos(end), 4 - 3 * np.sin(end)]], "reverse": True}]
+    p = ScriptedPath(parts, "tank", "tangent", 2.0, 3.0, 3.0, pause_s=0.3)
+    t = np.arange(0, p.end_time, 1e-3)
+    s = p.eval(t)
+    assert abs(s.yaw[-1] - s.yaw[0]) == pytest.approx(np.radians(8), abs=1e-6)
+    turned = np.concatenate([[0], np.cumsum(0.5 * (s.dyaw[1:] + s.dyaw[:-1]) * 1e-3)])
+    assert np.allclose(s.yaw - s.yaw[0], turned, atol=1e-5)  # a gyro sees all of it
+    turning = np.abs(s.dyaw) > 1e-6
+    assert np.all((t[turning] > p.starts[1] - 0.3) & (t[turning] < p.starts[1]))
+    assert np.allclose(s.vxy[turning], 0)
+    with pytest.raises(ValueError, match="pause"):
+        ScriptedPath(parts, "tank", "tangent", 2.0, 3.0, 3.0, pause_s=0.0)
+
+
 def test_tank_rejects_non_tangent_heading():
     p = ScriptedPath([{"waypoints": WAYPOINTS}], "tank", {"fixed_deg": 0}, 2.0, 3.0, 3.0)
     with pytest.raises(ValueError):

@@ -18,6 +18,9 @@ import numpy as np
 from scipy.interpolate import CubicSpline, make_interp_spline
 
 
+MIN_TURN_S = 0.2  # the least time to turn in place between two segments
+
+
 def wrap_angle(a):
     """Wrap radians to [-pi, pi)."""
     return (np.asarray(a) + np.pi) % (2 * np.pi) - np.pi
@@ -144,6 +147,7 @@ class ScriptedPath:
             self.segments.append(sg)
             self.starts.append(t)
             t += sg.duration + pause_s
+        self.pause_s = float(pause_s)
         self.end_time = t - pause_s
         prev_end = None
         for sg in self.segments:
@@ -155,6 +159,9 @@ class ScriptedPath:
                         f"tank segments must start along the previous segment's end heading "
                         f"(jump {np.degrees(jump):.0f} deg); turn-in-place is not modeled"
                     )
+                if drivetrain == "tank" and jump > np.radians(0.05) and pause_s < MIN_TURN_S:
+                    raise ValueError(f"the robot turns {np.degrees(jump):.1f} deg between two segments: "
+                                     f"it needs a pause of at least {MIN_TURN_S} s to do it")
             prev_end = sg.end_tangent + sg.chain_offset
         self.start_time = float(start_time_s)
         self.heading = Heading.parse(heading, drivetrain)
@@ -176,6 +183,18 @@ class ScriptedPath:
                 continue
             r = sg.eval(t[m] - self.starts[k])
             xy[m], vxy[m], axy[m], tan[m], dtan[m], ddtan[m] = r
+        if self.pause_s > 0:
+            # One segment ends in nearly the direction in which the next starts: a tank drive turns the
+            # rest in place while it stands between them. Without that its heading would jump, and no
+            # gyro would see it.
+            for a, b, start in zip(self.segments[:-1], self.segments[1:], self.starts[1:]):
+                turn = (b.start_tangent + b.chain_offset) - (a.end_tangent + a.chain_offset)
+                m = (t >= start - self.pause_s) & (t < start)
+                if self.drivetrain == "tank" and np.any(m):
+                    x = (t[m] - start) / self.pause_s + 1
+                    tan[m] += turn * (10 * x**3 - 15 * x**4 + 6 * x**5)
+                    dtan[m] += turn * (30 * x**2 - 60 * x**3 + 30 * x**4) / self.pause_s
+                    ddtan[m] += turn * (60 * x - 180 * x**2 + 120 * x**3) / self.pause_s**2
         if self.drivetrain == "tank":
             if self.heading.mode != "tangent":
                 raise ValueError("a tank drivetrain can only face along its path (heading: tangent)")
