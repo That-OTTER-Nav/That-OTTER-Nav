@@ -210,6 +210,7 @@ struct Drive {
   LiveVio live;
   int imu = 0;
   int k = 0;
+  bool imu_works = true;
   static constexpr double kT0 = 0.3;
 
   explicit Drive(const std::string& mode) : live(Robot{}.Config(mode).dump()) {}
@@ -218,7 +219,9 @@ struct Drive {
     wpi::json last;
     for (int i = 0; i < frames; ++i) {
       const double t = kT0 + k++ / kFps;
-      for (; imu / 400.0 <= t; ++imu) live.AddImu(robot.Imu(imu / 400.0));
+      for (; imu / 400.0 <= t; ++imu) {
+        if (imu_works) live.AddImu(robot.Imu(imu / 400.0));
+      }
       last = wpi::json::parse(live.Process(
           Ns(t), robot.rig.Render(robot.room, robot.path.At(t), false),
           robot.rig.Render(robot.room, robot.path.At(t), true)));
@@ -280,8 +283,53 @@ TEST(LiveVioTest, APoseFromRobotCodePlacesItOnTheField) {
       const auto sigma = j.at("stdDevs").get<std::vector<double>>();
       EXPECT_GT(sigma[0], 0.015);
       EXPECT_LT(sigma[0], 0.08);
+      const auto all = j.at("stdDevs3d").get<std::vector<double>>();
+      ASSERT_EQ(all.size(), 6u);
+      EXPECT_EQ(all[0], sigma[0]);
+      EXPECT_EQ(all[5], sigma[2]);
     }
   }
+}
+
+TEST(LiveVioTest, StartsOverWhenTheImuWasGone) {
+  Drive d("vio");
+  auto error = [&](const wpi::json& j) {
+    return (PoseOf(j).translation() - d.robot.path.At(d.Time()).translation())
+        .norm();
+  };
+  d.Run(10);
+  d.live.SetFieldPose(1, Ns(d.Time()), d.robot.path.At(d.Time()), 0.02, 0.01);
+  EXPECT_TRUE(d.Run(5).at("onField").get<bool>());
+  // A short gap: the cameras carry it
+  d.imu_works = false;
+  auto j = d.Run(12);  // 0.4 s
+  EXPECT_EQ(j.at("status"), "running");
+  EXPECT_TRUE(j.at("onField").get<bool>());
+  EXPECT_LT(error(j), 0.1);
+  d.imu_works = true;
+  j = d.Run(10);
+  EXPECT_EQ(j.at("status"), "running");
+  EXPECT_EQ(j.at("restarts").get<int>(), 0);
+  EXPECT_LT(error(j), 0.1);
+  // A long one: no pose at all, rather than a wrong one
+  d.imu_works = false;
+  j = d.Run(17);
+  EXPECT_EQ(j.at("status"), "waitingForImu");
+  EXPECT_FALSE(j.contains("pose"));
+  EXPECT_EQ(j.at("restarts").get<int>(), 1);
+  EXPECT_EQ(d.Run(10).at("status"), "waitingForImu");
+  // Back, but its place on the field is lost until it is told again. The old
+  // pose, which robot code repeats, does not count.
+  d.imu_works = true;
+  d.live.SetFieldPose(1, Ns(Drive::kT0 + 0.3), Pose::Identity(), 0.02, 0.01);
+  j = d.Run(20);
+  EXPECT_EQ(j.at("status"), "running");
+  EXPECT_FALSE(j.at("onField").get<bool>());
+  EXPECT_EQ(j.at("restarts").get<int>(), 1);
+  d.live.SetFieldPose(2, Ns(d.Time()), d.robot.path.At(d.Time()), 0.02, 0.01);
+  j = d.Run(10);
+  EXPECT_TRUE(j.at("onField").get<bool>());
+  EXPECT_LT(error(j), 0.1);
 }
 
 TEST(LiveVioTest, APoseTurnsTheVelocityAndKeepsTheTilt) {
@@ -406,8 +454,7 @@ TEST(LiveVioTest, LearnsWhatTheCalibrationIsOffByAndStartsFromIt) {
   const wpi::json shrunk = run(config, 240);
   const double error = shrunk.at("disparityOffsetPx").get<double>() - 0.5;
   EXPECT_LT(std::abs(error), 0.25);
-  EXPECT_LT(std::abs(error),
-            shrunk.at("disparityOffsetSigmaPx").get<double>());
+  EXPECT_LT(std::abs(error), shrunk.at("disparityOffsetSigmaPx").get<double>());
 }
 
 // Learned standing still, then used by one that starts while it drives

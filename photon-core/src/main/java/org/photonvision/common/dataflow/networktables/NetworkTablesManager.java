@@ -191,6 +191,15 @@ public class NetworkTablesManager {
         }
     }
 
+    /** This device's name on the network: ours if we manage it, else the operating system's. */
+    public static String getHostname() {
+        return getHostname(ConfigManager.getInstance().getConfig().getNetworkConfig());
+    }
+
+    private static String getHostname(NetworkConfig config) {
+        return config.shouldManage ? config.hostname : CameraServerJNI.getHostname();
+    }
+
     public NetworkTableInstance getNTInst() {
         return ntInstance;
     }
@@ -258,13 +267,7 @@ public class NetworkTablesManager {
             return;
         }
 
-        var config = ConfigManager.getInstance().getConfig();
-        String hostname;
-        if (config.getNetworkConfig().shouldManage) {
-            hostname = config.getNetworkConfig().hostname;
-        } else {
-            hostname = CameraServerJNI.getHostname();
-        }
+        String hostname = getHostname();
         if (hostname == null || hostname.isEmpty()) {
             logger.error("Cannot check hostname and camera names, hostname is not set!");
             return;
@@ -356,7 +359,7 @@ public class NetworkTablesManager {
     private void setClientMode(NetworkConfig config) {
         ntInstance.stopServer();
         ntInstance.stopClient();
-        String hostname = config.shouldManage ? config.hostname : CameraServerJNI.getHostname();
+        String hostname = getHostname(config);
         logger.debug("Starting NT Client with hostname: " + hostname);
         ntInstance.startClient4(hostname);
         try {

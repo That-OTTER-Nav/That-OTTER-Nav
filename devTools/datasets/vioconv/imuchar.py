@@ -1,4 +1,4 @@
-"""Characterize FRC IMUs from robot logs (PLAN.md Phase 4 step 3: the device models synthetic IMU
+"""Characterize FRC IMUs from robot logs (the device models synthetic IMU
 data is run through).
 
 Most FRC logs record the fused yaw only (navX, Pigeon 2, ADIS16470 integrated angle), at 50 Hz or

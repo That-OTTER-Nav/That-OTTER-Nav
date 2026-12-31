@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.wpi.first.apriltag.AprilTagDetection;
 import edu.wpi.first.math.geometry.Quaternion;
 import edu.wpi.first.math.geometry.Rotation3d;
+import edu.wpi.first.networktables.NetworkTable;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Path;
@@ -42,6 +43,7 @@ import org.opencv.imgproc.Imgproc;
 import org.photonvision.common.LoadJNI;
 import org.photonvision.common.LoadJNI.JNITypes;
 import org.photonvision.common.configuration.ConfigManager;
+import org.photonvision.common.configuration.NetworkConfig;
 import org.photonvision.common.dataflow.DataChangeService;
 import org.photonvision.common.dataflow.events.OutgoingUIEvent;
 import org.photonvision.common.dataflow.networktables.NetworkTablesManager;
@@ -71,7 +73,8 @@ import org.photonvision.vision.stereo.TimestampedFrame;
  * <p>The cameras keep running their own pipelines. Each one's vision thread hands a grayscale copy
  * of every frame to {@link #onFrame}; frames taken at the same time are paired, and one thread of
  * our own runs the estimator, or one of the calibrations, on the pairs. If it falls behind, pairs
- * are dropped, oldest first. Results go to NetworkTables ({@link VioPublisher}) and the web UI.
+ * are dropped, oldest first. Results go to NetworkTables ({@link VioPublisher}, {@link
+ * VioDiagnostics}), a log on this device ({@link VioLog}) and the web UI.
  */
 public class VioManager {
     private static final Logger logger = new Logger(VioManager.class, LogGroup.VisionModule);
@@ -151,7 +154,11 @@ public class VioManager {
     private ImuInput imuInput;
     private FieldPoseTopic fieldPoses;
     private FieldPose fieldPose; // for the next pair
+    private NetworkTable feed; // where the next three publish to, and fieldPoses listens
     private VioPublisher publisher;
+    private VioDiagnostics diagnostics; // since there is a publisher
+    private volatile VioLog log; // while running or calibrating
+    private Path logFolder = VioLog.root();
     private FindCornersPipeParams board;
     private StereoCalibrator stereoCalibrator;
     private StereoCalibrator.View boardView;
@@ -175,6 +182,7 @@ public class VioManager {
     private final Rate pairRate = new Rate(), imuRate = new Rate();
     private volatile long lastImuNanos = 0;
     private int unusableImu = 0;
+    private volatile long droppedPairs = 0; // changed with pairs held
 
     private VioManager() {}
 
@@ -503,6 +511,26 @@ public class VioManager {
         return to -> VioRecordings.zip(dir, to);
     }
 
+    /**
+     * Something that writes the logs ({@link VioLog}) as a zip file.
+     *
+     * @throws IllegalStateException if there is none, before anything is written
+     */
+    public RecordingZip zipLogs() throws IOException {
+        var files = VioLog.files(logFolder);
+        if (files.isEmpty()) {
+            throw new IllegalStateException("There are no logs yet. VIO writes them while it is on.");
+        }
+        return to -> VioLog.zip(files, to);
+    }
+
+    /** For tests. From the next time VIO is switched on. */
+    void setLogFolder(Path folder) {
+        synchronized (lock) {
+            logFolder = folder;
+        }
+    }
+
     public interface RecordingZip {
         void write(OutputStream to) throws IOException;
     }
@@ -566,7 +594,10 @@ public class VioManager {
                 if (rec != null) record(rec, pair);
                 while (!pairs.offer(pair)) {
                     var oldest = pairs.poll();
-                    if (oldest != null) release(oldest);
+                    if (oldest != null) {
+                        release(oldest);
+                        droppedPairs++;
+                    }
                 }
             }
         }
@@ -641,6 +672,8 @@ public class VioManager {
         if (c != null) c.addImu(timesNanos, values);
         var g = rigCalibration;
         if (g != null) g.addImu(timesNanos, values);
+        var l = log;
+        if (l != null) l.imu(timesNanos, values);
         synchronized (recentImu) {
             recentImu.add(new ImuReadings(timesNanos, values));
             long old = timesNanos[timesNanos.length - 1] - RECENT_IMU_NANOS;
@@ -715,6 +748,7 @@ public class VioManager {
         foundTags.clear();
         pairTimes.clear();
         unusableImu = 0;
+        droppedPairs = 0;
         for (var r : List.of(leftRate, rightRate, pairRate, imuRate)) r.clear();
         if (imuInput != null) imuInput.close();
         imuInput = null;
@@ -726,11 +760,15 @@ public class VioManager {
         leftCamera = s.leftCamera;
         rightCamera = s.rightCamera;
         var nt = NetworkTablesManager.getInstance();
-        if (next == Activity.RUNNING && publisher == null) {
-            publisher = new VioPublisher(nt.kRootTable.getSubTable("vio"));
-        }
         if (next == Activity.RUNNING) {
-            fieldPoses = new FieldPoseTopic(nt.kRootTable.getSubTable("vio"), VioManager::timeSyncOffset);
+            if (publisher != null && hostnameChanged()) closeFeed();
+            if (publisher == null) {
+                feed = feed();
+                publisher = new VioPublisher(feed);
+                diagnostics = new VioDiagnostics(feed);
+            }
+            if (log == null) log = new VioLog(logFolder, feed);
+            fieldPoses = new FieldPoseTopic(feed, VioManager::timeSyncOffset);
         }
         if (publisher != null) {
             publisher.notOnField();
@@ -750,6 +788,34 @@ public class VioManager {
         }
         activity = next;
         publishStatus();
+        if (next == Activity.OFF && log != null) {
+            var ended = log;
+            log = null;
+            ended.close();
+        }
+    }
+
+    /** This device's table: each coprocessor that runs VIO has its own, named after its hostname. */
+    static NetworkTable feed() {
+        var vio = NetworkTablesManager.getInstance().kRootTable.getSubTable("vio");
+        var hostname = NetworkTablesManager.getHostname();
+        // Nameless, it would look like none of them
+        boolean named = hostname != null && !hostname.isBlank();
+        return vio.getSubTable(named ? hostname : new NetworkConfig().hostname);
+    }
+
+    private boolean hostnameChanged() {
+        return !feed().getPath().equals(feed.getPath());
+    }
+
+    private void closeFeed() {
+        publisher.status("off");
+        publisher.close();
+        publisher = null;
+        diagnostics.close();
+        diagnostics = null;
+        if (log != null) log.close();
+        log = null;
     }
 
     /** Saves what the estimator learned about the stereo calibration, if that is still in use. */
@@ -862,10 +928,11 @@ public class VioManager {
                 if (recorder != null) recorder.result(stamp, lastFrame, latencyMs);
                 var state = lastFrame.get("status").asText();
                 boolean running = state.equals("running");
+                diagnostics.frame(lastFrame, latencyMs);
                 if (running && lastFrame.has("pose")) {
                     publisher.frame(lastFrame);
                 } else {
-                    publisher.notOnField();
+                    publisher.notOnField(lastFrame.get("timestampNs").asLong());
                 }
                 publisher.status(state);
                 if (MathUtils.wpiNanoTime() - lastKept > KEEP_LEARNED_NANOS) {
@@ -923,7 +990,9 @@ public class VioManager {
     private LiveVio createEstimator() throws IOException {
         var s = settings();
         checkStereo(s);
-        var created = new LiveVio(VioConfigJson.write(estimatorConfig(s)));
+        var config = VioConfigJson.write(estimatorConfig(s));
+        var created = new LiveVio(config);
+        if (log != null) log.config(config);
         stereoInUse = s.stereo;
         lastFrame = null; // An earlier estimator's
         return created;
@@ -987,11 +1056,27 @@ public class VioManager {
     // ---- Status for the web UI -------------------------------------------------------------------
 
     private void publishStatusIfActive() {
-        if (activity != Activity.OFF) publishStatus();
+        if (activity == Activity.OFF) return;
+        synchronized (lock) {
+            if (activity == Activity.RUNNING && hostnameChanged()) {
+                logger.info("The hostname changed: VIO starts over under " + feed().getPath());
+                setActivity(Activity.RUNNING);
+            }
+        }
+        publishStatus();
+        var l = log;
+        if (l != null) l.rotate();
     }
 
     public void publishStatus() {
-        DataChangeService.getInstance().publishEvent(OutgoingUIEvent.wrappedOf("vio", status()));
+        Map<String, Object> status;
+        synchronized (lock) {
+            status = status();
+            if (diagnostics != null) {
+                diagnostics.status(status, droppedPairs, timeSyncOffset() != Long.MIN_VALUE);
+            }
+        }
+        DataChangeService.getInstance().publishEvent(OutgoingUIEvent.wrappedOf("vio", status));
     }
 
     /** The live state, as the web UI shows it. */

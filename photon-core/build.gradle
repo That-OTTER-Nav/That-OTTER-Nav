@@ -67,6 +67,8 @@ dependencies {
         transitive = false
     }
 
+    // What robot code uses, to test what we send it (VioNetworkTest)
+    testImplementation project(':photon-lib')
     testImplementation group: 'org.junit-pioneer' , name: 'junit-pioneer', version: '2.2.0'
 }
 

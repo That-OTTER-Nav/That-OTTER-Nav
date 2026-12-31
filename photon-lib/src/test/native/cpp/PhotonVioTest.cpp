@@ -51,14 +51,17 @@ class PhotonVioTest : public ::testing::Test {
                                           .keepDuplicates = true};
 
   nt::NetworkTableInstance inst = nt::NetworkTableInstance::Create();
-  photon::PhotonVio vio{inst};
+  photon::PhotonVio vio{photon::PhotonVio::kDefaultHostname, inst};
 
   // PhotonVision's side
-  std::shared_ptr<nt::NetworkTable> table = inst.GetTable("/photonvision/vio");
+  std::shared_ptr<nt::NetworkTable> table =
+      inst.GetTable("/photonvision/vio/thatotternav");
   nt::StructPublisher<frc::Pose3d> pose =
       table->GetStructTopic<frc::Pose3d>("pose").Publish(kAll);
   nt::DoubleArrayPublisher stdDevs =
       table->GetDoubleArrayTopic("stdDevs").Publish(kAll);
+  nt::DoubleArrayPublisher stdDevs3d =
+      table->GetDoubleArrayTopic("stdDevs3d").Publish(kAll);
   nt::StructPublisher<frc::Translation3d> velocity =
       table->GetStructTopic<frc::Translation3d>("velocity").Publish(kAll);
   nt::BooleanPublisher onField =
@@ -69,6 +72,7 @@ class PhotonVioTest : public ::testing::Test {
 
   void SendRest(int64_t micros, double x, bool isOnField) {
     stdDevs.Set(std::vector{0.1 * x, 0.2, 0.03}, micros);
+    stdDevs3d.Set(std::vector{0.1 * x, 0.2, 0.3, 0.01, 0.05, 0.03}, micros);
     velocity.Set({units::meter_t{x}, 0_m, -1_m}, micros);
     onField.Set(isOnField, micros);
   }
@@ -77,6 +81,17 @@ class PhotonVioTest : public ::testing::Test {
     pose.Set({units::meter_t{x}, 2_m, 0.5_m, {0_rad, 0_rad, 1_rad}}, micros);
   }
 };
+
+TEST_F(PhotonVioTest, CoprocessorsAreToldApartByHostname) {
+  photon::PhotonVio rear{"rear", inst};
+  status.Set("running");
+  EXPECT_EQ(photon::VioStatus::kRunning, vio.GetStatus());
+  EXPECT_EQ(photon::VioStatus::kUnavailable, rear.GetStatus());
+  SendRest(1'000'000, 1, true);
+  SendPose(1'000'000, 1);
+  EXPECT_EQ(0u, rear.GetAllUnreadEstimates().size());
+  EXPECT_EQ(1u, vio.GetAllUnreadEstimates().size());
+}
 
 TEST_F(PhotonVioTest, SendsReadingsInTheWireFormat) {
   auto received =
@@ -120,6 +135,10 @@ TEST_F(PhotonVioTest, PutsEachEstimateTogether) {
     EXPECT_NEAR(0.1 * i, e.stdDevs[0], 1e-12);
     EXPECT_EQ(0.2, e.stdDevs[1]);
     EXPECT_EQ(0.03, e.stdDevs[2]);
+    EXPECT_EQ(0.3, e.stdDevs3d[2]);
+    EXPECT_EQ(0.05, e.stdDevs3d[4]);
+    EXPECT_NEAR(0.1 * i, e.PoseEstimator3dStdDevs()[0], 1e-12);
+    EXPECT_EQ(0.05, e.PoseEstimator3dStdDevs()[3]);
     EXPECT_EQ(i, e.velocity.x.value());
     EXPECT_EQ(-1, e.velocity.z.value());
     EXPECT_EQ(i != 2, e.onField);
@@ -144,6 +163,7 @@ TEST_F(PhotonVioTest, NeverUsesValuesOfAnotherPose) {
   EXPECT_EQ(1u, vio.GetAllUnreadEstimates().size());
   // Not on the field unless said for this very pose
   stdDevs.Set(std::vector{1.0, 1.0, 1.0}, 1'060'000);
+  stdDevs3d.Set(std::vector{1.0, 1.0, 1.0, 1.0, 1.0, 1.0}, 1'060'000);
   velocity.Set({}, 1'060'000);
   SendPose(1'060'000, 3);
   const auto got = vio.GetAllUnreadEstimates();

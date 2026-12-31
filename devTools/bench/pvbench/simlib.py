@@ -212,14 +212,18 @@ def _camera_yaml(K, size, T_BS, rate):
             "distortion_model: radial-tangential\ndistortion_coefficients: [0, 0, 0, 0]\n")
 
 
-def prepare(src, dst, detections=None):
-    """Rectified dataset at DST; with DETECTIONS (a path), also PhotonVision's tags on raw frames."""
+def prepare(src, dst, detections=None, fps=None):
+    """Rectified dataset at DST; with DETECTIONS (a path), also PhotonVision's tags on raw frames.
+    With FPS, only the frames that a camera started with the run at that rate would have taken."""
     from frcsim import videostore
 
     src, dst = Path(src), Path(dst)
     (m0, T0), (m1, T1) = calibration(src)
     K, size, maps, poses = rectify_pair(m0, T0, m1, T1)
     lo, hi = continuous_window(src)
+    t0 = _motion(str(src)).t0 if fps else 0
+    wanted = lambda ns: lo - 1e-6 <= ns * 1e-9 <= hi + 1e-6 and (
+        not fps or abs((k := (ns * 1e-9 - t0) * fps) - round(k)) < 1e-3)
     found = []
     det = None
     if detections:
@@ -235,7 +239,7 @@ def prepare(src, dst, detections=None):
             ok, img = cap.read()
             if not ok:
                 raise RuntimeError(f"{cam}: the video is shorter than data.csv")
-            if not lo - 1e-6 <= int(r[0]) * 1e-9 <= hi + 1e-6:
+            if not wanted(int(r[0])):
                 continue
             g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
             cv2.imwrite(str(out / "data" / r[1].strip()), cv2.remap(g, *maps[c], cv2.INTER_LINEAR),
@@ -243,7 +247,8 @@ def prepare(src, dst, detections=None):
             if det:
                 found.extend((int(r[0]), c, i, *px.ravel()) for i, px in det.detect(g))
         cap.release()
-        _clip_csv(cam / "data.csv", out / "data.csv", lo, hi)
+        rows = [r for r in rows if wanted(int(r[0]))]
+        (out / "data.csv").write_text("\n".join(["#timestamp [ns],filename", *(",".join(r) for r in rows)]) + "\n")
         rate = 1e9 * (len(rows) - 1) / (int(rows[-1][0]) - int(rows[0][0]))
         (out / "sensor.yaml").write_text(_camera_yaml(K, size, poses[c], rate))
     for f in ("field.json", "photonvision.json"):

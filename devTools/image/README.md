@@ -5,7 +5,7 @@ or Bluetooth). The tooling was first built and checked against the Orange Pi 5B 
 from PhotonVision's Orange Pi 5 image, and the findings below that come from the 5B image are
 marked as such: rerun `verify-image.sh` on the Orange Pi 5 base to confirm them.
 
-Builds photonvision-vio's Orange Pi 5 image from PhotonVision's released one, checks it, and
+Builds That OTTER Nav's Orange Pi 5 image from PhotonVision's released one, checks it, and
 smoketests it under QEMU. Everything runs in Docker, from Git Bash or WSL with Docker Desktop, or on
 Linux. No board needed.
 
@@ -14,20 +14,42 @@ Linux. No board needed.
 #    https://github.com/PhotonVision/photon-image-modifier/releases (v2026.1.3: photonvision_opi5.img.xz)
 # 2. The fork's arm64 jar, with the web UI built on the host first (the container has no Node):
 ./gradlew photon-server:buildAndCopyUI
-devTools/testing/linux/run.sh arm64 smoketest          # leaves build/linux-tests/arm64/photonvision-*-linuxarm64.jar
+devTools/testing/linux/run.sh arm64 smoketest          # leaves build/linux-tests/arm64/that-otter-nav-*-linuxarm64.jar
 # 3. Build, verify and smoketest the image:
-devTools/image/build-image.sh build/os-images/photonvision_opi5.img.xz   # -> build/os-images/photonvision-vio_opi5.img.xz
-devTools/image/smoketest.sh build/os-images/photonvision-vio_opi5.img.xz
+devTools/image/build-image.sh build/os-images/photonvision_opi5.img.xz   # -> build/os-images/that-otter-nav_opi5.img.xz
+devTools/image/smoketest.sh build/os-images/that-otter-nav_opi5.img.xz
 ```
 
-Flash the result like any PhotonVision Orange Pi image (balenaEtcher, Raspberry Pi Imager, `dd`).
+Flash the result with Raspberry Pi Imager or `dd`. Then open http://thatotternav.local:5800, or log in with
+`ssh otter@thatotternav.local` and the password `splish-splash`.
 
 | Script | Does |
 |---|---|
-| `build-image.sh` | Copies the base image, loop-mounts its root filesystem in a privileged container, runs `customize-opi5.sh`, then `verify-image.sh` (before and after, so the log shows what changed), and compresses the result. Writes `verify-opi5.txt` beside the image |
+| `build-image.sh` | Copies the base image, loop-mounts its root filesystem in a privileged container, runs `set-identity.sh` and `customize-opi5.sh`, then `verify-image.sh` (before and after, so the log shows what changed), and compresses the result. Writes `verify-opi5.txt` beside the image |
 | `customize-opi5.sh` | File changes only (no chroot, no emulation): the fork's jar and `image-version.json`, radios off |
-| `verify-image.sh` | 25 PASS/FAIL checks: board, PhotonVision service, radios |
+| `set-identity.sh` | Hostname (also in saved settings that come with an image), login and the otter banner (`issue.txt`), without running anything of the image's. The other boards' images in `build.yml` use it too |
+| `verify-image.sh` | PASS/FAIL checks: board, service, hostname, login, banner, radios |
 | `smoketest.sh` | Imports the image's root filesystem as an arm64 container and, under QEMU, runs the image's own Java with `--smoketest --platform=LINUX_RK3588_64` (as upstream CI's `photon-image-runner` does) and asks the image's own `modprobe` what loading each radio driver would do. Fails if any radio module would load or PhotonVision can't read the image metadata |
+
+| `test-boards.sh` | Tests the program on the images of all the boards in `boards.txt`: see below |
+
+## Testing all boards
+
+`test-boards.sh` takes PhotonVision's base images, installs our program on each as `build.yml` does,
+and checks it under ARM emulation, with each board's own system and processor type: the first start's
+names and logins, SSH, the self-test, the program started with the image's own service command, the
+web page, and VIO on a recording. Needs Docker with arm64 emulation, on Linux or WSL. It takes about
+4 minutes per board, three at a time, and only reads the base images.
+
+```bash
+# In a folder of their own: the images named in boards.txt, from the release that build.yml names
+DATASET=<a recording in the EuRoC layout, about 12 s> \
+    devTools/image/test-boards.sh <folder> that-otter-nav-<version>-linuxarm64.jar [board...]
+```
+
+It does not cover what needs the board itself: the kernel and its start-up, cameras, GPU, NPU, lights,
+and speed. Images from elsewhere still have logins of their own: `pi` on Raspberry Pi OS, and
+`orangepi` and `root` on the Orange Pi 6 Plus.
 
 ## What the base image is (measured on the 5B image)
 

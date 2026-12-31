@@ -103,12 +103,23 @@ class VioEstimate:
     """Standard deviations of x (meters), y (meters) and heading (radians), as WPILib's pose
     estimators take them"""
 
+    stdDevs3d: Tuple[float, float, float, float, float, float]
+    """For robot code that uses the whole pose: standard deviations of x, y and z (meters), roll, pitch
+    and yaw (radians). Roll and pitch are about the robot's forward and left directions, taken level."""
+
     velocity: Translation3d
     """The robot's velocity in the pose's frame, in meters per second"""
 
     onField: bool
     """Whether the pose is on the field: true once an AprilTag was seen or a pose from setFieldPose was
     applied. Never give a pose to a field-relative pose estimator when this is false."""
+
+    def poseEstimator3dStdDevs(self) -> Tuple[float, float, float, float]:
+        """The standard deviations as WPILib's 3D pose estimators take them, such as
+        SwerveDrive4PoseEstimator3d: x, y and z (meters), and one angle (radians) for roll, pitch and
+        yaw: the largest of the three."""
+        x, y, z, *angles = self.stdDevs3d
+        return (x, y, z, max(angles))
 
 
 def _take(values: Deque[Any], time: int) -> Optional[Any]:
@@ -122,18 +133,26 @@ def _take(values: Deque[Any], time: int) -> Optional[Any]:
 
 class PhotonVio:
     """Visual-inertial odometry running in PhotonVision: sends it the robot's IMU readings and
-    receives its estimates. Set it up on the VIO page of the web UI."""
+    receives its estimates. Set it up on the VIO page of the web UI.
+
+    With VIO on several coprocessors, create one for each, by its hostname. Send the IMU's readings
+    through only one of them: all coprocessors get them."""
+
+    kDefaultHostname = "thatotternav"
+    """The hostname of a coprocessor that was not renamed"""
 
     kDefaultImuTopic = "/photonvision/vio/imu"
     """The topic PhotonVision reads IMU readings from, unless changed on the VIO page"""
 
     def __init__(
         self,
+        hostname: str = kDefaultHostname,
         instance: Optional[ntcore.NetworkTableInstance] = None,
         imuTopic: str = kDefaultImuTopic,
     ):
         """Constructs a PhotonVio.
 
+        :param hostname: The coprocessor's hostname, as in its network settings.
         :param instance: The NetworkTableInstance to use, by default the default one.
         :param imuTopic: The topic for the IMU readings, as set on the VIO page.
         """
@@ -145,7 +164,9 @@ class PhotonVio:
         )
         self._imuSequence = 0
 
-        table = instance.getTable("photonvision").getSubTable("vio")
+        table = (
+            instance.getTable("photonvision").getSubTable("vio").getSubTable(hostname)
+        )
         everyValue = ntcore.PubSubOptions(
             pollStorage=_QUEUE_LENGTH, periodic=0.01, sendAll=True, keepDuplicates=True
         )
@@ -153,6 +174,9 @@ class PhotonVio:
             Pose3d(), everyValue
         )
         self._stdDevsSubscriber = table.getDoubleArrayTopic("stdDevs").subscribe(
+            [], everyValue
+        )
+        self._stdDevs3dSubscriber = table.getDoubleArrayTopic("stdDevs3d").subscribe(
             [], everyValue
         )
         self._velocitySubscriber = table.getStructTopic(
@@ -175,6 +199,7 @@ class PhotonVio:
 
         # Received, but the pose they belong to has not been
         self._stdDevs: Deque[Any] = deque()
+        self._stdDevs3d: Deque[Any] = deque()
         self._velocities: Deque[Any] = deque()
         self._onFields: Deque[Any] = deque()
 
@@ -269,26 +294,36 @@ class PhotonVio:
         # The pose is sent after the values that belong to it, so read it before them
         poses = self._poseSubscriber.readQueue()
         self._stdDevs.extend(self._stdDevsSubscriber.readQueue())
+        self._stdDevs3d.extend(self._stdDevs3dSubscriber.readQueue())
         self._velocities.extend(self._velocitySubscriber.readQueue())
         self._onFields.extend(self._onFieldSubscriber.readQueue())
 
         ret = []
         for pose in poses:
             stdDevs = _take(self._stdDevs, pose.time)
+            stdDevs3d = _take(self._stdDevs3d, pose.time)
             velocity = _take(self._velocities, pose.time)
             onField = _take(self._onFields, pose.time)
             if stdDevs is None or len(stdDevs) != 3 or velocity is None:
+                continue
+            if stdDevs3d is None or len(stdDevs3d) != 6:
                 continue
             ret.append(
                 VioEstimate(
                     pose.value,
                     pose.time * 1e-6,
                     (stdDevs[0], stdDevs[1], stdDevs[2]),
+                    tuple(stdDevs3d),
                     velocity,
                     bool(onField),
                 )
             )
-        for values in (self._stdDevs, self._velocities, self._onFields):
+        for values in (
+            self._stdDevs,
+            self._stdDevs3d,
+            self._velocities,
+            self._onFields,
+        ):
             while len(values) > _QUEUE_LENGTH:
                 values.popleft()
         return ret

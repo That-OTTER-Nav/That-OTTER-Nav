@@ -6,7 +6,7 @@ fi
 # 1st arg should be the release to download the image template from. The release ought to only have one
 # artifact for a "xz" image.
 
-NEW_JAR=$(realpath $(find . -name photonvision\*-linuxarm64.jar))
+NEW_JAR=$(realpath $(find . -name that-otter-nav\*-linuxarm64.jar))
 echo "Using jar: " $NEW_JAR
 echo "Downloading image from" $1
 sudo apt-get install -y xz-utils

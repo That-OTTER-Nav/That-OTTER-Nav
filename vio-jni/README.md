@@ -55,7 +55,7 @@ In simulated recordings of 30 s with 0.2 px of corner noise and the presets' IMU
 
 ## Robot code
 
-photon-lib's `PhotonVio` sends the IMU's readings and receives the poses, in Java, C++ and Python. It also starts the time synchronization that lets PhotonVision place the readings in time.
+photon-lib's `PhotonVio` sends the IMU's readings and receives the poses, in Java, C++ and Python. Create one for each coprocessor, with its hostname (`thatotternav` if left out), and send the IMU's readings through one of them only. It also starts the time synchronization that lets PhotonVision place the readings in time.
 
 ```java
 private final PhotonVio vio = new PhotonVio();
@@ -141,7 +141,7 @@ C++ has `SetFieldPose` and `IsFieldPoseApplied`, Python `setFieldPose` and `isFi
 
 ### The NetworkTables topics
 
-For robot code that cannot use photon-lib. The IMU's readings go to the raw topic `/photonvision/vio/imu` (it can be changed on the page), published with `sendAll` and `keepDuplicates`. Each value is one or more readings of 44 bytes, little-endian:
+For robot code that cannot use photon-lib. The IMU's readings go to the raw topic `/photonvision/vio/imu` (it can be changed on the page), which all coprocessors share, published with `sendAll` and `keepDuplicates`. Each value is one or more readings of 44 bytes, little-endian:
 
 | Bytes | Type | Meaning |
 |---|---|---|
@@ -154,18 +154,59 @@ For robot code that cannot use photon-lib. The IMU's readings go to the raw topi
 | 36-39 | f32 | yaw (rad) |
 | 40-43 | u32 | 0 |
 
-The starting pose goes to `/photonvision/vio/fieldPose`, a `double[11]`: an id other than 0, the time (microseconds of `RobotController.getFPGATime()`), x, y, z (m), the rotation as a quaternion w, x, y, z, and the standard deviations of position (m) and heading (rad). Send it with the same id until `fieldPoseId` has that id. A new pose needs a new id.
+The starting pose goes to `/photonvision/vio/<hostname>/fieldPose`, a `double[11]`: an id other than 0, the time (microseconds of `RobotController.getFPGATime()`), x, y, z (m), the rotation as a quaternion w, x, y, z, and the standard deviations of position (m) and heading (rad). Send it with the same id until `fieldPoseId` has that id. A new pose needs a new id.
 
-The results are under `/photonvision/vio`. The values of one estimate have the same timestamp, which is when the images were taken; `pose` is sent last.
+The results are under `/photonvision/vio/<hostname>`, with the hostname from the network settings, or the operating system's if the program does not manage the network. After a change of the hostname VIO starts over under the new one. The values of one estimate have the same timestamp, which is when the images were taken; `pose` is sent last.
 
 | Topic | Type | |
 |---|---|---|
 | `pose` | `Pose3d` struct | the robot, on the field if `onField`, else from where it started |
 | `stdDevs` | `double[3]` | x (m), y (m), heading (rad) |
+| `stdDevs3d` | `double[6]` | x, y, z (m), roll, pitch, yaw (rad) |
 | `velocity` | `Translation3d` struct | m/s, in the pose's frame |
 | `onField` | boolean | whether the pose with the same timestamp is on the field. Also set to false, without a pose, when VIO stops or starts over |
 | `fieldPoseId` | integer | the id of the last `fieldPose` that the poses include, 0 if none |
 | `status` | string | `off`, `starting`, `waitingForImu`, `waitingForTag`, `running`, or `error` |
+
+`VioNetworkTest` in photon-core checks these over a real connection: the estimator in the server on one side, `PhotonVio` on the other.
+
+### Diagnostics
+
+Under `/photonvision/vio/<hostname>/diagnostics`, for logs and dashboards. Robot code does not need them to use the pose. Those of a frame have the timestamp of its `pose`:
+
+| Topic | Type | |
+|---|---|---|
+| `features`, `withDepth`, `inliers` | integer | patches followed, those with a distance, and those that agree on the motion |
+| `voLost` | boolean | too little to see: the cameras could not measure the motion |
+| `stationary` | boolean | taken to stand still |
+| `tagsSeen`, `tagsUsed`, `tagOutcome` | integer, integer, string | AprilTags in the last image searched, and what became of them |
+| `mapViews` | integer | views remembered (**Recognize Places**) |
+| `gyroBias`, `accelBias` | `double[3]` | what the IMU reads too much: rad/s, m/s² |
+| `timeOffsetMs`, `timeOffsetSigmaMs` | double | between the images' and the IMU's times, and its uncertainty |
+| `disparityOffsetPx`, `disparitySlopePx`, each with `Sigma`; `disparityPairs` | double; integer | what the stereo calibration is off by, as learned while driving, and from how many views |
+| `tightActive`, `tightResults`, `tightRefused` | boolean, integer, integer | the combined solution of images and IMU, only if it is on |
+| `restarts` | integer | how often it started over: no IMU readings for more than 0.5 s, or the estimator failed |
+| `computeMs`, `latencyMs` | double | time spent on the pair; from taking the images to the result |
+
+These come five times a second:
+
+| Topic | Type | |
+|---|---|---|
+| `activity` | string | `OFF`, `RUNNING`, or the calibration that is running |
+| `warnings` | `string[]` | what the VIO page warns of |
+| `leftFps`, `rightFps`, `pairFps` | double | images of each camera, and pairs of them |
+| `skewMs` | double | average time between the two images of a pair |
+| `imuHz` | double | IMU readings |
+| `droppedPairs` | integer | pairs left out because the estimator was busy, since VIO started |
+| `clockSynchronized` | boolean | whether the robot's clock is known. Without it, IMU times are less exact and `fieldPose` is ignored |
+
+## Logs on the device
+
+While VIO is on, the server writes the topics above, the IMU readings on its own clock (`vio/imu/gyro`, `vio/imu/accel`), the estimator's configuration (`vio/config`) and the time synchronization to a WPILib data log. The files are in `vio_logs`, beside `photonvision_config`; **Download Logs** on the VIO page gives all of them as a zip file.
+
+- NetworkTables topics have the names that WPILib's `DataLogManager` gives them, such as `NT:/photonvision/vio/thatotternav/pose`.
+- An hour takes about 50 MB, measured with 20 pairs and 200 IMU readings a second. A new file begins at 50 MB and whenever VIO is switched on. The oldest are deleted to stay below 200 MB. Nothing is logged with less than 500 MB free.
+- What was written in the last quarter of a second is lost when the power goes.
 
 ## An IMU connected to the device
 
@@ -199,7 +240,7 @@ This prints how far the poses are from the ones the robot got. To try other sett
 In test mode the server plays a recording in the EuRoC layout as two calibrated cameras and an IMU, over and over at its own pace, and sets up the VIO page for it:
 
 ```
-java -jar photonvision-<version>.jar --test-mode --vio-dataset F:/vio-data/euroc/V1_01_easy
+java -jar that-otter-nav-<version>.jar --test-mode --vio-dataset F:/vio-data/euroc/V1_01_easy
 ```
 
 To have the IMU readings come over NetworkTables instead, as from a robot, add `--vio-imu-from-network` and run [benchimu](../devTools/benchimu/README.md) on another computer.

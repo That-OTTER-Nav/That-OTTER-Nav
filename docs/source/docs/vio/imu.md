@@ -1,6 +1,6 @@
 # Setting Up an IMU for VIO
 
-VIO needs the IMU's **raw turning rates and accelerations on all three axes**, at least 100 times a second. Robot code reads them and sends them to PhotonVision over NetworkTables. The heading your IMU computes is not used.
+VIO needs the IMU's **raw turning rates and accelerations on all three axes**, at least 100 times a second. Robot code reads them and sends them to That OTTER Nav over NetworkTables. The heading your IMU computes is not used.
 
 ## Which IMUs Work
 
@@ -138,3 +138,28 @@ Wrong units and axes are the most likely mistakes, and VIO cannot tell you about
 Under **Left Camera on the IMU**, enter the distances from the IMU to the left camera **along the IMU's own axes**, as printed on its case. A centimeter of accuracy is enough to begin with. Leave the angles to the {ref}`IMU calibration <docs/vio/calibration:IMU Calibration>`.
 
 Mount the IMU firmly on the same frame as the cameras. If it is on foam, or on a part that flexes, it does not move the way the cameras do.
+
+## What We Measured: IMUs
+
+**If your robot already has one of these IMUs, use it.** Most came out close together. We simulated each on the same 130 simulated matches, and ran VIO without AprilTags:
+
+| IMU | Median error | 1 run in 10 is worse than |
+|---|---:|---:|
+| ADIS16448 | 6.3 cm | 20 cm |
+| Pigeon 2 | 6.4 cm | 23 cm |
+| Pigeon 3 | 6.4 cm | 20 cm |
+| navX3 | 6.4 cm | 19 cm |
+| SystemCore's built-in IMU | 6.6 cm | 23 cm |
+| ADIS16470 | 6.8 cm | 21 cm |
+| Canandgyro | 7.2 cm | 23 cm |
+| navX2-MXP | 7.9 cm | 21 cm |
+| Pigeon (first version) | 7.9 cm | 30 cm |
+| navX-MXP | 8.5 cm | 31 cm |
+
+- **Read differences of about a centimeter as a tie.** Only the last two stand apart, in their bad runs.
+- **These figures are for comparing IMUs only.** They were made without two corrections that are on by default, {ref}`which about halve the error <docs/vio/setup:What We Measured: Settings>`.
+- **How it is mounted matters more.** An angle VIO does not know about costs more than a lesser IMU: see {ref}`the IMU calibration <docs/vio/calibration:What We Measured: IMU Calibration>`.
+- **A higher rate** does no harm and may help a little: from 100 to 400 readings a second, a Pigeon 2 stayed the same and a Pigeon 3 went from 4.8 to 3.9 cm, on six drives.
+- **Limits:** the IMUs are models made from datasheets and robot logs. We have not run the real ones with VIO.
+
+[How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/BENCHMARKS.md#simulated-frc-matches), and [every IMU's figures](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/benchmarks/simulation_devices.csv)

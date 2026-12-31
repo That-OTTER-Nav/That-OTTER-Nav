@@ -49,6 +49,8 @@ constexpr int kMaxMotions = 4000;
 constexpr int64_t kTrack_ns = 2'000'000'000;
 // A robot moves little in the few frames before the first one remembered
 constexpr int64_t kBeforeTrack_ns = 100'000'000;
+// Without IMU readings for longer than this, there is no pose to give
+constexpr int64_t kImuLost_ns = 500'000'000;
 
 Pose ReadPose(const wpi::json& j, const char* key) {
   const auto v = j.at(key).get<std::vector<double>>();
@@ -146,6 +148,7 @@ struct LiveVio::Impl {
 
   // The first reading the current estimator got
   std::optional<int64_t> first_imu;
+  std::optional<int64_t> last_imu;
 
   // The IMU's readings come from another thread
   mutable std::mutex mutex;
@@ -182,6 +185,23 @@ struct LiveVio::Impl {
     applied_id = 0;
     told_place = false;
     track.clear();
+  }
+
+  // Without readings for this long, the pose is a guess: start over once they
+  // are back
+  void LoseImu() {
+    ++restarts;
+    if (options.vo.disparity_autocal) {
+      // What it learned about the cameras still holds
+      const DisparityCalibrator& d = estimator->vo().disparityCalibrator();
+      if (d.pairs() > 0) {
+        options.vo.disparity_offset = d.error().offset;
+        options.vo.disparity_offset_sigma = d.sigma().x();
+        options.vo.disparity_slope = d.error().slope;
+        options.vo.disparity_slope_sigma = d.sigma().y();
+      }
+    }
+    Build();
   }
 
   // The robot at a time inside the track, or at its closest end
@@ -286,8 +306,7 @@ LiveVio::LiveVio(const std::string& config_json)
   m.options.xfeat_places = j.value("xfeat_places", false);
   m.options.xfeat_model = j.value("xfeat_model", "");
   m.options.background.on = j.value("background", true);
-  m.options.background.cpus =
-      j.value("background_cpus", std::vector<int>{});
+  m.options.background.cpus = j.value("background_cpus", std::vector<int>{});
   if (j.contains("disparity") && !j.at("disparity").is_null()) {
     const wpi::json& d = j.at("disparity");
     VoConfig& vo = m.options.vo;
@@ -368,10 +387,19 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
     readings.swap(m.incoming);
   }
   if (m.vio) {
-    for (const auto& s : readings) m.estimator->AddImu(s);
-    if (!readings.empty()) {
-      m.gyro = readings.back().gyro;
-      if (!m.first_imu) m.first_imu = readings.front().timestamp_ns;
+    for (const auto& s : readings) {
+      if (m.estimator->started() && m.last_imu &&
+          s.timestamp_ns - *m.last_imu > kImuLost_ns) {
+        m.LoseImu();
+      }
+      m.estimator->AddImu(s);
+      m.gyro = s.gyro;
+      m.last_imu = s.timestamp_ns;
+      if (!m.first_imu) m.first_imu = s.timestamp_ns;
+    }
+    if (m.estimator->started() && m.last_imu &&
+        m.estimator->ImageTime(stamp_ns) - *m.last_imu > kImuLost_ns) {
+      m.LoseImu();
     }
   }
   wpi::json out;
@@ -477,6 +505,8 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
       std::vector<double>{p.x(), p.y(), p.z(), q.w(), q.x(), q.y(), q.z()};
   out["stdDevs"] =
       std::vector<double>(flat.std_devs.begin(), flat.std_devs.end());
+  out["stdDevs3d"] =
+      std::vector<double>(flat.std_devs_3d.begin(), flat.std_devs_3d.end());
   out["velocity"] = List(velocity);
   out["features"] = e.vo.features;
   out["withDepth"] = e.vo.with_depth;
@@ -629,24 +659,23 @@ std::string LiveRigCalibration::Solve() const {
     }
     // Sigmas have no sign, and each optical axis lies along a WPILib one
     const Mat3 axes = CameraFromOptical().cwiseAbs();
-    out["stereo"] = {{"leftFromRight", m},
-                     {"rmsPixels", s->rms_px},
-                     {"views", s->views},
-                     {"positionSigma", List(axes * s->position_sigma)},
-                     {"rotationSigmaDeg",
-                      List(axes * s->rotation_sigma * kDeg)}};
+    out["stereo"] = {
+        {"leftFromRight", m},
+        {"rmsPixels", s->rms_px},
+        {"views", s->views},
+        {"positionSigma", List(axes * s->position_sigma)},
+        {"rotationSigmaDeg", List(axes * s->rotation_sigma * kDeg)}};
   }
   if (const auto i = impl_->calibrator.SolveImu()) {
     const Eigen::Quaterniond q(
         Mat3(i->T_imu_left.linear() * CameraFromOptical().transpose()));
-    out["imu"] = {
-        {"position", List(i->T_imu_left.translation())},
-        {"rotation", std::vector<double>{q.w(), q.x(), q.y(), q.z()}},
-        {"positionSigma", List(i->position_sigma)},
-        {"rotationSigmaDeg", List(i->rotation_sigma * kDeg)},
-        {"timeOffsetMs", i->time_offset_s * 1e3},
-        {"timeOffsetSigmaMs", i->time_offset_sigma_s * 1e3},
-        {"views", i->views}};
+    out["imu"] = {{"position", List(i->T_imu_left.translation())},
+                  {"rotation", std::vector<double>{q.w(), q.x(), q.y(), q.z()}},
+                  {"positionSigma", List(i->position_sigma)},
+                  {"rotationSigmaDeg", List(i->rotation_sigma * kDeg)},
+                  {"timeOffsetMs", i->time_offset_s * 1e3},
+                  {"timeOffsetSigmaMs", i->time_offset_sigma_s * 1e3},
+                  {"views", i->views}};
   }
   return out.dump();
 }

@@ -17,9 +17,9 @@ import os
 
 # -- Project information -----------------------------------------------------
 
-project = "PhotonVision"
-copyright = "2024, PhotonVision"
-author = "Banks Troutman, Matt Morley"
+project = "That OTTER Nav"
+copyright = "2026, the PhotonVision and That OTTER Nav contributors"
+author = "the PhotonVision and That OTTER Nav contributors"
 
 # -- Git configuration -----------------------------------------------------
 import subprocess
@@ -65,13 +65,13 @@ extensions = [
 
 # Configure OpenGraph support
 
-# photonvision-vio has no public docs site yet. Read the Docs sets this variable; set it by hand for
+# Read the Docs sets this variable; set it by hand for
 # any other host. Never use docs.photonvision.org, which is the original project's site.
 site_url = os.environ.get("READTHEDOCS_CANONICAL_URL", "")
 
 ogp_site_url = site_url
-ogp_site_name = "PhotonVision VIO Documentation"
-ogp_image = "_static/assets/PhotonVision-Header-onWhite.png"
+ogp_site_name = "That OTTER Nav Documentation"
+ogp_image = "_static/assets/that-otter-nav.png"
 
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
@@ -86,12 +86,12 @@ autosectionlabel_prefix_document = True
 
 # -- Options for HTML output -------------------------------------------------
 
-html_title = "PhotonVision VIO Docs"
+html_title = "That OTTER Nav Docs"
 
 # The theme to use for HTML and HTML Help pages.  See the documentation for
 # a list of builtin themes.
 html_theme = "furo"
-html_favicon = "assets/RoundLogo.png"
+html_favicon = "_static/assets/icon.svg"
 
 # Specify canonical root
 # This tells search engines that this domain is preferred
@@ -115,10 +115,10 @@ pygments_style = "sphinx"
 html_theme_options = {
     "sidebar_hide_name": True,
     "top_of_page_buttons": ["view", "edit"],
-    "source_edit_link": "https://github.com/DCNemesis/photonvision-vio/edit/main/docs/source/{filename}",
-    "source_view_link": "https://github.com/DCNemesis/photonvision-vio/blob/main/docs/source/{filename}",
-    "light_logo": "assets/PhotonVision-Header-onWhite.png",
-    "dark_logo": "assets/PhotonVision-Header-noBG.png",
+    "source_edit_link": "https://github.com/That-OTTER-Nav/That-OTTER-Nav/edit/main/docs/source/{filename}",
+    "source_view_link": "https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/docs/source/{filename}",
+    "light_logo": "assets/that-otter-nav.svg",
+    "dark_logo": "assets/that-otter-nav.svg",
     "light_css_variables": {
         "font-stack": "-apple-system, BlinkMacSystemFont, avenir next, avenir, segoe ui, helvetica neue, helvetica, Ubuntu, roboto, noto, arial, sans-serif;",
         "admonition-font-size": "1rem",
@@ -155,7 +155,7 @@ html_theme_options = {
     "footer_icons": [
         {
             "name": "GitHub",
-            "url": "https://github.com/DCNemesis/photonvision-vio",
+            "url": "https://github.com/That-OTTER-Nav/That-OTTER-Nav",
             "html": """
                 <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 16 16">
                     <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path>

@@ -7,7 +7,7 @@
 thread, at full size, and VIO waits for it. Without tags, no step stands out; matching between the
 left and right image is the largest. The slowest frames are slow because of place recognition.
 
-All times are from a desktop PC. Nothing has been timed on an Orange Pi 5.
+All times are from a desktop PC. None of them is from an Orange Pi 5.
 
 ## Average frame
 

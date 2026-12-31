@@ -1,18 +1,12 @@
-```{image} assets/PhotonVision-Header-onWhite.png
-:alt: PhotonVision VIO
-:class: only-light
+```{image} _static/assets/that-otter-nav.svg
+:alt: That OTTER Nav
 ```
 
-```{image} assets/PhotonVision-Header-noBG.png
-:alt: PhotonVision VIO
-:class: only-dark
-```
+That OTTER Nav is free vision software for the _FIRST_ Robotics Competition. It finds AprilTags and game pieces, and it works out where the robot is on the field from two cameras, an IMU and AprilTags with {ref}`visual-inertial odometry <docs/vio/index:Visual-Inertial Odometry (VIO)>`. It runs on a coprocessor such as the Orange Pi 5.
 
 :::{note}
-This is the documentation of **photonvision-vio**, a separate version of PhotonVision that adds {ref}`visual-inertial odometry <docs/vio/index:Visual-Inertial Odometry (VIO)>`. It is not affiliated with the PhotonVision project. The original is documented at [docs.photonvision.org](https://docs.photonvision.org).
+That OTTER Nav is built on [PhotonVision](https://photonvision.org), and much of this documentation was written by the PhotonVision contributors. It is a separate project, not affiliated with PhotonVision. The original is documented at [docs.photonvision.org](https://docs.photonvision.org).
 :::
-
-PhotonVision is the free, fast, and easy-to-use vision processing solution for the _FIRST_ Robotics Competition. PhotonVision is designed to get vision working on your robot _quickly_, without the significant cost of other similar solutions. PhotonVision supports a variety of COTS hardware, including the Raspberry Pi 3, 4, and 5, the [SnakeEyes Pi hat](https://www.playingwithfusion.com/productview.php?pdid=133), and the Orange Pi 5.
 
 # Content
 
@@ -23,13 +17,13 @@ PhotonVision is the free, fast, and easy-to-use vision processing solution for t
         :link: docs/quick-start/index
         :link-type: doc
 
-        Quick start to using Photonvision.
+        Quick start to using That OTTER Nav.
 
     .. grid-item-card::  Advanced Installation
         :link: docs/advanced-installation/index
         :link-type: doc
 
-        Get started with installing PhotonVision on non-supported hardware.
+        Get started with installing That OTTER Nav on non-supported hardware.
 
 ```
 
@@ -57,7 +51,7 @@ PhotonVision is the free, fast, and easy-to-use vision processing solution for t
         :link: docs/examples/index
         :link-type: doc
 
-        View various step by step guides on how to use data from PhotonVision in your code, along with game-specific examples.
+        View various step by step guides on how to use data from That OTTER Nav in your code, along with game-specific examples.
 
     .. grid-item-card::  Hardware
         :link: docs/hardware/index
@@ -73,21 +67,21 @@ PhotonVision is the free, fast, and easy-to-use vision processing solution for t
         :link: docs/contributing/index
         :link-type: doc
 
-        Interested in helping with PhotonVision? Learn more about how to contribute to our main code base, documentation, and more.
+        Interested in helping with That OTTER Nav? Learn more about how to contribute to our main code base, documentation, and more.
 ```
 
 # Source Code
 
-- [photonvision-vio](https://github.com/DCNemesis/photonvision-vio), this version
-- [PhotonVision](https://github.com/PhotonVision/photonvision), the original project
+- [That OTTER Nav](https://github.com/That-OTTER-Nav/That-OTTER-Nav)
+- [PhotonVision](https://github.com/PhotonVision/photonvision), the project it is built on
 
 # Contact Us
 
-To report a bug in this version or a problem in this documentation, [submit an issue on the photonvision-vio GitHub](https://github.com/DCNemesis/photonvision-vio/issues). Please do not report problems with this version to the PhotonVision developers.
+To report a bug or a problem in this documentation, [submit an issue on our GitHub](https://github.com/That-OTTER-Nav/That-OTTER-Nav/issues). Please do not report problems with That OTTER Nav to the PhotonVision developers.
 
 # License
 
-PhotonVision is licensed under the [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.en.html).
+That OTTER Nav is licensed under the [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.en.html).
 
 ```{toctree}
 :caption: Getting Started
@@ -140,7 +134,7 @@ docs/contributing/index
 ```
 
 ```{toctree}
-:caption: API Documentation
+:caption: PhotonVision's API Documentation
 :hidden: true
 :maxdepth: 1
 

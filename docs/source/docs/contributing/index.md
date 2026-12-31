@@ -1,4 +1,4 @@
-# Contributing to PhotonVision Projects
+# Contributing to That OTTER Nav Projects
 
 ```{toctree}
 guidelines

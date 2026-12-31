@@ -8,7 +8,7 @@ You can access a stream of what the simulated camera sees by going to https://lo
 
 ### Running examples
 
-For instructions on how to run these examples locally, see [Running Examples](https://docs.photonvision.org/en/latest/docs/contributing/building-photon.html#running-examples).
+For instructions on how to run these examples locally, see [Running Examples](../docs/source/docs/contributing/building-photon.md#running-examples).
 
 ---
 
@@ -31,6 +31,12 @@ Extends`aimattarget` to add getting in range of the target.
 - Translate field-relative: WASD
 - Rotate counter/clockwise: Q/E
 - Perform vision alignment: Z
+
+---
+
+### [**`vioadvantagekit`**](vioadvantagekit)
+
+Logs stereo VIO and its diagnostics with AdvantageKit, and replays the log. It has no drivetrain; its README says what to copy.
 
 ---
 

@@ -3,43 +3,23 @@ import subprocess
 
 from setuptools import find_packages, setup
 
+# Our tags start with the year: 2026-R303, 2027.1.0-beta-1
 gitDescribeResult = (
-    subprocess.check_output(["git", "describe", "--tags", "--match=v*", "--always"])
+    subprocess.check_output(["git", "describe", "--tags", "--match=20*", "--always"])
     .decode("utf-8")
     .strip()
 )
 
-m = re.search(
-    r"v([0-9]{4}\.[0-9]{1}\.[0-9]{1})-?((?:beta|alpha|rc)?)-?([0-9\.]*)",
-    gitDescribeResult,
-)
-
-# Extract the first portion of the git describe result
-# which should be PEP440 compliant
-if m:
-    versionString = m.group(0)
-    # Hack -- for strings like v2024.1.1, do NOT add maturity/suffix
-    if len(m.group(2)) > 0:
-        print("using beta group matcher")
-        prefix = m.group(1)
-        maturity = m.group(2)
-        suffix = m.group(3).replace(".", "")
-        versionString = f"{prefix}{maturity}{suffix}"
-    else:
-        split = gitDescribeResult.split("-")
-        if len(split) == 3:
-            year, commits, sha = split
-            # Chop off leading v from "v2024.1.2", and use "post" for commits to main since
-            versionString = f"{year[1:]}post{commits}"
-            print("using dev release " + versionString)
-        else:
-            versionString = gitDescribeResult[1:]
-            print("using full release " + versionString)
-
-
+# On a tag, the tag is the version. pip reads 2026-R303 as 2026.post303.
+# Commits since a tag (2026-R303-3-gf922466) go behind a plus sign, as PEP 440 wants.
+m = re.fullmatch(r"(20.+?)(?:-([0-9]+)-g([0-9a-f]+))?", gitDescribeResult)
+if m and not re.fullmatch(r"[0-9a-f]{7,40}", gitDescribeResult):
+    versionString = m.group(1)
+    if m.group(2):
+        versionString += f"+{m.group(2)}.g{m.group(3)}"
 else:
-    print("Warning, no valid version found")
-    versionString = gitDescribeResult
+    print("Warning, no version tag found")
+    versionString = f"0.0.0+g{gitDescribeResult}"
 
 print(f"Building version {versionString}")
 
@@ -66,7 +46,7 @@ setup(
         "opencv-python;platform_machine!='roborio'",
     ],
     description=descriptionStr,
-    url="https://photonvision.org",
+    url="https://github.com/That-OTTER-Nav/That-OTTER-Nav",
     author="Photonvision Development Team",
     long_description="A Pure-python implementation of PhotonLib",
     long_description_content_type="text/markdown",

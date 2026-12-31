@@ -2,7 +2,7 @@
 
 ## Pi Cameras
 
-If you haven't yet, please refer to {ref}`the Pi CSI Camera Configuration page <docs/camera-specific-configuration/picamconfig:Pi Camera Configuration>` for information on updating {code}`config.txt` for your use case. If you've tried that, and things still aren't working, restart PhotonVision using the restart button in the settings tab, and press tilde (\`) in the web UI once connection is restored. This should show the most recent boot log.
+If you haven't yet, please refer to {ref}`the Pi CSI Camera Configuration page <docs/camera-specific-configuration/picamconfig:Pi Camera Configuration>` for information on updating {code}`config.txt` for your use case. If you've tried that, and things still aren't working, restart That OTTER Nav using the restart button in the settings tab, and press tilde (\`) in the web UI once connection is restored. This should show the most recent boot log.
 
 |                                 | Expected output                                       | Bad                                |
 | ------------------------------- | ----------------------------------------------------- | ---------------------------------- |
@@ -16,7 +16,7 @@ If the camera is not detected, the most likely cause is either a config.txt file
 
 ## USB cameras
 
-USB cameras supported by CSCore require no libcamera driver initialization to work -- however, similar troubleshooting steps apply. Restart PhotonVision using the restart button in the settings tab, and press tilde on your keyboard (\`) when you're in the web UI once connection is restored. We expect to see the following output:
+USB cameras supported by CSCore require no libcamera driver initialization to work -- however, similar troubleshooting steps apply. Restart That OTTER Nav using the restart button in the settings tab, and press tilde on your keyboard (\`) when you're in the web UI once connection is restored. We expect to see the following output:
 
 |                      | Expected output                                       | Bad                                |
 | -------------------- | ----------------------------------------------------- | ---------------------------------- |
@@ -25,10 +25,10 @@ USB cameras supported by CSCore require no libcamera driver initialization to wo
 
 ## Determining detected cameras in Video4Linux (v4l2)
 
-On Linux devices (including Raspberry Pi), PhotonVision uses WPILib's CSCore to interact with video devices, which internally uses Video4Linux (v4l2). CSCore, and therefore Photon, requires that cameras attached have good v4l drivers for proper functionality. These should be built into the Linux kernel, and do not need to be installed manually. Valid picamera setup (from /boot/config.txt) can also be determined using these steps. The list-devices command will show all valid video devices detected, and list-formats the list of "video modes" each camera can be in.
+On Linux devices (including Raspberry Pi), That OTTER Nav uses WPILib's CSCore to interact with video devices, which internally uses Video4Linux (v4l2). CSCore, and therefore Photon, requires that cameras attached have good v4l drivers for proper functionality. These should be built into the Linux kernel, and do not need to be installed manually. Valid picamera setup (from /boot/config.txt) can also be determined using these steps. The list-devices command will show all valid video devices detected, and list-formats the list of "video modes" each camera can be in.
 
 - For picams: edit the config.txt file as described in the {ref}`picam configuration page <docs/camera-specific-configuration/picamconfig:pi camera configuration>`
-- SSH into your Pi: {code}`ssh pi@photonvision.local` and enter the username "pi" & password "raspberry"
+- SSH into your Pi: {code}`ssh otter@thatotternav.local` and enter the password "splish-splash"
 - run {code}`v4l2-ctl --list-devices` and {code}`v4l2-ctl --list-formats`
 
 We expect an output similar to the following. For picameras, note the "unicam" entry with path {code}`platform:3f801000.csi` (if we don't see this, that's bad), and a huge list of valid video formats. USB cameras should show up similarly in the output of these commands.
@@ -39,7 +39,7 @@ We expect an output similar to the following. For picameras, note the "unicam" e
 
         .. code-block::
 
-            pi@photonvision:~ $ v4l2-ctl --list-devices
+            otter@thatotternav:~ $ v4l2-ctl --list-devices
             unicam (platform:3f801000.csi):
                 /dev/video0
                 /dev/media3
@@ -64,7 +64,7 @@ We expect an output similar to the following. For picameras, note the "unicam" e
                 /dev/media0
                 /dev/media1
 
-            pi@photonvision:~ $ v4l2-ctl --list-formats
+            otter@thatotternav:~ $ v4l2-ctl --list-formats
             ioctl: VIDIOC_ENUM_FMT
             Type: Video Capture
 
@@ -82,7 +82,7 @@ We expect an output similar to the following. For picameras, note the "unicam" e
 
         .. code-block::
 
-            pi@photonvision:~ $ v4l2-ctl --list-devices
+            otter@thatotternav:~ $ v4l2-ctl --list-devices
             bcm2835-codec-decode (platform:bcm2835-codec):
                 /dev/video10
                 /dev/video11

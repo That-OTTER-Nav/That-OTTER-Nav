@@ -20,8 +20,8 @@
 #include <cstdint>
 #include <deque>
 #include <future>
-#include <memory>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -59,6 +59,10 @@ struct EstimatorOptions {
   // with the rotation from the filter (so from the gyro). 180: ambiguous tags
   // only. 0: off, ambiguous tags are dropped.
   double tag_gyro_yaw_deg = 180.0;
+  // kVio with tags: solve their corners together with what the filter knows,
+  // in up to this many rounds (TagLocalizer::LocalizeNear). 0: off, the tags'
+  // own pose goes in.
+  int tag_rounds = 3;
   // Look for tags and remembered views on two threads of their own, so that a
   // frame's pose does not wait for them. Each takes the newest frame when it is
   // done with its last one. What it finds is applied to the frame it was found
@@ -274,11 +278,15 @@ class Estimator {
   };
 
   void PropagateImu(int64_t stamp_ns);
+  // The first reading after the last image, if it is here
+  const ImuSample* NextImu() const;
   Step MakeStep(int64_t stamp_ns, const VoFrame& vo);
   bool ShowsMovingStart(int64_t stamp_ns, const VoFrame& vo);
   void UpdateFindingTilt(int64_t stamp_ns);
   void ApplyVo(const Step& step, EstimatorFrame* out);
   Step::Tags FindTags(int64_t stamp_ns, const cv::Mat& raw_left) const;
+  // The field pose to give the filter for this step's tags
+  PoseMeasurement RefineTags(const Step& step) const;
   void ApplyTags(Step* step, EstimatorFrame* out);
   void ApplyMap(Step* step, EstimatorFrame* out);
   void Save(Step* step) const;
@@ -326,6 +334,7 @@ class Estimator {
   std::vector<Preintegration::Step> window_steps_;
   ImuSample last_imu_;
   bool has_imu_ = false;
+  bool imu_gap_ = false;  // since the window was last handed out
   int64_t window_until_ns_ = 0;
   // The motions of the filter and the window joined, without the jumps that
   // tags and remembered views make

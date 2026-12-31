@@ -39,10 +39,13 @@ struct VisionMeasurement {
   double timestamp_s = 0.0;  // robot clock (FPGA / SystemCore time)
   frc::Pose2d pose;
   std::array<double, 3> std_devs{};  // x (m), y (m), heading (rad)
+  // For users of the whole pose: x, y, z (m), roll, pitch, yaw (rad). Roll and
+  // pitch are about the robot's forward and left directions, taken level.
+  std::array<double, 6> std_devs_3d{};
 };
 
 // T_field_body with its covariance (right perturbation, [rot; trans]) to a
-// 2D measurement: x and y in the field frame, and yaw.
+// 2D measurement: x and y in the field frame, and yaw. And all six deviations.
 VisionMeasurement ToVisionMeasurement(double timestamp_s,
                                       const Pose& T_field_body,
                                       const Mat6& covariance);

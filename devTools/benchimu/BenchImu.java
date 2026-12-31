@@ -18,8 +18,8 @@ import org.photonvision.vision.vio.ImuTopic;
  * synchronization, and sends IMU readings as robot code would. See README.md.
  *
  * <pre>
- *   java -cp photonvision-winx64.jar BenchImu.java still [--up x|y|z|-x|-y|-z] [--rate 200]
- *   java -cp photonvision-winx64.jar BenchImu.java recording DIR
+ *   java -cp that-otter-nav-winx64.jar BenchImu.java still [--up x|y|z|-x|-y|-z] [--rate 200]
+ *   java -cp that-otter-nav-winx64.jar BenchImu.java recording DIR
  * </pre>
  */
 public class BenchImu {
@@ -75,10 +75,30 @@ public class BenchImu {
 
     static volatile long sent = 0;
 
+    /** The table of the coprocessor's VIO, which has its hostname. Waits until it is there. */
+    static String feed(String topic) throws InterruptedException {
+        while (true) {
+            for (var t : nt.getTopics("/photonvision/vio/")) {
+                if (t.getName().matches("/photonvision/vio/[^/]+/" + topic) && t.exists()) {
+                    return t.getName().substring(0, t.getName().length() - topic.length());
+                }
+            }
+            Thread.sleep(200);
+        }
+    }
+
     static void report() {
-        var state = nt.getStringTopic("/photonvision/vio/status").subscribe("");
+        String feed;
+        try {
+            System.out.println("Waiting for a coprocessor with VIO on");
+            feed = feed("status");
+            System.out.println("VIO is under " + feed);
+        } catch (InterruptedException e) {
+            return;
+        }
+        var state = nt.getStringTopic(feed + "status").subscribe("");
         var pose =
-                nt.getTopic("/photonvision/vio/pose")
+                nt.getTopic(feed + "pose")
                         .genericSubscribe(PubSubOption.sendAll(true), PubSubOption.pollStorage(1000));
         long lastSent = 0;
         try {
@@ -172,7 +192,8 @@ public class BenchImu {
         }
         System.out.println(times.size() + " IMU readings from " + csv);
         var timeline =
-                nt.getIntegerArrayTopic("/photonvision/vio/playbackTimeline").subscribe(new long[0]);
+                nt.getIntegerArrayTopic(feed("playbackTimeline") + "playbackTimeline")
+                        .subscribe(new long[0]);
         var sender = new Sender();
         long last = Long.MIN_VALUE; // what was sent up to, on the robot's clock
         while (true) {

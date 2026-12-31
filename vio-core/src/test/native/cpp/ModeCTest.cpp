@@ -49,6 +49,27 @@ TEST(VisionMeasurementTest, RotatesThePositionCovarianceIntoTheField) {
   EXPECT_NEAR(m.std_devs[2], 0.05, 1e-12);
 }
 
+TEST(VisionMeasurementTest, GivesAllSixDeviations) {
+  // Facing +y, the nose 0.2 rad down, uncertain about its own three axes
+  const Mat3 heading =
+      Eigen::AngleAxisd(1.5707963267948966, Vec3::UnitZ()).toRotationMatrix();
+  const Mat3 tilt = Eigen::AngleAxisd(0.2, Vec3::UnitY()).toRotationMatrix();
+  Pose T = Pose::Identity();
+  T.linear() = heading * tilt;
+  Mat6 cov = Mat6::Zero();
+  // Written level: roll 0.03, pitch 0.02, yaw 0.01; then as the body sees it
+  const Mat3 level = Vec3(9e-4, 4e-4, 1e-4).asDiagonal();
+  cov.topLeftCorner<3, 3>() = tilt.transpose() * level * tilt;
+  const Mat3 field = Vec3(0.01, 0.04, 0.09).asDiagonal();
+  cov.bottomRightCorner<3, 3>() = T.linear().transpose() * field * T.linear();
+  const VisionMeasurement m = ToVisionMeasurement(1.0, T, cov);
+  const std::array<double, 6> want{0.1, 0.2, 0.3, 0.03, 0.02, 0.01};
+  for (int i = 0; i < 6; ++i) {
+    EXPECT_NEAR(m.std_devs_3d[i], want[i], 1e-9) << i;
+  }
+  EXPECT_NEAR(m.std_devs[2], 0.01, 1e-9);
+}
+
 // Mode c end to end: WPILib's swerve pose estimator, fed wheel odometry with
 // a 5 % distance error, wheel slip and a drifting gyro, plus vision
 // measurements from a VO + AprilTag filter, beats the odometry alone.

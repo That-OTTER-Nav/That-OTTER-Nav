@@ -51,7 +51,7 @@ cameraAutoDetect=1
 Remove the leading `#` character to uncomment the line associated with your camera. Add a `#` in front of other cameras.
 
 :::{warning}
-Leave lines outside the PhotonVision Camera Config block untouched. They are necessary for proper raspberry pi functionality.
+Leave lines outside the OTTER Nav Camera Config block untouched. They are necessary for proper raspberry pi functionality.
 :::
 
 Save the file, close the editor, and eject the drive. The boot configuration should now be ready for your selected camera.

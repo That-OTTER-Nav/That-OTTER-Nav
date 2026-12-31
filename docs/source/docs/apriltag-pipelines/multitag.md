@@ -1,6 +1,6 @@
 # MultiTag Localization
 
-PhotonVision can combine AprilTag detections from multiple simultaneously observed AprilTags from a particular camera with information about where tags are expected to be located on the field to produce a better estimate of where the camera (and therefore robot) is located on the field. PhotonVision can calculate this multi-target result on your coprocessor, reducing CPU usage on your RoboRio. This result is sent over NetworkTables along with other detected targets as part of the `PhotonPipelineResult` provided by PhotonLib.
+That OTTER Nav can combine AprilTag detections from multiple simultaneously observed AprilTags from a particular camera with information about where tags are expected to be located on the field to produce a better estimate of where the camera (and therefore robot) is located on the field. That OTTER Nav can calculate this multi-target result on your coprocessor, reducing CPU usage on your RoboRio. This result is sent over NetworkTables along with other detected targets as part of the `PhotonPipelineResult` provided by PhotonLib.
 
 :::{warning}
 MultiTag requires an accurate field layout JSON to be uploaded! Differences between this layout and the tags' physical location will drive error in the estimated pose output.
@@ -15,7 +15,7 @@ For the 2026 Rebuilt Season, there are two different field layouts. The first is
 Ensure that your camera is calibrated and 3D mode is enabled. Navigate to the Output tab and enable "Do Multi-Target Estimation". This enables MultiTag to use the uploaded field layout JSON to calculate your camera's pose in the field. This 3D transform will be shown as an additional table in the "targets" tab, along with the IDs of AprilTags used to compute this transform.
 
 ```{image} images/multitag-ui.png
-:alt: Multitarget enabled and running in the PhotonVision UI
+:alt: Multitarget enabled and running in the OTTER Nav UI
 :width: 600
 ```
 
@@ -66,7 +66,7 @@ The returned field to camera transform is a transform from the fixed field origi
 
 ## Updating the Field Layout
 
-PhotonVision ships by default with the [2026 welded field layout JSON](https://github.com/wpilibsuite/allwpilib/blob/main/apriltag/src/main/native/resources/edu/wpi/first/apriltag/2026-rebuilt-welded.json). The layout can be inspected by navigating to the settings tab and scrolling down to the "AprilTag Field Layout" card, as shown below.
+That OTTER Nav ships by default with the [2026 welded field layout JSON](https://github.com/wpilibsuite/allwpilib/blob/main/apriltag/src/main/native/resources/edu/wpi/first/apriltag/2026-rebuilt-welded.json). The layout can be inspected by navigating to the settings tab and scrolling down to the "AprilTag Field Layout" card, as shown below.
 
 ```{image} images/field-layout.png
 :alt: The currently saved field layout in the Photon UI
@@ -78,3 +78,27 @@ An updated field layout can be uploaded by navigating to the "Device Control" ca
 :::{note}
 Currently, there is no way to update this layout using PhotonLib, although this feature is under consideration.
 :::
+
+## What We Measured: One Tag or Several
+
+**Trust one tag up to about 4 m, and several tags farther.** Error of the camera's position in simulated drives, with a 70° lens at 1280x800:
+
+| Distance | One tag: median | One tag: 1 in 10 is worse than | Several tags: median | Several tags: 1 in 10 is worse than |
+|---|---:|---:|---:|---:|
+| 0 to 2 m | 0.5 cm | 2 cm | 1.0 cm | 2 cm |
+| 2 to 3 m | 2.0 cm | 4 cm | 1.0 cm | 2 cm |
+| 3 to 4 m | 2.7 cm | 5 cm | 0.9 cm | 3 cm |
+| 4 to 6 m | 5.8 cm | **61 cm** | 0.6 cm | 7 cm |
+| 6 to 9 m | too few | too few | 1.8 cm | 11 cm |
+
+**Tags on different walls help more than tags side by side.** In 6,000 random views of the 2026 field, also simulated:
+
+| Tags in view | Median error | 1 in 20 is worse than |
+|---|---:|---:|
+| Two or more, all on one plane | 4.4 cm | 51 cm |
+| Two, on two planes | 2.4 cm | 17 cm |
+| Three or more, on two planes | 1.2 cm | 8 cm |
+
+**Limits:** the tags are exactly where the layout says. On a real field they are not, and that adds to every figure.
+
+How this was measured: [distance](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/placement/README.md#results), [planes](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/PNP.md#accuracy-apriltags)

@@ -4,7 +4,7 @@ Simple strategies for using vision processor outputs involve using the target's 
 
 ## Knowledge and Equipment Needed
 
-- A Coprocessor running PhotonVision
+- A Coprocessor running That OTTER Nav
 - A Drivetrain with wheels
 - An AprilTag to aim at
 

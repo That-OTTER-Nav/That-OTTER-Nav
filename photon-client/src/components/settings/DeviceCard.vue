@@ -1,5 +1,6 @@
 @ -0,0 +1,565 @@
 <script setup lang="ts">
+import { parseProgramFileName, versionYear } from "@/lib/UpdateUtils";
 import { inject, computed, ref, watch } from "vue";
 import { useStateStore } from "@/stores/StateStore";
 import { useSettingsStore } from "@/stores/settings/GeneralSettingsStore";
@@ -31,17 +32,14 @@ const openOfflineUpdatePrompt = () => {
   offlineUpdate.value.click();
 };
 
-const offlineUpdateRegex = new RegExp("photonvision-((?:dev-)?v[\\w.-]+)-((?:linux|win|mac)\\w+)\\.jar");
-const majorVersionRegex = new RegExp("(?:dev-)?(\\d+)\\.\\d+\\.\\d+");
-
 const offlineUpdateDialog = ref({ show: false, confirmString: "" });
 
 const handleOfflineUpdateRequest = async () => {
   const files = offlineUpdate.value.files;
   if (files.length === 0) return;
 
-  const match = files[0].name.match(offlineUpdateRegex);
-  if (!match) {
+  const programFile = parseProgramFileName(files[0].name);
+  if (!programFile) {
     useStateStore().showSnackbarMessage({
       message: "Selected file does not match expected naming convention.",
       color: "error"
@@ -49,16 +47,12 @@ const handleOfflineUpdateRequest = async () => {
     return;
   }
 
-  const version = match[1] as string;
-  const arch = match[2] as string;
+  const { version, arch } = programFile;
 
   const currentVersion = useSettingsStore().general.imageVersion;
   const currentArch = useSettingsStore().general.wpilibArch;
 
-  const versionMajor = version.match(majorVersionRegex)?.[1];
-  const currentVersionMajor = currentVersion?.match(majorVersionRegex)?.[1];
-
-  const versionMatch = currentVersion ? versionMajor === currentVersionMajor : false;
+  const versionMatch = versionYear(version) === versionYear(currentVersion);
   const dev = version.includes("dev");
 
   if (currentArch && arch !== currentArch) {

@@ -1,7 +1,7 @@
 # devTools/sim (development only)
 
 Simulation that **generates and modifies test and training datasets** for photonvision-vio
-(PLAN.md, Phase 5). It is not part of the Gradle build and is never packaged in a release. Output
+It is not part of the Gradle build and is never packaged in a release. Output
 is a dataset in the [devTools/datasets/FORMAT.md](../datasets/FORMAT.md) layout, written to
 `devTools/datasets/data/sim/` (git-ignored).
 

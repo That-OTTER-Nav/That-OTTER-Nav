@@ -233,6 +233,8 @@ less than half of it is tracked, and counts as worst in the median and percentil
 | Ours (VIO), both corrections off | 0.076 | 0.264 | 1 | 0 |
 | Ours (VO) | 0.099 | 0.649 | 9 | 2 |
 
+"Ours (VO)" ran without Refine Stereo Calibration, so compare it with the rows with both corrections off.
+
 **The other systems** have run only on the first round of 2026-12-25, which had larger errors between
 the cameras and the 27 faulty drives. Compare them with our row of that round only:
 
@@ -317,6 +319,30 @@ Over 0.1 s much of this is the lidar truth's own jitter.
 
 Data: [vector.csv](benchmarks/vector.csv). To repeat it: [vector.py](pvbench/vector.py).
 
+## What the calibrations are worth
+
+The 11 EuRoC flights again, with VIO told different things about the same rig (`python -m pvbench.rigcal`,
+2026-12-31). ATE after SE(3) alignment, one run each. Data: `benchmarks/calibration.csv`.
+
+| What VIO is told | VIO, median (m) | Calibrated is better in | Cameras only, median (m) |
+|---|---:|---:|---:|
+| Both calibrated | 0.077 | | 0.110 |
+| No IMU calibration: taken as square, really 1.7 deg off | 0.130 | 11 of 11 | |
+| No stereo calibration, right camera 0.82 deg off sideways, one way | 0.668 | 11 of 11 | 1.031 |
+| The same, the other way | 0.511 | 11 of 11 | 0.645 |
+| No stereo calibration: taken as parallel, really 0.82 deg off, nearly all up and down | 0.065 | 3 of 11 | 0.080 |
+
+- **Sideways is what counts.** It changes every distance. Up and down, VIO corrects by itself while it
+  runs, so there the calibration gained nothing on this rig. Nobody knows beforehand which way a camera is
+  turned.
+- **The rig is real, the sideways angle is not.** The 1.7 deg and the 0.82 deg are how far this rig is from
+  square and parallel. For the sideways rows the same 0.82 deg was added to the calibration, as if the camera
+  sat that way.
+- **"Calibrated"** is the data set's own stereo calibration, not one made with our page. For the IMU it is
+  the data set's angles made 0.2 deg wrong, because our IMU calibration came within 0.14 to 0.23 deg of them
+  on three of these flights, and within 0.1 ms of the time offset. The distance from the IMU to the camera
+  was given to the centimeter in every row.
+
 ## What is and isn't like-for-like
 
 - **Alignment: like-for-like.** SE(3) without scale, as ORB-SLAM3 uses for everything except pure
@@ -335,7 +361,7 @@ Data: [vector.csv](benchmarks/vector.csv). To repeat it: [vector.py](pvbench/vec
   at 10 times the datasheet values as margin for robot vibration. The handling of ambiguous tags was
   chosen on the four PennCOSYVIO sequences it is reported on, and the tag placement error on two of
   them.
-- **Speed: not compared.** Nothing has been timed on the Orange Pi 5 yet.
+- **Speed: not compared.** No time here is from an Orange Pi 5.
 - **PennCOSYVIO metric.** The dataset's tool weights each pose's error by the time step before it,
   which at a constant frame rate equals our per-pose RMS. The Tango figure is that tool's example
   output, with scale not applied.

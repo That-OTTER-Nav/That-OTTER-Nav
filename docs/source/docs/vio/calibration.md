@@ -63,6 +63,23 @@ A distance the motion did not show is marked as not measured, and keeps the valu
 
 If you are told that left and right are swapped, exchange the two cameras in the setup.
 
+### What We Measured: Stereo Calibration
+
+**Calibrate the pair, even if the cameras look parallel.** With one camera turned sideways by less than a degree, VIO was about seven times worse without the calibration. We ran 11 recorded drone flights (EuRoC) again, telling VIO different things about the same cameras:
+
+| What VIO was told | Cameras and IMU: median error | Cameras only: median error |
+|---|---:|---:|
+| Calibrated | 8 cm | 11 cm |
+| Not calibrated, one camera really 0.8° off **sideways** | 51 to 67 cm | 65 to 103 cm |
+| Not calibrated, one camera really 0.8° off **up or down** | 7 cm | 8 cm |
+
+- **Sideways is what counts,** because it changes every distance VIO measures. The two figures are for a camera turned one way and the other.
+- **A small tilt up or down, or about the viewing direction,** VIO corrects by itself while it runs. Calibrating gained nothing there on this rig, but you cannot know beforehand which way your cameras are off.
+- **Refine Stereo Calibration** was on throughout. It learns small errors that are left, but 0.8° sideways is too much for it.
+- **Limits:** the 0.8° up and down is how these cameras really sit, and the sideways angle was added in the calculation. "Calibrated" is the recordings' own calibration, not one made on this page. We tested no large tilt.
+
+[How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/BENCHMARKS.md#what-the-calibrations-are-worth)
+
 ## IMU Calibration
 
 Skip this if you did the {ref}`Recording <docs/vio/calibration:Recording>` with the IMU: it has found the same.
@@ -91,6 +108,16 @@ The cameras and the IMU have to turn as one. Turn the whole robot, or take off t
 
 If the angles look wrong by 90° or 180°, that may be how your IMU sits: its axes are its own. If they change a lot when you repeat the calibration, check the units and signs of the readings.
 
+### What We Measured: IMU Calibration
+
+**With the IMU 1.7° off square, calibrating cut the error by 41 %,** from 13 to 8 cm in the median. It was better in all 11 of the flights used for the stereo calibration above.
+
+- **How exact this calibration is:** on three of the flights its angles were 0.14 to 0.23° from the recordings' own, and the delay was within 0.1 ms.
+- **The angle matters more than the IMU.** In a test with a simulated Pigeon 2 on eight flights, an IMU turned by 2° without VIO knowing made the error 13 to 107 % larger. {ref}`Different IMUs <docs/vio/imu:What We Measured: IMUs>` differed much less.
+- **Limits:** these are drone flights, not a robot.
+
+[How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/BENCHMARKS.md#what-the-calibrations-are-worth)
+
 ## Level Calibration
 
 VIO has to know which way is up. When it starts at rest, the IMU shows that. When it has to start while the robot drives, for example because the device restarted during a match, the IMU also feels the robot's own acceleration, and VIO can be off by several degrees. This calibration finds out ahead of time and remembers it, also when the device is switched off.
@@ -115,6 +142,24 @@ The result is forgotten when you choose another IMU, or when a new IMU calibrati
 If VIO has to start while the robot drives over a bump, "level" is wrong for that moment. VIO notices the slope from the images within a second or two, and at once if it sees an AprilTag.
 
 Still, let the robot stand while VIO starts whenever you can.
+
+### What We Measured: Level Calibration
+
+**It helps when VIO has to start while the robot moves, and most on a flat floor.** Median error in short clips from simulated 2026 matches that begin in motion, without AprilTags:
+
+| Start | After | Without level calibration | With it |
+|---|---|---:|---:|
+| On the flat | 1 s | 8.2 cm | 3.6 cm |
+| | 3 s | 15.2 cm | 11.5 cm |
+| On a 15° bump | 1 s | 13.7 cm | 11.7 cm |
+| | 3 s | 14.9 cm | 10.9 cm |
+
+- **With AprilTags in view** on a bump it brought no gain, because a tag shows the slope by itself.
+- **When VIO starts at rest** it is not used.
+- **How exact it is:** after standing still in real recordings, "up" was 0.3° off in the median and 1.0° at worst.
+- **Limits:** a calibration carried from one start to the next was tested in simulation only.
+
+[How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/vio-core/PHASE3_STATUS.md#level-calibration)
 
 ## Is It Good?
 

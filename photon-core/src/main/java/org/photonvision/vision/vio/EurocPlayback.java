@@ -20,7 +20,6 @@ package org.photonvision.vision.vio;
 import edu.wpi.first.math.Matrix;
 import edu.wpi.first.math.Nat;
 import edu.wpi.first.math.geometry.Rotation3d;
-import edu.wpi.first.networktables.NetworkTable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,7 +32,6 @@ import java.util.regex.Pattern;
 import org.opencv.core.Size;
 import org.photonvision.common.configuration.CameraConfiguration;
 import org.photonvision.common.configuration.ConfigManager;
-import org.photonvision.common.dataflow.networktables.NetworkTablesManager;
 import org.photonvision.common.logging.LogGroup;
 import org.photonvision.common.logging.Logger;
 import org.photonvision.common.util.TimedTaskManager;
@@ -58,7 +56,7 @@ public final class EurocPlayback {
     /** A break between laps, so that the jump back does not look like motion. */
     private static final long PAUSE_NANOS = 2_000_000_000L;
 
-    /** Under the photonvision/vio table: see {@link #timeline}. */
+    /** In {@link VioManager#feed}: see {@link #timeline}. */
     static final String TIMELINE_TOPIC = "playbackTimeline";
 
     private final Path root;
@@ -229,8 +227,7 @@ public final class EurocPlayback {
      * does (devTools/benchimu). Tells it the timeline.
      */
     public void expectImuFromNetwork() {
-        NetworkTable vio = NetworkTablesManager.getInstance().kRootTable.getSubTable("vio");
-        var publisher = vio.getIntegerArrayTopic(TIMELINE_TOPIC).publish();
+        var publisher = VioManager.feed().getIntegerArrayTopic(TIMELINE_TOPIC).publish();
         TimedTaskManager.getInstance()
                 .addTask(
                         "VioPlaybackTimeline",

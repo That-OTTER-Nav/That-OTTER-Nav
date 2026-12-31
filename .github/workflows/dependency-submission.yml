@@ -10,8 +10,8 @@ permissions:
 
 jobs:
   dependency-submission:
-    # photonvision-vio: needs GitHub's dependency graph, which a private fork doesn't have enabled.
-    if: github.repository == 'PhotonVision/photonvision'
+    # Needs GitHub's dependency graph, which a private repository doesn't have enabled.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
     - name: Checkout sources

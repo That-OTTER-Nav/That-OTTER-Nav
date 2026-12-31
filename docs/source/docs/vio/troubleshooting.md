@@ -6,7 +6,7 @@ Look at the VIO page first. It shows what is wrong as a warning, and the rates b
 
 | Message | What to do |
 |---|---|
-| **The VIO library did not load on this device** | This build of PhotonVision has no VIO for your coprocessor. Install one made for it |
+| **The VIO library did not load on this device** | This build of That OTTER Nav has no VIO for your coprocessor. Install one made for it |
 | **No images from the left (or right) camera** | Check the cable, and that the camera works on the dashboard |
 | **The two cameras' images are never taken within ... ms of each other** | The cameras are not triggered together. Fix that rather than raising the limit: at 3 m/s, 5 ms is already 1.5 cm |
 | **The cameras run at different resolutions** | Set both to the same one |
@@ -22,6 +22,10 @@ Look at the VIO page first. It shows what is wrong as a warning, and the rates b
 
 - **Waiting for the IMU:** no usable readings have arrived. The messages above say why.
 - **Waiting for an AprilTag:** no tag has been accepted yet. Point the left camera at one: VIO looks for tags in its image only. Check the field layout, the tag size, and that the tag is of the 36h11 family. To test without tags, switch **Use AprilTags** off.
+
+## Robot Code Gets Nothing
+
+If the VIO page shows a pose but `getStatus()` stays `UNAVAILABLE`, robot code is listening for another hostname. Compare the one you gave to `PhotonVio` with **Settings → Network**, or look in AdvantageScope which names are under `/photonvision/vio`. {ref}`More about the hostname <docs/vio/robot-code:Using VIO in Robot Code>`
 
 ## The Pose Is Wrong
 
@@ -45,6 +49,25 @@ The **Stereo pairs** rate and the **Compute time** show how well the coprocessor
 - Give the two VIO cameras a cheap pipeline, such as driver mode. Their own pipelines run as well, and VIO looks for tags by itself.
 - Take other cameras off this coprocessor.
 
+## Reading the Logs
+
+While VIO is on, That OTTER Nav logs its poses and diagnostics by itself. Click **Download Logs** on the VIO page, unpack the zip file, and open the newest `.wpilog` file in [AdvantageScope](https://docs.advantagescope.org). Look under `NT:/photonvision/vio/<hostname>`. The `diagnostics` tell you where to look next:
+
+| What the log shows | What it means |
+|---|---|
+| `warnings` is not empty | The same messages as on the VIO page, {ref}`explained above <docs/vio/troubleshooting:Messages on the VIO Page>` |
+| `imuHz` drops to 0 | Robot code stopped sending, or the network failed. After half a second VIO stops giving poses and `status` is `waitingForImu`. It starts over when the readings are back, {ref}`and needs its place on the field again <docs/vio/robot-code:When IMU Readings Stop>` |
+| `leftFps` or `rightFps` drops | The camera or its cable |
+| `pairFps` is lower than both | The images are not taken together. Compare `skewMs` with the page's limit |
+| `droppedPairs` rises, or `latencyMs` is far above `computeMs` | {ref}`It is too slow <docs/vio/troubleshooting:It Is Too Slow>` |
+| `inliers` falls close to 0, or `voLost` is true | The cameras saw too little at that moment |
+| `tagsSeen` is above 0 but `tagsUsed` stays 0 | `tagOutcome` says why. Often the wrong field layout, tag size or **Left Camera on the Robot** |
+| `gyroBias` or `accelBias` keeps growing | IMU units, axes or calibration. Compare with `vio/imu/gyro` and `vio/imu/accel`, which are the readings as they arrived |
+| `disparityOffsetPx` jumps | A camera was knocked. Repeat the stereo calibration |
+| `restarts` rises | The IMU readings stopped for more than half a second (see `imuHz`), or the estimator failed. If it failed, record the problem, as below |
+
+The logs hold no images. The oldest are deleted by themselves.
+
 ## Recording a Problem
 
 A recording lets you, or whoever helps you, replay exactly what the robot saw.
@@ -57,4 +80,4 @@ A recording lets you, or whoever helps you, replay exactly what the robot saw.
 - **It contains images of everything the cameras saw,** people included. Think about that before sharing it.
 - **"Pairs were left out"** means that the device could not save the images fast enough. Lower the frame rate or the resolution.
 
-How to replay a recording is described in [vio-jni/README.md](https://github.com/DCNemesis/photonvision-vio/blob/main/vio-jni/README.md#recording-on-the-robot).
+How to replay a recording is described in [vio-jni/README.md](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/vio-jni/README.md#recording-on-the-robot).

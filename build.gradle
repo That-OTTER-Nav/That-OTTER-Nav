@@ -28,9 +28,12 @@ allprojects {
 ext.localMavenURL = file("$project.buildDir/outputs/maven")
 ext.allOutputsFolder = file("$project.buildDir/outputs")
 
-// PLACEHOLDER: where robot projects will download our PhotonLib from once we have our own release.
-// ".invalid" addresses never exist, so until then nothing can be downloaded or updated from here.
-ext.releaseMavenURL = "https://maven.photonvision-vio.invalid/releases"
+// Where robot projects download our PhotonLib from: the GitHub Pages site of that repository, which
+// build.yml fills on every release (docs/source/docs/contributing/developer-docs/releasing.md).
+ext.releaseMavenURL = "https://that-otter-nav.github.io/that-otter-nav-maven/releases"
+// Not PhotonVision's org.photonvision, so that Gradle never takes one PhotonLib for the other. The Java
+// packages keep their names, so robot code doesn't see this.
+ext.mavenGroup = "io.github.that-otter-nav"
 
 // Configure the version number.
 apply from: "versioningHelper.gradle"

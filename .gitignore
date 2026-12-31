@@ -128,10 +128,12 @@ compile_commands.json
 .gradle/*
 photonvision_config
 vio_recordings
+vio_logs
 bin*/
 build*/
 
 photonlib-java-examples/*/vendordeps/*
+!photonlib-java-examples/vioadvantagekit/vendordeps/AdvantageKit.json
 photonlib-cpp-examples/*/vendordeps/*
 
 */networktables.json
@@ -169,3 +171,6 @@ devTools/bench/results/
 
 # photonvision-vio: devTools/sim build artifacts
 *.egg-info/
+
+# Planning notes, goals and branding notes: kept on this computer only
+/local/

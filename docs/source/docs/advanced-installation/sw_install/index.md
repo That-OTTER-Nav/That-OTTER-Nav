@@ -17,5 +17,4 @@ mac-os
 
 other-coprocessors
 advanced-cmd
-romi
 ```

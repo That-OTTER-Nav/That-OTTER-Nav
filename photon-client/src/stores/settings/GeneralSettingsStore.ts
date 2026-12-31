@@ -85,7 +85,7 @@ export const useSettingsStore = defineStore("settings", {
       canManage: true,
       connectionType: NetworkConnectionType.DHCP,
       staticIp: "",
-      hostname: "photonvision",
+      hostname: "thatotternav",
       runNTServer: false,
       shouldPublishProto: false,
       networkInterfaceNames: [

@@ -32,13 +32,14 @@ import edu.wpi.first.networktables.StringPublisher;
 import edu.wpi.first.networktables.StructPublisher;
 
 /**
- * The estimator's results for robot code, under /photonvision/vio. Every value's NetworkTables
- * timestamp is when the images were taken, so that {@code getAtomic()} gives what
+ * The estimator's results for robot code, under {@link VioManager#feed}. Every value's
+ * NetworkTables timestamp is when the images were taken, so that {@code getAtomic()} gives what
  * PoseEstimator.addVisionMeasurement needs.
  */
 class VioPublisher implements AutoCloseable {
     private final StructPublisher<Pose3d> pose;
     private final DoubleArrayPublisher stdDevs;
+    private final DoubleArrayPublisher stdDevs3d;
     private final StructPublisher<Translation3d> velocity;
     private final BooleanPublisher onField;
     private final IntegerPublisher fieldPoseId;
@@ -56,6 +57,8 @@ class VioPublisher implements AutoCloseable {
         pose = table.getStructTopic("pose", Pose3d.struct).publish(all);
         // x (m), y (m), heading (rad): the order WPILib's pose estimators take
         stdDevs = table.getDoubleArrayTopic("stdDevs").publish(all);
+        // x, y, z (m), roll, pitch, yaw (rad)
+        stdDevs3d = table.getDoubleArrayTopic("stdDevs3d").publish(all);
         // Of the robot's centre, in the pose's frame (m/s)
         velocity = table.getStructTopic("velocity", Translation3d.struct).publish(all);
         onField = table.getBooleanTopic("onField").publish(all);
@@ -77,6 +80,15 @@ class VioPublisher implements AutoCloseable {
         fieldPoseId.set(0);
     }
 
+    /**
+     * A frame without a pose. With its images' time: NetworkTables leaves out what is older than the
+     * last value, which would be the next frames' if this had the time it is now.
+     */
+    void notOnField(long timestampNs) {
+        onField.set(false, timestampNs / 1000);
+        fieldPoseId.set(0);
+    }
+
     void frame(JsonNode f) {
         long micros = f.get("timestampNs").asLong() / 1000;
         var p = f.get("pose");
@@ -84,6 +96,7 @@ class VioPublisher implements AutoCloseable {
         fieldPoseId.set(f.path("fieldPoseId").asLong());
         onField.set(f.path("onField").asBoolean(), micros);
         stdDevs.set(list(f.get("stdDevs")), micros);
+        stdDevs3d.set(list(f.get("stdDevs3d")), micros);
         velocity.set(translation(f.get("velocity")), micros);
         pose.set(
                 new Pose3d(
@@ -101,7 +114,7 @@ class VioPublisher implements AutoCloseable {
         return new Translation3d(v.get(0).asDouble(), v.get(1).asDouble(), v.get(2).asDouble());
     }
 
-    private static double[] list(JsonNode v) {
+    static double[] list(JsonNode v) {
         var out = new double[v.size()];
         for (int i = 0; i < out.length; i++) out[i] = v.get(i).asDouble();
         return out;
@@ -111,6 +124,7 @@ class VioPublisher implements AutoCloseable {
     public void close() {
         pose.close();
         stdDevs.close();
+        stdDevs3d.close();
         velocity.close();
         onField.close();
         fieldPoseId.close();

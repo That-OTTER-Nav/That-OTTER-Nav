@@ -5,7 +5,7 @@ Wi-Fi or Bluetooth). Step 1 was built and checked against the 5B image; the tool
 PhotonVision's Orange Pi 5 image, and the step 1 findings below are from the 5B image until
 `verify-image.sh` is rerun on the Orange Pi 5 base.
 
-See [PLAN.md](../../PLAN.md) Phase 2. Step 4 (the hardware check) is deferred until the board is
+Step 4 (the hardware check) is deferred until the board is
 used.
 
 | Step | Status |

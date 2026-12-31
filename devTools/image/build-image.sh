@@ -5,18 +5,19 @@
 #
 # Takes PhotonVision's Orange Pi 5 release image (built by PhotonVision/photon-image-modifier from
 # Ubuntu 24.04 for Rockchip), swaps in the fork's arm64 jar and turns the radios off
-# (customize-opi5.sh), then checks the result (verify-image.sh). Runs in a privileged Docker
+# (customize-opi5.sh), sets our hostname, login and logon banner (set-identity.sh), then checks the
+# result (verify-image.sh). Runs in a privileged Docker
 # container that loop-mounts the image; works from Git Bash or WSL with Docker Desktop, or Linux.
 #
-# jar defaults to the newest build/linux-tests/arm64/photonvision-*-linuxarm64.jar, which
+# jar defaults to the newest build/linux-tests/arm64/that-otter-nav-*-linuxarm64.jar, which
 #   devTools/testing/linux/run.sh arm64 smoketest
-# builds. Output defaults to build/os-images/photonvision-vio_opi5.img.xz.
+# builds. Output defaults to build/os-images/that-otter-nav_opi5.img.xz.
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 BASE=${1:?usage: build-image.sh <photonvision_opi5.img.xz> [jar] [output.img.xz]}
-JAR=${2:-$(ls -t "$REPO"/build/linux-tests/arm64/photonvision-*-linuxarm64.jar 2> /dev/null | head -1 || true)}
-OUT=${3:-$REPO/build/os-images/photonvision-vio_opi5.img.xz}
+JAR=${2:-$(ls -t "$REPO"/build/linux-tests/arm64/that-otter-nav-*-linuxarm64.jar 2> /dev/null | head -1 || true)}
+OUT=${3:-$REPO/build/os-images/that-otter-nav_opi5.img.xz}
 [ -f "$BASE" ] || { echo "no base image: $BASE" >&2; exit 2; }
 [ -f "$JAR" ] || { echo "no linuxarm64 jar; build one with devTools/testing/linux/run.sh arm64 smoketest" >&2; exit 2; }
 if ! unzip -l "$JAR" 2> /dev/null | grep -c " web/index.html$" > /dev/null; then
@@ -24,7 +25,7 @@ if ! unzip -l "$JAR" 2> /dev/null | grep -c " web/index.html$" > /dev/null; then
     echo "rebuild the jar (devTools/testing/linux/run.sh arm64 smoketest)." >&2
     exit 2
 fi
-VERSION=$(basename "$JAR" | sed -E 's/^photonvision-(.*)-linuxarm64\.jar$/\1/')
+VERSION=$(basename "$JAR" | sed -E 's/^that-otter-nav-(.*)-linuxarm64\.jar$/\1/')
 
 # Before MSYS_NO_PATHCONV: Windows git needs Git Bash to translate the /f/... path.
 COMMIT_SHA=$(git -C "$REPO" rev-parse HEAD 2> /dev/null || echo unknown)
@@ -46,13 +47,17 @@ docker run --rm --privileged -e COMMIT_SHA="$COMMIT_SHA" \
         # The root filesystem is the largest partition.
         start=\$(sfdisk -d \"\$img\" | awk -F'[=,]' '/start=/{gsub(/ /,\"\",\$2); gsub(/ /,\"\",\$4); if (\$4+0 > max) {max=\$4+0; s=\$2}} END{print s}')
         mkdir -p /r && mount -o loop,offset=\$((start * 512)) \"\$img\" /r
-        trap 'umount /r 2> /dev/null || true' EXIT
+        # cloud-init's settings for the first start are on the first partition.
+        boot=\$(sfdisk -d \"\$img\" | awk -F'[=,]' '/start=/{gsub(/ /,\"\",\$2); gsub(/ /,\"\",\$4); print \$2 * 512, \$4 * 512; exit}')
+        mkdir -p /b && mount -o loop,offset=\${boot% *},sizelimit=\${boot#* } \"\$img\" /b
+        trap 'umount /b /r 2> /dev/null || true' EXIT
         echo '== base image, before changes:'
-        bash /tools/verify-image.sh /r | grep FAIL || true
+        bash /tools/verify-image.sh /r '' /b | grep FAIL || true
         bash /tools/customize-opi5.sh /r /jar/$(basename "$JAR") '$VERSION' '$(basename "$BASE")'
+        bash /tools/set-identity.sh /r /b
         echo '== result:'
-        bash /tools/verify-image.sh /r /jar/$(basename "$JAR") | tee /out/verify-opi5.txt
-        umount /r; trap - EXIT
+        bash /tools/verify-image.sh /r /jar/$(basename "$JAR") /b | tee /out/verify-opi5.txt
+        umount /b /r; trap - EXIT
         echo '== compressing'
         rm -f \"\$img.xz\"; xz -T0 -6 \"\$img\"
         ls -la \"\$img.xz\"

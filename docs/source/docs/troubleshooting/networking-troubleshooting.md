@@ -1,6 +1,6 @@
 # Networking Troubleshooting
 
-Before reading further, ensure that you follow all the recommendations {ref}`in our networking section <docs/quick-start/networking:Physical Networking>`. You should follow these guidelines in order for PhotonVision to work properly; other networking setups are not officially supported.
+Before reading further, ensure that you follow all the recommendations {ref}`in our networking section <docs/quick-start/networking:Physical Networking>`. You should follow these guidelines in order for That OTTER Nav to work properly; other networking setups are not officially supported.
 
 ## Checklist
 
@@ -10,13 +10,13 @@ A few issues make up the majority of support requests. Run through this checklis
   - Ethernet straight from a laptop to a coprocessor will not work (most likely), due to the unreliability of link-local connections.
   - Even if there's a switch between your laptop and coprocessor, you'll still want a radio or router in the loop somehow.
   - The FRC radio is the _only_ router we will officially support due to the innumerable variations between routers.
-- (Raspberry Pi, Orange Pi & Limelight only) have you flashed the correct image, and is it [up to date](https://github.com/PhotonVision/photonvision/releases/latest)?
+- (Raspberry Pi, Orange Pi & Limelight only) have you flashed the correct image, and is it [up to date](https://github.com/That-OTTER-Nav/That-OTTER-Nav/releases/latest)?
 - Is your robot code using a **2026** version of WPILib, and is your coprocessor using the most up to date **2026** release?
   - 2022, 2023, 2024, 2025, and 2026 versions of either cannot be mix-and-matched!
-  - Your PhotonVision version can be checked on the settings tab.
+  - Your That OTTER Nav version can be checked on the settings tab.
 - Is your team number correctly set on the settings tab?
 
-### photonvision.local Not Found
+### thatotternav.local Not Found
 
 Use [Angry IP Scanner](https://angryip.org/) and look for an IP that has port 5800 open. Then go to your web browser and do \<IP ADDRESS>:5800.
 
@@ -37,6 +37,6 @@ If all of the above are met and you still have issues, feel free to {ref}`contac
 
 - The WPILib version used by your robot code
 - PhotonLib vendor dependency version
-- PhotonVision version (from the UI)
+- That OTTER Nav version (from the UI)
 - Your settings exported from your coprocessor (if you're able to access it)
 - How your RoboRIO/coprocessor are networked together

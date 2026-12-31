@@ -2,9 +2,9 @@
 @import "@toolwind/anchors";
 
 @theme {
-  --color-primary: #006492;
-  --color-brand-yellow: #ffd842;
-  --color-brand-blue: #39a4d6;
+  --color-primary: #0179b5;
+  --color-brand-yellow: #ffd843;
+  --color-brand-blue: #2ba6e6;
   --font-sans: "Lato", sans-serif;
   --font-heading: "Prompt", sans-serif;
 }

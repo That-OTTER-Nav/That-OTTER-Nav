@@ -29,7 +29,7 @@ public class NetworkConfig {
     public String ntServerAddress = "0";
     public NetworkMode connectionType = NetworkMode.DHCP;
     public String staticIp = "";
-    public String hostname = "photonvision";
+    public String hostname = "thatotternav";
     public boolean runNTServer = false;
     public boolean shouldManage;
     public boolean shouldPublishProto = false;

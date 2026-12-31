@@ -51,12 +51,12 @@ jobs:
       - name: Build and verify the image
         run: bash devTools/image/build-image.sh build/os-images/base_opi5.img.xz
       - name: Smoketest the image (QEMU)
-        run: bash devTools/image/smoketest.sh build/os-images/photonvision-vio_opi5.img.xz
+        run: bash devTools/image/smoketest.sh build/os-images/that-otter-nav_opi5.img.xz
       - uses: actions/upload-artifact@v6
         with:
-          name: photonvision-vio_opi5
+          name: that-otter-nav_opi5
           path: |
-            build/os-images/photonvision-vio_opi5.img.xz
+            build/os-images/that-otter-nav_opi5.img.xz
             build/os-images/verify-opi5.txt
-            build/os-images/smoketest-photonvision-vio_opi5.log
+            build/os-images/smoketest-that-otter-nav_opi5.log
           retention-days: 7

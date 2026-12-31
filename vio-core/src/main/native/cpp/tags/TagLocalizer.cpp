@@ -391,6 +391,77 @@ std::optional<PositionMeasurement> TagLocalizer::LocalizePosition(
   return m;
 }
 
+bool TagLocalizer::Solve(const Pose& T_wb, const std::vector<Vec3>& world,
+                         const std::vector<cv::Point2d>& obs,
+                         const std::vector<int>& ids, double sigma_px,
+                         Vec6* step, Mat6* cov) const {
+  const Pose& T_bc = camera_.T_BS;
+  Eigen::VectorXd r, rp, rm;
+  Residuals(T_wb, T_bc, world, obs, &r);
+  const int m = static_cast<int>(r.size());
+  // Jacobian of the residuals in the body pose's right perturbation
+  Eigen::MatrixXd J(m, 6);
+  constexpr double eps = 1e-6;
+  for (int i = 0; i < 6; ++i) {
+    Vec6 xi = Vec6::Zero();
+    xi[i] = eps;
+    Residuals(T_wb * ExpSE3(xi), T_bc, world, obs, &rp);
+    Residuals(T_wb * ExpSE3(-xi), T_bc, world, obs, &rm);
+    J.col(i) = (rp - rm) / (2 * eps);
+  }
+  const Mat6 JtJ = J.transpose() * J;
+  Eigen::FullPivLU<Mat6> lu(JtJ);
+  if (!lu.isInvertible()) return false;
+  *step = -lu.solve(J.transpose() * r);
+  const double sigma = sigma_px / fx_;
+  *cov = sigma * sigma * lu.inverse();
+  if (options_.tag_sigma_m > 0.0 || options_.tag_sigma_rad > 0.0) {
+    // Each tag's placement error, carried through the least-squares solution
+    const Eigen::MatrixXd solve = lu.inverse() * J.transpose();
+    for (size_t k = 0; k < ids.size(); ++k) {
+      Eigen::MatrixXd Jt(m, 6);
+      for (int i = 0; i < 6; ++i) {
+        Vec6 xi = Vec6::Zero();
+        xi[i] = eps;
+        Residuals(T_wb, T_bc, MoveTag(world, k, tags_.at(ids[k]), xi), obs,
+                  &rp);
+        Residuals(T_wb, T_bc, MoveTag(world, k, tags_.at(ids[k]), -xi), obs,
+                  &rm);
+        Jt.col(i) = (rp - rm) / (2 * eps) *
+                    (i < 3 ? options_.tag_sigma_rad : options_.tag_sigma_m);
+      }
+      const Mat6 A = solve * Jt;
+      *cov += A * A.transpose();
+    }
+  }
+  if (options_.map_sigma_m > 0.0) {
+    // The map's error, in the body frame (the update's translation part)
+    cov->bottomRightCorner<3, 3>() +=
+        Mat3::Identity() * options_.map_sigma_m * options_.map_sigma_m;
+  }
+  *cov = 0.5 * (*cov + cov->transpose()).eval();
+  return step->allFinite() && cov->allFinite();
+}
+
+std::optional<PoseMeasurement> TagLocalizer::LocalizeNear(
+    int64_t timestamp_ns, const std::vector<TagDetection>& detections,
+    const Pose& T_world_body, double sigma_px) const {
+  std::vector<Vec3> world;
+  std::vector<cv::Point2d> px;
+  const std::vector<int> ids = KnownCorners(detections, &world, &px);
+  if (ids.empty()) return std::nullopt;
+  const Pose T_cw = (T_world_body * camera_.T_BS).inverse();
+  for (const Vec3& p : world) {
+    if ((T_cw * p).z() < 0.05) return std::nullopt;
+  }
+  Vec6 step;
+  Mat6 cov;
+  if (!Solve(T_world_body, world, Normalize(px), ids, sigma_px, &step, &cov)) {
+    return std::nullopt;
+  }
+  return PoseMeasurement{timestamp_ns, Rigid(T_world_body * ExpSE3(step)), cov};
+}
+
 TagLocalizer::Result TagLocalizer::Localize(int64_t timestamp_ns,
                                             const cv::Mat& gray) const {
   return Localize(timestamp_ns, Detect(gray));
@@ -463,55 +534,16 @@ TagLocalizer::Result TagLocalizer::Localize(
     res.rejected = "reprojection error";
     return res;
   }
-  // Jacobian of the residuals in the body pose's right perturbation
-  Eigen::MatrixXd J(m, 6);
-  constexpr double eps = 1e-6;
-  for (int i = 0; i < 6; ++i) {
-    Vec6 xi = Vec6::Zero();
-    xi[i] = eps;
-    Eigen::VectorXd rp, rm;
-    Residuals(T_wb * ExpSE3(xi), T_bc, world, obs, &rp);
-    Residuals(T_wb * ExpSE3(-xi), T_bc, world, obs, &rm);
-    J.col(i) = (rp - rm) / (2 * eps);
-  }
   // Corner noise: the floor, or the residual's own spread if larger
   const double dof = std::max(m - 6, 1);
-  const double sigma_px = std::max(options_.corner_sigma_px,
-                                   std::sqrt(r.squaredNorm() / dof) * fx_);
-  const double sigma = sigma_px / fx_;
-  const Mat6 JtJ = J.transpose() * J;
-  Eigen::FullPivLU<Mat6> lu(JtJ);
-  if (!lu.isInvertible()) {
+  res.sigma_px = std::max(options_.corner_sigma_px,
+                          std::sqrt(r.squaredNorm() / dof) * fx_);
+  Vec6 step;
+  Mat6 cov;
+  if (!Solve(T_wb, world, obs, ids, res.sigma_px, &step, &cov)) {
     res.rejected = "degenerate";
     return res;
   }
-  Mat6 cov = sigma * sigma * lu.inverse();
-  if (options_.tag_sigma_m > 0.0 || options_.tag_sigma_rad > 0.0) {
-    // Each tag's placement error, carried through the least-squares solution
-    const Eigen::MatrixXd solve = lu.inverse() * J.transpose();
-    for (size_t k = 0; k < ids.size(); ++k) {
-      Eigen::MatrixXd Jt(m, 6);
-      for (int i = 0; i < 6; ++i) {
-        Vec6 xi = Vec6::Zero();
-        xi[i] = eps;
-        Eigen::VectorXd rp, rm;
-        Residuals(T_wb, T_bc, MoveTag(world, k, tags_.at(ids[k]), xi), obs,
-                  &rp);
-        Residuals(T_wb, T_bc, MoveTag(world, k, tags_.at(ids[k]), -xi), obs,
-                  &rm);
-        Jt.col(i) = (rp - rm) / (2 * eps) *
-                    (i < 3 ? options_.tag_sigma_rad : options_.tag_sigma_m);
-      }
-      const Eigen::Matrix<double, 6, 6> A = solve * Jt;
-      cov += A * A.transpose();
-    }
-  }
-  if (options_.map_sigma_m > 0.0) {
-    // The map's error, in the body frame (the update's translation part)
-    cov.bottomRightCorner<3, 3>() +=
-        Mat3::Identity() * options_.map_sigma_m * options_.map_sigma_m;
-  }
-  cov = 0.5 * (cov + cov.transpose()).eval();
   const Vec3 up = T_wb.linear().transpose() * Vec3::UnitZ();
   res.yaw_sigma = std::sqrt(up.dot(cov.topLeftCorner<3, 3>() * up));
   res.view = Describe(Rigid(T_wb * T_bc), detections);

@@ -7,16 +7,16 @@
 [SSH (Secure Shell)](https://www.mankier.com/1/ssh) is used to securely connect from a local to a remote system (ex. from a laptop to a coprocessor). Unlike other commands on this page, ssh is not Unix specific and can be done on Windows and MacOS from their respective terminals.
 
 :::{note}
-You may see a warning similar to `The authenticity of host 'xxx' can't be established...` or `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!`, in most cases this can be safely ignored if you have confirmed that you are connecting to the correct host over a secure connection, and the fingerprint will change when your operating system is reinstalled or PhotonVision's coprocessor image is re-flashed. This can also occur if you have multiple coprocessors with the same hostname on your network. You can read more about it [here](https://superuser.com/questions/421997/what-is-a-ssh-key-fingerprint-and-how-is-it-generated)
+You may see a warning similar to `The authenticity of host 'xxx' can't be established...` or `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!`, in most cases this can be safely ignored if you have confirmed that you are connecting to the correct host over a secure connection, and the fingerprint will change when your operating system is reinstalled or That OTTER Nav's coprocessor image is re-flashed. This can also occur if you have multiple coprocessors with the same hostname on your network. You can read more about it [here](https://superuser.com/questions/421997/what-is-a-ssh-key-fingerprint-and-how-is-it-generated)
 :::
 
 Example:
 
 ```
-ssh pi@hostname
+ssh otter@hostname
 ```
 
-For PhotonVision, the username will be `pi` and the password will be `raspberry`.
+For That OTTER Nav, the username is `otter` and the password is `splish-splash`.
 
 ### ip
 
@@ -48,7 +48,7 @@ All files under `/opt/photonvision` are owned by the root user. This means that 
 Example:
 
 ```
-scp [file] pi@hostname:/path/to/destination
+scp [file] otter@hostname:/path/to/destination
 ```
 
 ### SFTP
@@ -84,32 +84,32 @@ v4l2-ctl --list-ctrls --device path/to/video_device
 ```
 
 :::{note}
-This command is especially useful in helping to debug when certain camera controls, like exposure, aren't behaving as expected. If you see an error in the logs similar to `WARNING 30: failed to set property [property name] (UsbCameraImpl.cpp:646)`, that means that PhotonVision is trying to use a control that doesn't exist or has a different name on your hardware. If you encounter this issue, please [file an issue](https://github.com/PhotonVision/photonvision/issues) with the necessary logs and output of the `v4l2-ctl --list-ctrls` command.
+This command is especially useful in helping to debug when certain camera controls, like exposure, aren't behaving as expected. If you see an error in the logs similar to `WARNING 30: failed to set property [property name] (UsbCameraImpl.cpp:646)`, that means that That OTTER Nav is trying to use a control that doesn't exist or has a different name on your hardware. If you encounter this issue, please [file an issue](https://github.com/That-OTTER-Nav/That-OTTER-Nav/issues) with the necessary logs and output of the `v4l2-ctl --list-ctrls` command.
 :::
 
 ### systemctl
 
 [systemctl](https://www.mankier.com/1/systemctl) is a command that controls the `systemd` system and service manager.
 
-Start PhotonVision:
+Start That OTTER Nav:
 
 ```
 systemctl start photonvision
 ```
 
-Stop PhotonVision:
+Stop That OTTER Nav:
 
 ```
 systemctl stop photonvision
 ```
 
-Restart PhotonVision:
+Restart That OTTER Nav:
 
 ```
 systemctl restart photonvision
 ```
 
-Check the status of PhotonVision:
+Check the status of That OTTER Nav:
 
 ```
 systemctl status photonvision
@@ -119,13 +119,13 @@ systemctl status photonvision
 
 [journalctl](https://www.mankier.com/1/journalctl) is a command that queries the systemd journal, which is a logging system used by many Linux distributions.
 
-View the PhotonVision logs:
+View the OTTER Nav logs:
 
 ```
 journalctl --output cat -u photonvision
 ```
 
-View the PhotonVision logs in real-time:
+View the OTTER Nav logs in real-time:
 
 ```
 journalctl --output cat -u photonvision -f

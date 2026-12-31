@@ -14,8 +14,8 @@ const devMode = process.env.NODE_ENV === "development";
           <v-icon size="64" color="primary">mdi-web-off</v-icon>
         </v-card-text>
         <v-card-text style="width: 100%; flex-grow: 0; text-align: center">
-          The web interface is in development mode so the documentation page will not load. Please recompile in production
-          mode with the documentation copied over after a full build.
+          The web interface is in development mode so the documentation page will not load. Please recompile in
+          production mode with the documentation copied over after a full build.
         </v-card-text>
       </v-card>
     </div>

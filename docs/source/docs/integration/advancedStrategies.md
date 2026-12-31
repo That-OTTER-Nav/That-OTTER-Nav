@@ -6,11 +6,11 @@ A *pose* is a combination an X/Y coordinate, and an angle describing where the r
 
 WPILib provides a [Pose2d](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/geometry/pose.html) class to describe poses in software.
 
-PhotonVision can supply correcting information to keep estimates of *pose* accurate over a full match.
+That OTTER Nav can supply correcting information to keep estimates of *pose* accurate over a full match.
 
 ## Knowledge and Equipment Needed
 
-- A Coprocessor running PhotonVision
+- A Coprocessor running That OTTER Nav
   \- Accurate camera calibration to support "3D mode" required
 - A Drivetrain with wheels and sensors
   \- Sufficient sensors to measure wheel rotation
@@ -20,7 +20,7 @@ PhotonVision can supply correcting information to keep estimates of *pose* accur
 
 ## Robot Poses from the Camera
 
-When using 3D mode in PhotonVision, an additional step is run to estimate the 3D position of camera, relative to one or more AprilTags.
+When using 3D mode in That OTTER Nav, an additional step is run to estimate the 3D position of camera, relative to one or more AprilTags.
 
 This process does not produce a *unique* solution. There are multiple possible camera positions which might explain the image it observed. Additionally, the camera is rarely mounted in the exact center of a robot.
 

@@ -140,10 +140,32 @@ class Eskf {
     // The accelerometer's own share, on top of noise_inflation: vibration
     // reaches it far more than the gyro
     double accel_inflation = 1.0;
+    // Between readings further apart than stale_after (s), and past the last
+    // one, the robot may have done anything: how fast its turn rate (rad/s^2)
+    // and acceleration (m/s^3) may have moved away from what was read, 1 sigma.
+    // Without this the filter trusts a reading it holds as much as a new one,
+    // and rejects the cameras' motion when that disagrees. 0: off.
+    double stale_after = 0.01;
+    double stale_gyro = 10.0;
+    double stale_accel = 100.0;
     // Field poses: rejected this many times in a row, the filter re-anchors
     // on the next one. VO motions: rejected this many times in a row, the
     // filter recovers (UpdateRelativePose).
     int relocalize_after_rejections = 5;
+    // VO motions, rejected over and over: is the filter's speed wrong, or do
+    // the cameras follow something that moves, such as another robot? A wrong
+    // speed leaves VO's rotation equal to the gyro's (to within this per
+    // motion, rad), and stays wrong by the same amount: to within
+    // recovery_speed (m/s) plus what the IMU may add, recovery_accel (m/s^2).
+    // Only such motions count. If they differ from the filter's speed by more
+    // than the IMU can have added since VO last agreed, it takes four times as
+    // many: a robot passing by is out of view by then. After ten times as many
+    // rejections of any kind it recovers whatever they look like. Off: any
+    // relocalize_after_rejections in a row.
+    bool recovery_check = true;
+    double recovery_rotation = 0.01;
+    double recovery_speed = 0.5;
+    double recovery_accel = 1.0;
     // Stationary updates (UpdateStationary): velocity and turn rate held at
     // zero with these 1-sigma values
     double stationary_velocity_sigma = 0.01;  // m/s
@@ -227,18 +249,22 @@ class Eskf {
   double tiltSigma() const;
   bool initialized() const { return initialized_; }
 
-  // Propagate to one IMU reading (gyro and accel), with the mean of it and the
-  // one before
+  // Propagate to one IMU reading (gyro and accel), on the straight line from
+  // the one before to it
   void Propagate(const ImuSample& sample);
-  // Propagate to a time between IMU samples (a camera frame), holding the
-  // last reading
-  void PropagateTo(int64_t timestamp_ns);
+  // Propagate to a time between IMU samples (a camera frame): on the line to
+  // the `next` reading if that is here, else holding the last one. What was
+  // held is made up for when the next reading comes.
+  void PropagateTo(int64_t timestamp_ns, const ImuSample* next = nullptr);
+  // The reading at a time between two others, on the line between them
+  static ImuSample Between(const ImuSample& a, const ImuSample& b,
+                           int64_t timestamp_ns);
   // The IMU time at which an image with this stamp was taken, by the current
   // estimate of the time offset
   int64_t ImageTime(int64_t stamp_ns) const;
   // Propagate to when the image was taken; the updates that follow are about
   // that image
-  void PropagateToImage(int64_t stamp_ns);
+  void PropagateToImage(int64_t stamp_ns, const ImuSample* next = nullptr);
   double timeOffset() const { return td_; }
   double timeOffsetSigma() const;
 
@@ -249,7 +275,8 @@ class Eskf {
   // lost track of its velocity, attitude or biases (it was coasting on the
   // IMU with nothing to correct them), and every later motion would be
   // rejected too. It recovers instead: velocity and position from this
-  // motion's translation, without the gate. Biases and attitude are kept:
+  // motion's translation, without the gate, unless the motions look like
+  // those of another robot (recovery_check). Biases and attitude are kept:
   // they do not drift while the filter coasts, only the velocity does.
   // Returns kRelocalized then.
   UpdateResult UpdateRelativePose(const Pose& motion, const Mat6& cov);
@@ -291,6 +318,14 @@ class Eskf {
 
  private:
   void Inject(const Eigen::Matrix<double, kN, 1>& dx);
+  // Integrate one gyro and accel value from now until `until_ns`; the
+  // readings are `age` older than stale_after (s)
+  void Step(int64_t until_ns, const Vec3& gyro, const Vec3& accel, double age);
+  // last_sample_ has just come: add what holding the one before it, since
+  // held_from_ns, left out
+  void MakeUp(const ImuSample& last, int64_t held_from_ns);
+  // The noise of a step of dt whose readings are `age` old (s)
+  void AddStaleNoise(double age, double dt, Cov* Q) const;
   void Relocalize(const PoseMeasurement& m);
   // Moving enough for an image to say anything about the time offset
   bool OffsetShows() const;
@@ -310,10 +345,21 @@ class Eskf {
   bool localized_ = false;
   int rejections_ = 0;
   double last_nis_ = 0.0;
+  // Whether to believe the motion just rejected over the filter's own speed.
+  // `speed_error`: VO's minus the filter's, in the world (m/s);
+  // `rotation_error`: between VO's rotation and the gyro's (rad)
+  bool ShouldRecover(const Vec3& speed_error, double rotation_error);
   int relative_rejections_ = 0;
+  // Those of them that agree with each other, and the first of these
+  int consistent_rejections_ = 0;
+  Vec3 first_speed_error_ = Vec3::Zero();
+  int64_t first_rejected_ns_ = 0;
+  int64_t speed_known_ns_ = 0;  // when VO last agreed with the filter
   int64_t clone_timestamp_ns_ = 0;
   int64_t timestamp_ns_ = 0;
   ImuSample last_sample_;
+  // Since when last_sample_ has been held, if it is
+  std::optional<int64_t> held_from_ns_;
   Vec3 rate_ = Vec3::Zero();  // gyro, averaged over kRateFilter
   bool has_sample_ = false;
   // Nominal state: world position, velocity, attitude (R_world_body),

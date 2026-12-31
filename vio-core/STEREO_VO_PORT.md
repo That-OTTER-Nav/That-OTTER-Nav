@@ -1,6 +1,6 @@
-# Stereo_VO port (PLAN.md Phase 3, steps 1–2)
+# Stereo_VO port
 
-What vio-core took from [Tim-HW/Stereo_VO](https://github.com/Tim-HW/Stereo_VO) (MIT, ©2026 Timothée Fréville), what it replaced and what it dropped. Characterized at commit `e536304` (2026-12-22). License: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
+What vio-core took from [Tim-HW/Stereo_VO](https://github.com/Tim-HW/Stereo_VO) (MIT, ©2026 Timothée Fréville), what it replaced and what it dropped. Characterized at commit `e536304` (2026-12-22). License: [THIRD_PARTY_NOTICES.md](../ExternalLicenses/THIRD_PARTY_NOTICES.md).
 
 ## What Stereo_VO is
 

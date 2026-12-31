@@ -23,7 +23,7 @@ In order to get 3D Pose data about AprilTags, you are required to {ref}`calibrat
 This pipeline type is based on detecting objects using a neural network. The object detection pipeline uses a pre-trained model to detect objects in the camera stream.
 
 :::{note}
-This pipeline type is only supported on the Orange Pi 5/5+ coprocessors due to its Neural Processing Unit used by PhotonVision to support running ML-based object detection.
+This pipeline type is only supported on the Orange Pi 5/5+ coprocessors due to its Neural Processing Unit used by That OTTER Nav to support running ML-based object detection.
 :::
 
 ### Driver Mode

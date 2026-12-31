@@ -1,10 +1,10 @@
 # Selecting Hardware
 
 :::{note}
-See the {ref}`quick start guide<docs/quick-start/common-setups:Common Hardware Setups>`, for latest, specific recommendations on hardware to use for PhotonVision.
+See the {ref}`quick start guide<docs/quick-start/common-setups:Common Hardware Setups>`, for latest, specific recommendations on hardware to use for That OTTER Nav.
 :::
 
-In order to use PhotonVision, you need a coprocessor and a camera. This page discusses the specifics of why that hardware is recommended.
+In order to use That OTTER Nav, you need a coprocessor and a camera. This page discusses the specifics of why that hardware is recommended.
 
 ## Choosing a Coprocessor
 
@@ -15,7 +15,7 @@ In order to use PhotonVision, you need a coprocessor and a camera. This page dis
 - CPU: ARM Cortex-A53 (the CPU on Raspberry Pi 3) or better
 - At least 8GB of storage
 - 2GB of RAM
-  - PhotonVision isn't very RAM intensive, but you'll need at least 2GB to run the OS and PhotonVision.
+  - That OTTER Nav isn't very RAM intensive, but you'll need at least 2GB to run the OS and That OTTER Nav.
 - The following IO:
   - At least 1 USB or MIPI-CSI port for the camera
     - Note that we only support using the Raspberry Pi's MIPI-CSI port, other MIPI-CSI ports from other coprocessors will probably not work.
@@ -29,7 +29,7 @@ Vision processing on one camera stream is usually a CPU-bound operation. Some op
 
 Faster CPU's generally result in lower latency, but eventually with diminishing returns. More cores allow for some improvement, especially if multiple camera streams are being processed.
 
-PhotonVision is most commonly tested around Raspbian (Debian-based) operating systems.
+That OTTER Nav is most commonly tested around Raspbian (Debian-based) operating systems.
 
 Other coprocessors can be used but may require some extra work / command line usage in order to get it working properly.
 
@@ -45,7 +45,7 @@ Most single-board computer coprocessors use micro SD cards as their storage medi
 
 Three important considerations include total storage space, read/write speed, and robustness.
 
-PhotonVision is not usually disk-bound, other than during coprocessor boot-up and initial startup. Some disk writing is done at runtime for logging, settings, and saving camera images on command.
+That OTTER Nav is not usually disk-bound, other than during coprocessor boot-up and initial startup. Some disk writing is done at runtime for logging, settings, and saving camera images on command.
 
 Better storage space and read/write speed mostly matter if image capture is used frequently on the field.
 
@@ -54,23 +54,23 @@ Industrial-grade SD cards are recommended for their stability under shock, vibra
 
 ## Choosing a Camera
 
-PhotonVision relies on [CSCore](https://github.com/wpilibsuite/allwpilib/tree/main/cscore) to detect and process cameras, so camera support is determined based off compatibility with CScore along with native support for the camera within your OS (ex. [V4L compatibility](https://en.wikipedia.org/wiki/Video4Linux)).
+That OTTER Nav relies on [CSCore](https://github.com/wpilibsuite/allwpilib/tree/main/cscore) to detect and process cameras, so camera support is determined based off compatibility with CScore along with native support for the camera within your OS (ex. [V4L compatibility](https://en.wikipedia.org/wiki/Video4Linux)).
 
-PhotonVision attempts to support most USB Cameras. Exceptions include:
+That OTTER Nav attempts to support most USB Cameras. Exceptions include:
 
 - All Logitech brand cameras
   - Logitech uses a non-standard driver which is not currently supported
 - Built-in webcams
   - Driver support is too varied. Some may happen to work, but most have been found to be non-functional
 - virtual cameras (OBS, Snapchat camera, etc.)
-  - PhotonVision assumes the camera has real physical hardware to control - these do not expose the minimum number of controls.
+  - That OTTER Nav assumes the camera has real physical hardware to control - these do not expose the minimum number of controls.
 
-Use caution when using multiple identical cameras, as only the physical USB port they are plugged into can differentiate them. PhotonVision provides a "strict matching" setting which can reduce errors related to identical cameras. Arducam has a [tool that allows for identical cameras to be renamed](https://docs.arducam.com/UVC-Camera/Serial-Number-Tool-Guide/) by their physical location or purpose.
+Use caution when using multiple identical cameras, as only the physical USB port they are plugged into can differentiate them. That OTTER Nav provides a "strict matching" setting which can reduce errors related to identical cameras. Arducam has a [tool that allows for identical cameras to be renamed](https://docs.arducam.com/UVC-Camera/Serial-Number-Tool-Guide/) by their physical location or purpose.
 
 
 ### Cameras Attributes
 
-For colored shape detection, any non-fisheye camera supported by PhotonVision will work.
+For colored shape detection, any non-fisheye camera supported by That OTTER Nav will work.
 
 For driver camera, we recommend a USB camera with a fisheye lens, so your driver can see more of the field. Use the minimum acceptable resolution to help keep latency low.
 
@@ -88,9 +88,25 @@ Cameras capable of capturing a good image with very short exposures will also he
 
 ### Using Multiple Cameras
 
-Keeping the target(s) in view of the robot often requires more than one camera. PhotonVision has no hardcoded limit on the number of cameras supported. The limit is usually dependent on CPU (can all frames be processed fast enough?) and USB bandwidth (Can all cameras send their images without overwhelming the bus?).
+Keeping the target(s) in view of the robot often requires more than one camera. That OTTER Nav has no hardcoded limit on the number of cameras supported. The limit is usually dependent on CPU (can all frames be processed fast enough?) and USB bandwidth (Can all cameras send their images without overwhelming the bus?).
 
 Note that cameras are not synchronized together. Frames are captured and processed asynchronously. Robot Code must fuse estimates together. For more information, see {ref}`the programming reference. <docs/programming/index:programming reference>`.
+
+## What We Measured: Hardware for VIO
+
+{ref}`VIO <docs/vio/index:Visual-Inertial Odometry (VIO)>` needs more than a normal pipeline does: two cameras and a fast processor. **We recommend an Orange Pi 5.** Estimated time for each pair of images at 752x480, without looking for AprilTags:
+
+| Coprocessor | Time | |
+|---|---:|---|
+| **Orange Pi 5** | 22 to 29 ms | Its four slower cores are left for tags and the system |
+| **Raspberry Pi 5** | 22 to 29 ms | The same kind of fast cores, but none to spare |
+| **Raspberry Pi 4** | About 50 ms, with fewer features | Not recommended |
+
+These are estimates from desktop timings and general speed scores, not measurements on the boards.
+
+For the cameras, {ref}`about 20 cm apart with lenses of 70 to 100° <docs/vio/setup:What We Measured: Camera Placement>` did best.
+
+[How this was estimated](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/ABLATION.md#hardware)
 
 ## Performance Matrix
 

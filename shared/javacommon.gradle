@@ -9,7 +9,7 @@ java {
 }
 
 def baseArtifactId = nativeName
-def artifactGroupId = 'org.photonvision'
+def artifactGroupId = mavenGroup
 def javaBaseName = "_GROUP_org_photonvision_${baseArtifactId}_ID_${baseArtifactId}-java_CLS"
 
 def outputsFolder = file("$buildDir/outputs")
@@ -99,7 +99,7 @@ publishing {
 
     repositories {
         maven {
-            // photonvision-vio: only ever publish to build/outputs/maven, never to PhotonVision's server
+            // Only build/outputs/maven. build.yml copies it from there to our Maven repository
             url = localMavenURL
         }
     }

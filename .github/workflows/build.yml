@@ -1,9 +1,10 @@
 name: Build
 
 on:
-  # Run on pushes to main and pushed tags, and on pull requests against main, but ignore the docs folder
-  # photonvision-vio: push trigger turned off for now (Actions minutes in a private repo).
-  # Run it from the Actions tab instead.
+  # A pushed version tag makes a release: docs/source/docs/contributing/developer-docs/releasing.md.
+  # Pushes to main don't run this for now (Actions minutes in a private repo); the Actions tab can.
+  push:
+    tags: ['20*']
   workflow_dispatch:
   pull_request:
 
@@ -67,10 +68,11 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: maven-Athena
-      - name: Move to maven local
+      - name: Copy to maven local
+        shell: bash
         run: |
           mkdir -p ~/.m2/repository/
-          mv maven/org ~/.m2/repository/
+          cp -r maven/. ~/.m2/repository/
       - name: Copy vendordeps
         shell: bash
         run: |
@@ -252,8 +254,8 @@ jobs:
       # Generate the JSON and give it the ""standard""" name maven gives it
       - run: |
           ./gradlew photon-lib:generateVendorJson
-          export VERSION=$(git describe --tags --match=v*)
-          mv photon-lib/build/generated/vendordeps/photonlib.json photon-lib/build/generated/vendordeps/photonlib-$(git describe --tags --match=v*).json
+          export VERSION=$(git describe --tags --match=20*)
+          mv photon-lib/build/generated/vendordeps/photonlib.json photon-lib/build/generated/vendordeps/photonlib-$(git describe --tags --match=20*).json
 
       # Upload it here so it shows up in releases
       - uses: actions/upload-artifact@v6
@@ -351,7 +353,7 @@ jobs:
           path: output
           pattern: maven-*
       - run: find .
-      - run: zip -r photonlib-$(git describe --tags --match=v*).zip .
+      - run: zip -r photonlib-$(git describe --tags --match=20*).zip .
         name: ZIP stuff up
         working-directory: output
       - run: ls output
@@ -619,14 +621,14 @@ jobs:
           minimum_free_mb: ${{ matrix.minimum_free_mb }}
           root_location: ${{ matrix.root_location || 'partition=2' }}
           shrink_image: ${{ matrix.shrink_image || 'yes' }}
-          commands: ./scripts/armrunner.sh
+          commands: ./scripts/armrunner.sh ${{ matrix.image_suffix }}
 
       - name: Compress image
         # Compress the standard images
         if: ${{ ! startsWith(matrix.image_suffix, 'rubik') }}
         run: |
           set -ex
-          new_jar=$(realpath $(find . -name photonvision\*-linuxarm64.jar))
+          new_jar=$(realpath $(find . -name that-otter-nav\*-linuxarm64.jar))
           new_image_name=$(basename "${new_jar/.jar/_${{ matrix.image_suffix }}.img}")
           sudo mv ${{ steps.generate_image.outputs.image }} $new_image_name
           sudo xz -T 0 -kv $new_image_name
@@ -637,7 +639,7 @@ jobs:
         if: ${{ startsWith(matrix.image_suffix, 'rubik') }}
         run: |
           set -ex
-          new_jar=$(realpath $(find . -name photonvision\*-linuxarm64.jar))
+          new_jar=$(realpath $(find . -name that-otter-nav\*-linuxarm64.jar))
           tardir=$(basename "${new_jar/.jar/_${{ matrix.image_suffix }}.img}")
           imagedir=$(dirname ${{ steps.generate_image.outputs.image }})
           sudo mkdir --parents ${tardir}
@@ -650,7 +652,7 @@ jobs:
         name: Upload image
         with:
           name: image-${{ matrix.image_suffix }}
-          path: photonvision*.xz
+          path: that-otter-nav*.xz
 
         # This is done after uploading the image to avoid contaminating the image with logs, caches, etc.
       - uses: photonvision/photon-image-runner@HEAD
@@ -672,44 +674,74 @@ jobs:
       - run: ${{!contains(needs.*.result, 'failure')}}
 
   release:
+    name: "Draft release"
     # Require smoketest-native so that if those fail, we don't release broken artifacts
     needs: [build-photonlib-vendorjson, build-image, combine, build-package-linux, build-package-macos, build-package-windows, run-smoketest-native]
-    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.repository == 'PhotonVision/photonvision'
+    if: startsWith(github.ref, 'refs/tags/20') && github.repository == 'That-OTTER-Nav/That-OTTER-Nav'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
-      # Download all fat JARs
       - uses: actions/download-artifact@v7
         with:
           merge-multiple: true
           pattern: jar-*
-      # Download offline photonlib
       - uses: actions/download-artifact@v7
         with:
           merge-multiple: true
-          pattern: photonlib-offline
-      # Download vendor json
-      - uses: actions/download-artifact@v7
-        with:
-          merge-multiple: true
-          pattern: photonlib-vendor-json
-      # Download all images
+          pattern: photonlib-*
       - uses: actions/download-artifact@v7
         with:
           merge-multiple: true
           pattern: image-*
+      - run: find .
+      # A draft: nobody sees it until it is published by hand on the Releases page
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          pre=""
+          case "$GITHUB_REF_NAME" in *-alpha*|*-beta*|*-rc*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft $pre --generate-notes \
+            --title "That OTTER Nav $GITHUB_REF_NAME" \
+            *.xz *linux*.jar *win*.jar photonlib*.json photonlib*.zip
 
-      - run: find
-      # Push to dev release
-      - uses: pyTooling/Actions/releaser@r6
+  publish-maven:
+    name: "Publish PhotonLib to our Maven repository"
+    # The examples are robot projects built with this PhotonLib
+    needs: [build-photonlib-vendorjson, combine, build-examples, release]
+    if: startsWith(github.ref, 'refs/tags/20') && github.repository == 'That-OTTER-Nav/That-OTTER-Nav'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v7
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag: 'Dev'
-          rm: true
-          snapshots: false
-          files: |
-            **/*.xz
-            **/*linux*.jar
-            **/*win*.jar
-            **/photonlib*.json
-            **/photonlib*.zip
-        if: github.event_name == 'push'
+          merge-multiple: true
+          path: output
+          pattern: maven-*
+      - uses: actions/download-artifact@v7
+        with:
+          name: photonlib-vendor-json
+          path: json
+      # Served by GitHub Pages at the address in build.gradle (releaseMavenURL)
+      - uses: actions/checkout@v6
+        with:
+          repository: That-OTTER-Nav/that-otter-nav-maven
+          ssh-key: ${{ secrets.MAVEN_DEPLOY_KEY }}
+          path: maven-repo
+      - name: Copy and push
+        run: |
+          mkdir -p maven-repo/releases
+          cp -r output/maven/. maven-repo/releases/
+          # Teams install this file. Versions such as 2027.1.0-beta-1 get their own, so that
+          # nobody is updated to a beta by accident
+          case "$GITHUB_REF_NAME" in *-alpha*|*-beta*|*-rc*) name=photonlib-beta.json ;; *) name=photonlib.json ;; esac
+          sed "s|/releases/photonlib\.json\"|/releases/$name\"|" json/photonlib-*.json > "maven-repo/releases/$name"
+          touch maven-repo/.nojekyll
+          cd maven-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "PhotonLib $GITHUB_REF_NAME"
+          git push

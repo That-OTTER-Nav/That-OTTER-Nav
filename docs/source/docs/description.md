@@ -1,42 +1,37 @@
-# About PhotonVision
+# About That OTTER Nav
 
 ## Description
 
-PhotonVision is a free, fast, and easy-to-use vision processing solution for the _FIRST_ Robotics Competition. PhotonVision is designed to get vision working on your robot _quickly_, but with lower cost than other solutions.
-Using PhotonVision, teams can go from setting up a camera and coprocessor to detecting and tracking AprilTags and other targets by simply tuning sliders. With an easy to use interface, comprehensive documentation, and a feature rich vendor dependency, no experience is necessary to use PhotonVision. No matter your resources, using PhotonVision is easy compared to its alternatives.
+That OTTER Nav is free, open-source vision software for the _FIRST_ Robotics Competition. It runs on a coprocessor on the robot, and you set it up in a web browser. It does what [PhotonVision](https://photonvision.org), the project it is built on, does: AprilTags, object detection, colored shapes and driver cameras. It adds visual-inertial odometry (VIO), which follows the robot's motion with two cameras and an IMU, also while no AprilTag is in view.
 
-## Advantages
+The name stands for **O**ptical **T**racking and **T**ag-based **E**stimation for **R**eal-time Nav.
 
-PhotonVision has a myriad of advantages over similar solutions, including:
+## What It Does
 
-### Affordable
+### AprilTags
 
-PhotonVision offers a more affordable solution to vision, with costs being from your coprocessor(s) and camera(s). Teams may choose to run multiple cameras from one coprocessor. This makes it a great solution for teams with limited budgets.
+It finds the field's tags and works out where the robot is from them. The default detector is NAPA, which uses less of the processor than PhotonVision's own detector; that one can still be chosen. See {ref}`2D AprilTag tuning <docs/apriltag-pipelines/2D-tracking-tuning:2D AprilTag Tuning / Tracking>`.
 
-### Easy to Use User Interface
+### Visual-Inertial Odometry
 
-The PhotonVision user interface is simple and modular, making things easier for the user. With a simpler interface, you can focus on what matters most, tracking targets, rather than how to use our UI. A major unique quality is that the PhotonVision UI includes an offline copy of our documentation for your ease of access at competitions.
+With two cameras side by side it tracks the robot between tags. Wheel slip does not affect it. See {ref}`VIO <docs/vio/index:Visual-Inertial Odometry (VIO)>`.
 
-### PhotonLib Vendor Dependency
+### Object Detection
 
-The PhotonLib vendor dependency allows you to easily get necessary target data (without having to work directly with NetworkTables) while also providing utility methods to get distance and position on the field. A serialization strategy is used to guarantees data coherency, which is helpful for latency compensation. This helps your team focus less on getting data and more on using it to do cool things.
+It finds game pieces with a neural network on coprocessors that have a supported NPU. This part is PhotonVision's, unchanged.
 
-### User Calibration
+### Calibration
 
-Using PhotonVision allows the user to calibrate for their specific camera, which will get you the best tracking results. This is extremely important as every camera (even if it is the same model) will have it's own quirks and user calibration allows for those to be accounted for.
+Each camera is calibrated in the browser, because even two cameras of the same model differ. Pairs of cameras, and a camera pair with its IMU, are calibrated there too.
 
-### Low Latency, High FPS Processing
+### PhotonLib
 
-PhotonVision exposes specialized hardware on select coprocessors to maximize processing speed. This allows for lower-latency detection of targets to ensure you aren't losing out on any performance.
+The vendor dependency gives robot code the targets, the poses and their exact times, in Java and C++. It keeps PhotonVision's class names, so code written for PhotonVision works, and adds `PhotonVio`.
 
-### Fully Open Source and Active Developer Community
+### Several Cameras
 
-You can find all of our code on [GitHub](https://github.com/PhotonVision), including code for our main program, documentation, vendor dependency (PhotonLib), and more. This helps you see everything working behind the scenes and increases transparency. This also allows users to make pull requests for features that they want to add in to PhotonVision that will be reviewed by the development team. PhotonVision is licensed under the GNU General Public License (GPLv3) which you can learn more about [here](https://www.gnu.org/licenses/quick-guide-gplv3.html).
+One coprocessor can run several cameras, each with its own pipeline.
 
-### Multi-Camera Support
+## Open Source
 
-You can use multiple cameras within PhotonVision, allowing you to see multiple angles without the need to buy multiple coprocessors. This makes vision processing more affordable and simpler for your team.
-
-### Comprehensive Documentation
-
-Using our comprehensive documentation, you will be able to easily start vision processing by following a series of simple steps.
+All code is [on GitHub](https://github.com/That-OTTER-Nav/That-OTTER-Nav) under the [GNU General Public License v3](https://www.gnu.org/licenses/quick-guide-gplv3.html). Pull requests are welcome.
