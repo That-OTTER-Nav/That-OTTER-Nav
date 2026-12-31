@@ -242,8 +242,9 @@ Data: [motion_levers.csv](benchmarks/motion_levers.csv).
 
 ## Hardware
 
-- **Orange Pi 5: the recommendation, with `balanced`.** Design for 20 fps. The average allows 30, but
-  frames that detect corners or start a keyframe (p95) would take an estimated 45-60 ms. Its four
+- **Orange Pi 5: the recommendation, with `balanced`.** At the time of this study we advised 20 fps: the
+  average allowed 30, but frames that detect corners or start a keyframe (p95) would have taken an
+  estimated 45-60 ms. VIO is faster now, and [30 fps looks possible](SPEED.md#estimate-for-the-orange-pi-5-2026-12-31). Its four
   small cores are left for AprilTags and the OS, and Phase 3.9 can use its GPU and RGA.
 - **Raspberry Pi 5: `small`.** The same big cores, but no spare ones, so AprilTags compete with VIO.
 - **N100-class x86 mini PC or Rubik Pi 3: `patch-full` or `klt-full`.** About 1.2-1.5x faster

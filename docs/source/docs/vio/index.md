@@ -13,10 +13,10 @@ VIO is new. It has been tested and benchmarked on an Orange Pi 5, but not on a r
 
 ## What You Need
 
-- **Two identical global-shutter cameras** that take their images at the same moment, fixed side by side on a stiff plate. See {ref}`Mounting the Cameras <docs/vio/setup:Mounting the Cameras>`.
-- **A fast coprocessor.** We use an Orange Pi 5. Plan for about 20 stereo pairs a second at 640x400, an estimate from desktop timings.
-- **A calibration board**, the same as for {ref}`calibrating a single camera <docs/calibration/calibration:Calibrating Your Camera>`.
-- **An IMU with raw gyro and accelerometer readings**, which is optional but recommended. {ref}`Which IMUs work <docs/vio/imu:Which IMUs Work>` lists them.
+- Two identical global-shutter cameras that take their images at the same moment, fixed side by side on a stiff plate. See {ref}`Mounting the Cameras <docs/vio/setup:Mounting the Cameras>`.
+- A fast coprocessor. We use an Orange Pi 5. We expect it to keep up with 30 stereo pairs a second at 640x400. That is an estimate from desktop timings, so check **Compute time** on the VIO page of your own device.
+- A calibration board, the same as for {ref}`calibrating a single camera <docs/calibration/calibration:Calibrating Your Camera>`.
+- An IMU with raw gyro and accelerometer readings. This is optional, but we recommend it. {ref}`Which IMUs work <docs/vio/imu:Which IMUs Work>` lists them.
 
 ## Getting Started
 
@@ -30,10 +30,10 @@ VIO is new. It has been tested and benchmarked on an Orange Pi 5, but not on a r
 
 For every pair of images, That OTTER Nav:
 
-1. **Finds small, distinct patches** in the left image, and finds them again in the right one. The shift between the two gives each patch's distance.
-2. **Finds the same patches in the next pair.** How they moved gives the robot's motion since then.
-3. **Fills in with the IMU.** The IMU carries the estimate from one image to the next, and through moments when the cameras see too little.
-4. **Corrects itself.** AprilTags in the left image place the robot on the field. With **Recognize Places** on, it also corrects drift when it sees a view it has seen before. Both searches run beside the tracking, so the pose does not wait for them: a tag corrects it a moment after the tag came into view.
+1. Finds small, distinct patches in the left image, and finds them again in the right one. The shift between the two gives each patch's distance.
+2. Finds the same patches in the next pair. How they moved gives the robot's motion since then.
+3. Adds the IMU, which carries the estimate from one image to the next, and through moments when the cameras see too little.
+4. Corrects drift. AprilTags in the left image place the robot on the field. With **Recognize Places** on, it does the same when it sees a view it has seen before. Both searches run beside the tracking, so the pose does not wait for them: a tag corrects it a moment after the tag came into view.
 
 Without tags, the pose is measured from where the robot was when VIO started, and errors slowly add up. With tags, the pose is on the field, and every good view of a tag removes drift.
 

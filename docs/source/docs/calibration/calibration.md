@@ -38,7 +38,7 @@ Following the ideas above should help in getting an accurate calibration.
 
 ### 1. Navigate to the calibration section in the UI.
 
-The Cameras tab of the UI houses That OTTER Nav's camera calibration tooling. It assists users with calibrating their cameras, as well as allows them to view previously calibrated resolutions. We support both ChArUco and chessboard calibrations.
+The Camera page of the UI houses That OTTER Nav's camera calibration tooling. It assists users with calibrating their cameras, as well as allows them to view previously calibrated resolutions. We support both ChArUco and chessboard calibrations.
 
 ### 2. Print out the calibration target.
 
@@ -63,16 +63,13 @@ If you have a [calib.io](https://calib.io/) ChArUco Target you will have to ente
 
 Now, we'll capture images of our board from various angles. It's important to check that the board overlay matches the board in your image. The further the overdrawn points are from the true position of the chessboard corners, the less accurate the final calibration will be. We'll want to capture enough images to cover the whole camera's FOV (with a minimum of 12). Once we've got our images, we'll click "Finish calibration" and wait for the calibration process to complete. If all goes well, the mean error and FOVs will be shown in the table on the right. The FOV should be close to the camera's specified FOV (usually found in a datasheet) usually within + or - 10 degrees. The mean error should also be low, usually less than 1 pixel.
 
-```{raw} html
-<video width="85%" controls>
-    <source src="../../_static/assets/calibration_small.mp4" type="video/mp4">
-    Your browser does not support the video tag.
-</video>
+```{image} images/calibrating.png
+:alt: A calibration in progress, with the detected corners drawn on the board and four snapshots taken
 ```
 
 ## What We Measured: Camera Calibration
 
-**Calibrate, and do it with the ChArUco board.** Median position error of {ref}`VIO <docs/vio/index:Visual-Inertial Odometry (VIO)>` on ten simulated drives, with the lens known in different ways:
+Calibrate, and do it with the ChArUco board. Median position error of {ref}`VIO <docs/vio/index:Visual-Inertial Odometry (VIO)>` on ten simulated drives, with the lens known in different ways:
 
 | Lens known from | Cameras only | Cameras and IMU | Also with AprilTags |
 |---|---:|---:|---:|
@@ -80,9 +77,9 @@ Now, we'll capture images of our board from various angles. It's important to ch
 | **A ChArUco calibration**, 25 images | 6 cm | 5 cm | 3 cm |
 | The field of view the seller states | 135 cm | 60 cm | 41 cm |
 
-- **A ChArUco calibration is as good as knowing the lens exactly,** as far as VIO can tell. It was 0.05 to 0.11 pixels off over the whole image, even with a board bent by 1 mm. The seller's figure was 17 to 40 pixels off.
-- **We also tried to learn the lens from driving, without a board.** It often worked, but its worst case was 9 pixels off, against 0.2 with the board. So the board stays.
-- **Limits:** simulated lenses in good light, and only VIO was scored. We have not measured what a calibration is worth to a single camera that looks at tags.
+- A ChArUco calibration is as good as knowing the lens exactly, as far as VIO can tell. It was 0.05 to 0.11 pixels off over the whole image, even with a board bent by 1 mm. The seller's figure was 17 to 40 pixels off.
+- We also tried to learn the lens from driving, without a board. It often worked, but its worst case was 9 pixels off, against 0.2 with the board, so we kept the board.
+- The lenses were simulated, in good light, and only VIO was scored. We have not measured what a calibration is worth to a single camera that looks at tags.
 
 [How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/selfcal/README.md)
 
@@ -91,8 +88,8 @@ Now, we'll capture images of our board from various angles. It's important to ch
 Details about a particular calibration can be viewed by clicking on that resolution in the calibrations tab. This tab allows you to download raw calibration data, upload a previous calibration, and inspect details about calculated camera intrinsic.
 
 ```{image} images/cal-details.png
-:alt: Captured calibration images
-:width: 600
+:alt: The details of a calibration, with the camera's intrinsics and where the board was in each snapshot
+:width: 700
 ```
 
 :::{note}
@@ -100,12 +97,12 @@ More info on what these parameters mean can be found in [OpenCV's docs](https://
 :::
 
 - Fx/Fy: Estimated camera focal length, in pixels
-- Fx/Cy: Estimated camera optical center, in pixels. This should be at about the center of the image
+- Cx/Cy: Estimated camera optical center, in pixels. This should be at about the center of the image
 - Distortion: OpenCV camera model distortion coefficients
 - FOV: calculated using estimated focal length and image size. Useful for gut-checking calibration results
 - Mean Err: Mean reprojection error, or distance between expected and observed chessboard cameras for the full calibration dataset
 
-Below these outputs are the snapshots collected for calibration, along with a per-snapshot mean reprojection error. A snapshot with a larger reprojection error might indicate a bad snapshot, due to effects such as motion blur or misidentified chessboard corners.
+The Observations tab lists the snapshots collected for calibration, along with a per-snapshot mean reprojection error. A snapshot with a larger reprojection error might indicate a bad snapshot, due to effects such as motion blur or misidentified chessboard corners.
 
 Calibration images can also be extracted from the downloaded JSON file using [this Python script](https://raw.githubusercontent.com/That-OTTER-Nav/That-OTTER-Nav/main/devTools/calibrationUtils.py). This script will unpack calibration images, and also generate a VNL file for use [with mrcal](https://mrcal.secretsauce.net/).
 

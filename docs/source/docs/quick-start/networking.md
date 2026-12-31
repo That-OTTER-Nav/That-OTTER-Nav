@@ -33,7 +33,7 @@ That OTTER Nav _STRONGLY_ recommends the usage of a network switch on your robot
 
 ## Network Hostname
 
-If you have more than one, rename each device from the default "thatotternav" to a unique hostname (e.g., "Photon-OrangePi-Left" or "Photon-RPi5-Back"). This helps differentiate multiple coprocessors on your network, making it easier to manage them. Navigate to the settings page and scroll down to the network section. You will find the hostname is set to "thatotternav" by default ("photonvision" on a device updated from PhotonVision), this can only contain letters (A-Z), numeric characters (0-9), and the minus sign (-).
+If you have more than one, rename each device from the default "thatotternav" to a unique hostname (e.g., "otter-front" or "otter-back"). This helps differentiate multiple coprocessors on your network, making it easier to manage them. Navigate to the settings page and scroll down to the network section. You will find the hostname is set to "thatotternav" by default ("photonvision" on a device updated from PhotonVision), this can only contain letters (A-Z), numeric characters (0-9), and the minus sign (-).
 
 ```{image} images/editHostname.png
 :alt: The hostname can be edited in the settings page under the network section.
@@ -48,14 +48,14 @@ Only use a static IP when connected to the **robot radio**, and never when testi
 :::
 
 1. Ensure your robot is on and you are connected to the robot network.
-2. Navigate to `thatotternav.local:5800`in your browser.
+2. Navigate to `thatotternav.local:5800` in your browser.
 3. Open the settings tab on the left pane.
 4. Under the Networking section, set your team number.
 5. Change your IP to Static.
 6. Set your coprocessor's IP address to “10.TE.AM.xx”. "xx" should be a unique number not currently used by another device on the robot in the `.6-.19` range. More information on IP format can be found [here](https://docs.wpilib.org/en/stable/docs/networking/networking-introduction/ip-configurations.html#on-the-field-static-configuration).
 7. Click the “Save” button.
 
-Power-cycle your robot and then you will now be access the OTTER Nav dashboard at `10.TE.AM.xx:5800`.
+Power-cycle your robot and then you can open the OTTER Nav dashboard at `10.TE.AM.xx:5800`.
 
 ```{image} images/static.png
 :alt: Correctly set static IP

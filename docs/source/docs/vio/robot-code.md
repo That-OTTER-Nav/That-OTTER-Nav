@@ -66,10 +66,10 @@ VIO's estimates go into WPILib's pose estimator as vision measurements:
                         e.estimatedPose.toPose2d(), e.timestampSeconds, e.stdDevs)
 ```
 
-- **Always check `onField`.** Until VIO has seen a tag, or with AprilTags off, the pose is measured from where VIO started. Giving that to a pose estimator would throw the robot across the field.
-- **Call it once per loop.** It hands out each estimate once, and keeps only the latest 20.
-- **Is the estimator following VIO too closely?** Multiply the standard deviations, by 2 or 3 to begin with. WPILib treats every measurement as independent, but successive VIO poses share their errors.
-- **Using `PhotonPoseEstimator` too?** If VIO uses AprilTags, the same tags then count twice. VIO looks for tags with the left camera, so leave that one out of `PhotonPoseEstimator`, or raise the standard deviations.
+- Always check `onField`. Until VIO has seen a tag, or with AprilTags off, the pose is measured from where VIO started. Giving that to a pose estimator would throw the robot across the field.
+- Call it once per loop. It hands out each estimate once, and keeps only the latest 20.
+- If the estimator follows VIO too closely, multiply the standard deviations, by 2 or 3 to begin with. WPILib treats every measurement as independent, but successive VIO poses share their errors.
+- If you use `PhotonPoseEstimator` too and VIO uses AprilTags, the same tags count twice. VIO looks for tags with the left camera, so leave that one out of `PhotonPoseEstimator`, or raise the standard deviations.
 
 ## What an Estimate Contains
 
@@ -107,10 +107,10 @@ private final PhotonVio front = new PhotonVio("otter-front");
 private final PhotonVio rear = new PhotonVio("otter-rear");
 ```
 
-- **Send the IMU's readings through one of them only.** Both coprocessors listen to the same topic, so sending them through both would give every reading twice.
-- **Call `setFieldPose` and `getStatus` on each.** The two run on their own.
-- **To combine their poses,** see {ref}`Two Coprocessors With VIO <docs/vio/combining-odometry:Two Coprocessors With VIO>`.
-- **Two coprocessors with the same hostname** overwrite each other's poses. That OTTER Nav shows an alert when it notices this.
+- Send the IMU's readings through one of them only. Both coprocessors listen to the same topic, so sending them through both would give every reading twice.
+- Call `setFieldPose` and `getStatus` on each. The two run on their own.
+- To combine their poses, see {ref}`Two Coprocessors With VIO <docs/vio/combining-odometry:Two Coprocessors With VIO>`.
+- Two coprocessors with the same hostname overwrite each other's poses. That OTTER Nav shows an alert when it notices this.
 
 ## Watching the Status
 
@@ -130,16 +130,16 @@ private final PhotonVio rear = new PhotonVio("otter-rear");
 
 VIO bridges short gaps with the cameras. After half a second without readings, for instance because robot code restarted, it stops giving poses, and `getStatus()` returns `WAITING_FOR_IMU`. When the readings are back it starts over:
 
-- **With AprilTags on**, the next tag puts it back on the field.
-- **Without them**, call `setFieldPose` with where the robot is **now**, such as your pose estimator's pose. Its starting pose is no longer right. Until then `onField` is false.
+- With AprilTags on, the next tag puts it back on the field.
+- Without them, call `setFieldPose` with where the robot is **now**, such as your pose estimator's pose. Its starting pose is no longer right. Until then `onField` is false.
 
 ## Logging
 
 That OTTER Nav publishes how VIO is doing next to its poses: frame rates, delays, features, AprilTags, IMU biases and the VIO page's warnings. They are under `/photonvision/vio/<hostname>/diagnostics` and [listed here](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/vio-jni/README.md#diagnostics). Keep them, so that you can find out after a match what went wrong.
 
-- **With WPILib's data logs,** one line logs all of it: `DataLogManager.start()`.
-- **With AdvantageKit,** they have to be inputs, because it does not log other NetworkTables values. The [vioadvantagekit example](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-java-examples/vioadvantagekit) does this in the style of AdvantageKit's vision template. Copy `Vio`, `VioIO` and `VioIOPhotonVio` into your project. You can then replay a log with other limits for accepting poses. This does not run VIO itself again; {ref}`a recording <docs/vio/troubleshooting:Recording a Problem>` does.
-- **Without any robot code,** That OTTER Nav keeps {ref}`logs of its own <docs/vio/troubleshooting:Reading the Logs>`.
+- With WPILib's data logs, one line logs all of it: `DataLogManager.start()`.
+- With AdvantageKit, they have to be inputs, because it does not log other NetworkTables values. The [vioadvantagekit example](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-java-examples/vioadvantagekit) does this in the style of AdvantageKit's vision template. Copy `Vio`, `VioIO` and `VioIOPhotonVio` into your project. You can then replay a log with other limits for accepting poses. This does not run VIO itself again; {ref}`a recording <docs/vio/troubleshooting:Recording a Problem>` does.
+- Without any robot code, That OTTER Nav keeps {ref}`logs of its own <docs/vio/troubleshooting:Reading the Logs>`.
 
 :::{note}
 AdvantageKit's `LoggedRobot` has no `addPeriodic`. Send the IMU's readings from a `Notifier` instead, as the example does.

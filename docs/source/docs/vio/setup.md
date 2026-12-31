@@ -2,16 +2,16 @@
 
 ## Mounting the Cameras
 
-- **Two of the same camera, with a global shutter.** With a rolling shutter each row of the image is taken at a different time, and VIO does not correct for that.
-- **Taken at the same moment.** Use cameras that trigger each other or share a trigger signal. Two ordinary USB cameras each run on their own clock, and will not work well on a moving robot.
-- **Side by side, looking the same way.** About 20 cm apart did best in our {ref}`simulations <docs/vio/setup:What We Measured: Camera Placement>`. We have not tested it on a robot.
-- **On one stiff plate.** If one camera turns by a fraction of a degree, the calibration no longer fits.
-- **Looking at something with detail.** Avoid a view filled by the robot's own bumper or mechanisms: parts that move with the robot look as if the robot were standing still.
-- **Short exposure.** Blur hides the patches VIO follows. Raise the gain rather than the exposure.
+- Use two of the same camera, with a global shutter. With a rolling shutter each row of the image is taken at a different time, and VIO does not correct for that.
+- The two images have to be taken at the same moment, so use cameras that trigger each other or share a trigger signal. Two ordinary USB cameras each run on their own clock, and will not work well on a moving robot.
+- Mount them side by side, looking the same way. About 20 cm apart did best in our {ref}`simulations <docs/vio/setup:What We Measured: Camera Placement>`. We have not tested it on a robot.
+- Put both on one stiff plate. If one camera turns by a fraction of a degree, the calibration no longer fits.
+- Point them at something with detail. Avoid a view filled by the robot's own bumper or mechanisms: parts that move with the robot look as if the robot were standing still.
+- Keep the exposure short, because blur hides the patches VIO follows. Raise the gain rather than the exposure.
 
 ## Preparing the Cameras
 
-On the **Cameras** page and dashboard:
+On the **Camera** page and dashboard:
 
 1. Set both cameras to the same resolution. We suggest about 640x400: VIO compares patches over the whole image, and a larger image costs time without much gain. About 1280x800 sees tags from farther away; VIO then shrinks its own copy of the images (**Video Motion Tracking Dimensions** below).
 2. {ref}`Calibrate each camera by itself <docs/calibration/calibration:Calibrating Your Camera>` at that resolution.
@@ -60,15 +60,15 @@ After the {ref}`calibration <docs/vio/calibration:Calibrating VIO>`, switch on *
 :width: 450
 ```
 
-- **Keep the robot still when VIO starts.** It finds which way is down from the IMU's first 0.2 seconds.
-- **Drive a loop and come back.** The path should close. Then drive straight for a measured distance and compare it.
+- Keep the robot still when VIO starts. It finds which way is down from the IMU's first 0.2 seconds.
+- Drive a loop and come back. The path should close. Then drive straight for a measured distance and compare it.
 - **Start Over** drops everything VIO has learned and starts again from where the robot is.
 
 The switch is saved. After a reboot, VIO starts by itself, so keep the robot still then too.
 
 ## What We Measured: Camera Placement
 
-**Put the cameras about 20 cm apart, level or tilted up to about 10°, with lenses that see 70 to 100° across.** We rendered six simulated drives again with one thing changed at a time. The starting point was 20 cm apart, 50 cm high, 10° up and a 70° lens:
+Put the cameras about 20 cm apart, level or tilted up to about 10°, with lenses that see 70 to 100° across. We rendered six simulated drives again with one thing changed at a time. The starting point was 20 cm apart, 50 cm high, 10° up and a 70° lens:
 
 | Changed to | Cameras and IMU | Also with AprilTags | Cameras only |
 |---|---:|---:|---:|
@@ -82,16 +82,16 @@ The switch is saved. After a reboot, VIO starts by itself, so keep the robot sti
 | Tilted 10° down | no clear difference | no clear difference | no clear difference |
 | 25 or 90 cm high | no clear difference | no clear difference | no clear difference |
 
-- **Without an IMU, choose a wide lens.** With one, it matters little beyond 70°.
-- **Tilted 30° up,** the cameras saw a tag in 36 % of the images instead of 68 %.
-- **Two devices, each with its own cameras:** averaging their poses gave 20 to 30 % less error than one device picked at random, but no less than the better of the two.
-- **Limits:** six short simulated drives. The robot did not block its own view, which it can with wide lenses, low mounts and cameras tilted down. The calibration was equally good in every row, but a wide lens is harder to calibrate, and cameras far apart are harder to hold still.
+- Without an IMU, choose a wide lens. With one, it matters little beyond 70°.
+- With the cameras tilted 30° up, they saw a tag in 36 % of the images instead of 68 %.
+- With two devices, each with its own cameras, averaging their poses gave 20 to 30 % less error than one device picked at random, but no less than the better of the two.
+- These were six short simulated drives. The robot did not block its own view, which it can with wide lenses, low mounts and cameras tilted down. The calibration was equally good in every row, but a wide lens is harder to calibrate, and cameras far apart are harder to hold still.
 
 [How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/placement/README.md)
 
 ## What We Measured: Settings
 
-**The defaults are a good choice.** Only **Tight Camera and IMU Fusion**, which is off by default, improved on them, and only without AprilTags. Median error with the setting off and on:
+The defaults are a good choice. Only **Tight Camera and IMU Fusion**, which is off by default, improved on them, and only without AprilTags. Median error with the setting off and on:
 
 | Setting | Tested on | Off | On |
 |---|---|---:|---:|

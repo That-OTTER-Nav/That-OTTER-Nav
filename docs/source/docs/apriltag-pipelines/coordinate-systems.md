@@ -22,7 +22,8 @@ OpenCV by default uses x-left/y-down/z-out for camera transforms. That OTTER Nav
 
 ```{image} images/multiple-tags.png
 :align: center
-:scale: 45 %
+:alt: Two AprilTags in the processed stream, each with its x, y and z axes in red, green and blue
+:width: 600
 ```
 
 ## AprilTag Coordinate Frame

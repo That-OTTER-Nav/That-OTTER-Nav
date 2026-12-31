@@ -14,11 +14,8 @@ When the program first starts, it sends logs from startup to the client that fir
 Logs are stored inside the {code}`photonvision_config/logs` directory. Exporting the settings ZIP will also download all old logs for further review.
 :::
 
-```{raw} html
-<video width="85%" controls>
-    <source src="../../_static/assets/logGui.mp4" type="video/mp4">
-    Your browser does not support the video tag.
-</video>
+```{image} images/logs.png
+:alt: The log view, with a search field and a switch for each level
 ```
 
 Robot mode transitions are also recorded in program logs. These transition messages look something like the two shown below, and show the contents of the [HAL Control Word](https://github.wpilib.org/allwpilib/docs/release/java/edu/wpi/first/hal/ControlWord.html) that the robot was in previously, and what it is now in. This includes:

@@ -1,8 +1,8 @@
 # Choosing a VIO Mode
 
-**Use cameras, IMU and AprilTags together if your IMU gives raw readings.** That was the most accurate combination in our tests. Choose cameras only if your IMU gives nothing but a heading.
+Use cameras, IMU and AprilTags together if your IMU gives raw readings. That was the most accurate combination in our tests. Choose cameras only if your IMU gives nothing but a heading.
 
-There are three choices, and they are independent of each other.
+You make three choices, and any combination of them works.
 
 ## Cameras Only, or Cameras and IMU
 
@@ -24,19 +24,19 @@ Start with cameras only if you want something running quickly. You can add the I
 
 This is **Use AprilTags** on the VIO page.
 
-- **On (the default):** the pose is on the field. VIO gives no pose until it has seen its first tag. It needs the right field layout in **Settings**, and finds only the 36h11 family that FRC uses.
-- **Off:** the pose starts at zero where VIO started, and drifts slowly. Use this where there are no tags, or to see how well VIO does by itself.
+- **On**, the default: the pose is on the field. VIO gives no pose until it has seen its first tag. It needs the right field layout in **Settings**, and finds only the 36h11 family that FRC uses.
+- **Off**: the pose starts at zero where VIO started, and drifts slowly. Use this where there are no tags, or to see how well VIO does by itself.
 
 ## Using the Pose Directly, or Through a Pose Estimator
 
 This is decided in robot code.
 
-- **Through WPILib's pose estimator (recommended):** the estimator combines VIO with your wheel odometry, and the robot still knows where it is if the coprocessor stops. {ref}`Using VIO in Robot Code <docs/vio/robot-code:Using VIO in Robot Code>` shows how, and {ref}`Combining VIO With Other Odometry <docs/vio/combining-odometry:Combining VIO With Other Odometry>` how to deal with wheel slip and more sources.
-- **Directly:** simpler, and unaffected by wheel slip, but nothing takes over if VIO stops.
+- We recommend going through WPILib's pose estimator. It combines VIO with your wheel odometry, and the robot still knows where it is if the coprocessor stops. {ref}`Using VIO in Robot Code <docs/vio/robot-code:Using VIO in Robot Code>` shows how, and {ref}`Combining VIO With Other Odometry <docs/vio/combining-odometry:Combining VIO With Other Odometry>` how to deal with wheel slip and more sources.
+- Using it directly is simpler, and wheel slip has no effect, but nothing takes over if VIO stops.
 
 ## If You Already Use AprilTags
 
-What does VIO add to a gyro and tags? In 101 simulated matches, ten of them with hard collisions:
+This is what VIO adds to a gyro and tags, in 101 simulated matches, ten of them with hard collisions:
 
 | | Median error | 1 run in 10 is worse than | Median, hard collisions |
 |---|---:|---:|---:|

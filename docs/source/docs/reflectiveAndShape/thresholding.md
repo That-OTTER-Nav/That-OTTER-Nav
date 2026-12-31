@@ -4,22 +4,18 @@ For colored shape detection, we want to tune our HSV thresholds such that only t
 
 In That OTTER Nav, HSV thresholds is available in the "Threshold" tab.
 
-```{raw} html
-<video width="85%" controls>
-    <source src="../../_static/assets/tuningHueSatVal.mp4" type="video/mp4">
-    Your browser does not support the video tag.
-</video>
+```{image} images/threshold.png
+:alt: The Threshold tab, with hue, saturation and value set so that only the green tape remains
 ```
 
 ## Color Picker
 
 The color picker can be used to quickly adjust HSV values. "Set to average" will set the HSV range to the color of the pixel selected, while "shrink range" and "expand range" will change the HSV threshold to include or exclude the selected pixel, respectively.
 
-```{raw} html
-<video width="85%" controls>
-    <source src="../../_static/assets/colorPicker.mp4" type="video/mp4">
-    Your browser does not support the video tag.
-</video>
+Click one of the three buttons, then the color in the camera image. **Cancel** leaves the range as it was.
+
+```{image} images/color-picker.png
+:alt: The color picker, waiting for a click in the raw image
 ```
 
 ## Tuning Steps

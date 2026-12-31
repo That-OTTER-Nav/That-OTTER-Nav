@@ -1,7 +1,7 @@
 # Where VIO spends its time (2026-12-26)
 
 > The first sections describe VIO as it was before 2026-12-27, when it still waited for tags and place
-> recognition. What changed: [the searches](#done-tags-and-place-recognition-beside-vio-2026-12-27) and [the images](#done-smaller-tracking-images-and-fewer-row-scans-2026-12-27).
+> recognition. [The latest estimate for the board](#estimate-for-the-orange-pi-5-2026-12-31) is at the end. What changed: [the searches](#done-tags-and-place-recognition-beside-vio-2026-12-27) and [the images](#done-smaller-tracking-images-and-fewer-row-scans-2026-12-27).
 
 **AprilTag detection is the biggest cost: about 80 % of each frame at 1280x816.** It runs on one
 thread, at full size, and VIO waits for it. Without tags, no step stands out; matching between the
@@ -190,3 +190,23 @@ fewer pixels keep more detail. ATE is the mean; "lost" counts frames without a m
   copy gave exactly the same poses as the normal build, at the same speed.
 - The runs of 2026-12-27: `vioReplay --background 0,0` (beside VIO) against without. The accuracy runs give
   the delay in image time instead (`--background 130,50`), so that they repeat exactly.
+
+## Estimate for the Orange Pi 5 (2026-12-31)
+
+Milliseconds per frame at 752x480 with the server's defaults: 640-wide tracking images, tags and places searched beside VIO.
+Four cores of an i9-11900K with nothing else running, OpenCV limited to 128-bit SIMD, first 400 frames
+without the first 20, best of three runs. No tags in view.
+
+| | MH_02 | V1_01 | V1_02 | V2_03 |
+|---|---:|---:|---:|---:|
+| Cameras and IMU, mean | 4.8 | 3.1 | 3.8 | 3.9 |
+| Cameras and IMU, 95th percentile | 7.6 | 4.1 | 5.4 | 5.7 |
+| The same with tight fusion, mean | 4.9 | 3.3 | 3.9 | 4.0 |
+| Cameras only, mean | 4.8 | 3.1 | 3.7 | 3.8 |
+
+Scaled by 3 to 4, as in [ABLATION.md](ABLATION.md#hardware), that is 9 to 19 ms on average and 12 to 30 ms at the 95th
+percentile, inside the 33 ms that 30 fps allows. With 1280x816 images, the 5.5 to 7.1 ms measured above become
+17 to 28 ms on average; the slow frames were not looked at there. **Still an estimate, not a measurement on the board.**
+
+`vioReplay <recording> --mode vio --imu-noise-scale 10 --threads 4 --max-frames 400 --tracking-width 640 --background 0,0
+--out-dir <folder>`; the times are in `timing.csv`.

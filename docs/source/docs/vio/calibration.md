@@ -25,24 +25,24 @@ Choose both cameras on the VIO page and save. The **Stereo Calibration** card ha
 | **Board** | Any | ChArUco only |
 | **Takes** | About 20 pictures | About 30 seconds |
 
-**Which one?** Without an IMU, use Snapshots. With one, do the Recording first and Snapshots after it: the Recording replaces the {ref}`IMU calibration <docs/vio/calibration:IMU Calibration>`, and Snapshots replace only its stereo part. The other way round, the Recording drops the refined lenses.
+Without an IMU, use Snapshots. With one, do the Recording first and Snapshots after it: the Recording replaces the {ref}`IMU calibration <docs/vio/calibration:IMU Calibration>`, and Snapshots replace only its stereo part. The other way round, the Recording drops the refined lenses.
 
 ### Snapshots
 
-1. **Describe the board.** Measure **Pattern Spacing** on the print with calipers. It sets the scale of everything VIO measures: if it is 1 % wrong, so is every distance.
+1. Describe the board. Measure **Pattern Spacing** on the print with calipers. It sets the scale of everything VIO measures: if it is 1 % wrong, so is every distance.
 2. Click **Start Calibration**. Both cameras' images appear.
-3. **Hold the board where both cameras see it.** The page counts the corners seen by each camera and by both, and says when the board is ready.
-4. **Hold it still** and click **Take Snapshot**. Better, lean it on something.
-5. **Repeat about 20 times** (8 is the least). Move the board to another part of the images, tilt it, and change its distance each time. The maps under the images show where the board has been: fill them, the edges and corners too. In our tests that mattered more than the number of snapshots. **Remove Last** drops a bad one.
+3. Hold the board where both cameras see it. The page counts the corners seen by each camera and by both, and says when the board is ready.
+4. Hold it still, or better, lean it on something, and click **Take Snapshot**.
+5. Repeat about 20 times (8 is the least). Move the board to another part of the images, tilt it, and change its distance each time. The maps under the images show where the board has been: fill them, the edges and corners too. In our tests that mattered more than the number of snapshots. **Remove Last** drops a bad one.
 6. Click **Finish Calibration**.
 
 Any board from the list works. The calibration starts from each camera's own and refines the focal lengths and image centers of both together, for VIO only: the camera calibrations stay as they are. Snapshots that do not fit the others, because of blur or movement, are left out.
 
 Then check the result:
 
-- **Distance between the cameras:** measure it between the centers of the lenses. It should agree within a few millimeters.
-- **Snapshots used:** if many were left out, the board moved or the light was poor. Repeat it.
-- **Row error:** how well the two images line up.
+- **Distance between the cameras**: measure it between the centers of the lenses. It should agree within a few millimeters.
+- **Snapshots used**: if many were left out, the board moved or the light was poor. Repeat it.
+- **Row error**: how well the two images line up:
 
 | Row error | |
 |---|---|
@@ -54,8 +54,8 @@ Then check the result:
 
 1. If you use an IMU, choose **Cameras and IMU** first, and check that {ref}`its readings <docs/vio/imu:Checking the Readings>` arrive.
 2. Describe the board, as above. It has to be a ChArUco board.
-3. **Fix the board in place,** 0.5 to 1 m from the cameras, and click **Start Recording**.
-4. **Move the robot,** or the plate that holds the cameras and the IMU together. Tilt, turn and shift it, smoothly but briskly, for about 30 seconds. Keep the board in both images.
+3. Fix the board in place, 0.5 to 1 m from the cameras, and click **Start Recording**.
+4. Move the robot, or the plate that holds the cameras and the IMU together. Tilt, turn and shift it, smoothly but briskly, for about 30 seconds. Keep the board in both images.
 5. When all bars are full, click **Finish Recording**. Calculating can take a minute.
 6. Check that the distances fit the robot, then click **Use These Values**. Nothing is saved before that.
 
@@ -65,7 +65,7 @@ If you are told that left and right are swapped, exchange the two cameras in the
 
 ### What We Measured: Stereo Calibration
 
-**Calibrate the pair, even if the cameras look parallel.** With one camera turned sideways by less than a degree, VIO was about seven times worse without the calibration. We ran 11 recorded drone flights (EuRoC) again, telling VIO different things about the same cameras:
+Calibrate the pair, even if the cameras look parallel. With one camera turned sideways by less than a degree, VIO was about seven times worse without the calibration. We ran 11 recorded drone flights (EuRoC) again, telling VIO different things about the same cameras:
 
 | What VIO was told | Cameras and IMU: median error | Cameras only: median error |
 |---|---:|---:|
@@ -73,10 +73,10 @@ If you are told that left and right are swapped, exchange the two cameras in the
 | Not calibrated, one camera really 0.8° off **sideways** | 51 to 67 cm | 65 to 103 cm |
 | Not calibrated, one camera really 0.8° off **up or down** | 7 cm | 8 cm |
 
-- **Sideways is what counts,** because it changes every distance VIO measures. The two figures are for a camera turned one way and the other.
-- **A small tilt up or down, or about the viewing direction,** VIO corrects by itself while it runs. Calibrating gained nothing there on this rig, but you cannot know beforehand which way your cameras are off.
+- A sideways error is the harmful one, because it changes every distance VIO measures. The two figures are for a camera turned one way and the other.
+- VIO corrects a small tilt up or down, or about the viewing direction, by itself while it runs. Calibrating gained nothing there on this rig, but you cannot know beforehand which way your cameras are off.
 - **Refine Stereo Calibration** was on throughout. It learns small errors that are left, but 0.8° sideways is too much for it.
-- **Limits:** the 0.8° up and down is how these cameras really sit, and the sideways angle was added in the calculation. "Calibrated" is the recordings' own calibration, not one made on this page. We tested no large tilt.
+- The 0.8° up and down is how these cameras really sit, and the sideways angle was added in the calculation. "Calibrated" is the recordings' own calibration, not one made on this page. We tested no large tilt.
 
 [How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/BENCHMARKS.md#what-the-calibrations-are-worth)
 
@@ -90,8 +90,8 @@ The cameras and the IMU have to turn as one. Turn the whole robot, or take off t
 
 1. Choose **Cameras and IMU**, choose the IMU, enter the distances from the IMU to the left camera, and save.
 2. Point the cameras at something with detail, in good light, and click **Start Calibration**.
-3. **Turn it back and forth** in all three directions at a steady pace: nod up and down, turn left and right, tilt side to side. Avoid jerks and blur.
-4. **Go on until all three bars are full.** The page shows a result earlier, but it still gets better.
+3. Turn it back and forth in all three directions at a steady pace: nod up and down, turn left and right, tilt side to side. Avoid jerks and blur.
+4. Go on until all three bars are full. The page shows a result earlier, but it still gets better.
 5. Click **Finish Calibration**. The angles are filled in for you.
 
 ```{image} images/imu-calibration.png
@@ -104,17 +104,17 @@ The cameras and the IMU have to turn as one. Turn the whole robot, or take off t
 | **Camera on the IMU** | Do the angles match how the parts are mounted? An IMU lying flat with X forward, and cameras looking straight ahead, give angles near 0 |
 | **Repeatability of the angles** | How well the measurements agree. In our tests the true error was larger, 0.1 to 0.25° |
 | **Added to the images' time** | The delay between images and IMU readings. VIO keeps correcting it while it runs |
-| **Left over between camera and gyro** | What the calibration cannot explain. It was 0.45 °/s in the example above, in the middle of a run |
+| **Left over between camera and gyro** | What the calibration cannot explain. It was 1.08 °/s in the example above, in the middle of a run |
 
 If the angles look wrong by 90° or 180°, that may be how your IMU sits: its axes are its own. If they change a lot when you repeat the calibration, check the units and signs of the readings.
 
 ### What We Measured: IMU Calibration
 
-**With the IMU 1.7° off square, calibrating cut the error by 41 %,** from 13 to 8 cm in the median. It was better in all 11 of the flights used for the stereo calibration above.
+With the IMU 1.7° off square, calibrating cut the error by 41 %, from 13 to 8 cm in the median. It was better in all 11 of the flights used for the stereo calibration above.
 
-- **How exact this calibration is:** on three of the flights its angles were 0.14 to 0.23° from the recordings' own, and the delay was within 0.1 ms.
-- **The angle matters more than the IMU.** In a test with a simulated Pigeon 2 on eight flights, an IMU turned by 2° without VIO knowing made the error 13 to 107 % larger. {ref}`Different IMUs <docs/vio/imu:What We Measured: IMUs>` differed much less.
-- **Limits:** these are drone flights, not a robot.
+- On three of the flights the calibration's angles were 0.14 to 0.23° from the recordings' own, and the delay was within 0.1 ms.
+- The angle matters more than which IMU you have. In a test with a simulated Pigeon 2 on eight flights, an IMU turned by 2° without VIO knowing made the error 13 to 107 % larger. {ref}`Different IMUs <docs/vio/imu:What We Measured: IMUs>` differed much less.
+- These are drone flights, not a robot.
 
 [How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/BENCHMARKS.md#what-the-calibrations-are-worth)
 
@@ -141,11 +141,11 @@ The result is forgotten when you choose another IMU, or when a new IMU calibrati
 
 If VIO has to start while the robot drives over a bump, "level" is wrong for that moment. VIO notices the slope from the images within a second or two, and at once if it sees an AprilTag.
 
-Still, let the robot stand while VIO starts whenever you can.
+Whenever you can, let the robot stand still while VIO starts.
 
 ### What We Measured: Level Calibration
 
-**It helps when VIO has to start while the robot moves, and most on a flat floor.** Median error in short clips from simulated 2026 matches that begin in motion, without AprilTags:
+It helps when VIO has to start while the robot moves, and most on a flat floor. Median error in short clips from simulated 2026 matches that begin in motion, without AprilTags:
 
 | Start | After | Without level calibration | With it |
 |---|---|---:|---:|
@@ -154,10 +154,10 @@ Still, let the robot stand while VIO starts whenever you can.
 | On a 15° bump | 1 s | 13.7 cm | 11.7 cm |
 | | 3 s | 14.9 cm | 10.9 cm |
 
-- **With AprilTags in view** on a bump it brought no gain, because a tag shows the slope by itself.
-- **When VIO starts at rest** it is not used.
-- **How exact it is:** after standing still in real recordings, "up" was 0.3° off in the median and 1.0° at worst.
-- **Limits:** a calibration carried from one start to the next was tested in simulation only.
+- On a bump with AprilTags in view it brought no gain, because a tag shows the slope by itself.
+- It is not used when VIO starts at rest.
+- After standing still in real recordings, "up" was 0.3° off in the median and 1.0° at worst.
+- We tested carrying a calibration from one start to the next in simulation only.
 
 [How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/vio-core/PHASE3_STATUS.md#level-calibration)
 
@@ -165,6 +165,6 @@ Still, let the robot stand while VIO starts whenever you can.
 
 Switch VIO on with **Use AprilTags** off, drive a loop, and stop exactly where you began. The pose should come back close to where it started. If it does not:
 
-- **Distances are all too long or too short:** the board's pattern spacing was wrong, or the camera calibrations are poor.
-- **The path bends when the robot drives straight:** repeat the stereo calibration.
-- **It is good while driving straight and bad in turns:** check **Left Camera on the Robot**, then the IMU calibration.
+- If all distances are too long or too short, the board's pattern spacing was wrong, or the camera calibrations are poor.
+- If the path bends when the robot drives straight, repeat the stereo calibration.
+- If it is good while driving straight and bad in turns, check **Left Camera on the Robot**, then the IMU calibration.

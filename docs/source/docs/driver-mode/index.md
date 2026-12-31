@@ -15,6 +15,7 @@ Alternatively, visit the camera settings page and toggle the "Driver Mode" switc
 
 ```{image} images/driver-mode-camera-settings.png
 :align: center
+:width: 450
 :alt: Driver Mode Toggle in the Camera Settings Page
 ```
 

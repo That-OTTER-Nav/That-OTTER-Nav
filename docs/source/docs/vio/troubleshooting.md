@@ -20,8 +20,8 @@ Look at the VIO page first. It shows what is wrong as a warning, and the rates b
 
 ## The State Does Not Reach Running
 
-- **Waiting for the IMU:** no usable readings have arrived. The messages above say why.
-- **Waiting for an AprilTag:** no tag has been accepted yet. Point the left camera at one: VIO looks for tags in its image only. Check the field layout, the tag size, and that the tag is of the 36h11 family. To test without tags, switch **Use AprilTags** off.
+- **Waiting for the IMU**: no usable readings have arrived. The messages above say why.
+- **Waiting for an AprilTag**: no tag has been accepted yet. Point the left camera at one: VIO looks for tags in its image only. Check the field layout, the tag size, and that the tag is of the 36h11 family. To test without tags, switch **Use AprilTags** off.
 
 ## Robot Code Gets Nothing
 
@@ -76,8 +76,8 @@ A recording lets you, or whoever helps you, replay exactly what the robot saw.
 2. Make the problem happen, then click **Stop Recording**.
 3. Download the recording from the list on the page.
 
-- **A recording is large:** about 2 GB a minute at 1280x800 and 30 pairs a second, and about a quarter of that at 640x400. Use an M.2 drive if you can, and delete old recordings.
-- **It contains images of everything the cameras saw,** people included. Think about that before sharing it.
+- A recording is large, about 2 GB a minute at 1280x800 and 30 pairs a second, and about a quarter of that at 640x400. Use an M.2 drive if you can, and delete old recordings.
+- It contains images of everything the cameras saw, people included. Think about that before sharing it.
 - **"Pairs were left out"** means that the device could not save the images fast enough. Lower the frame rate or the resolution.
 
 How to replay a recording is described in [vio-jni/README.md](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/vio-jni/README.md#recording-on-the-robot).
