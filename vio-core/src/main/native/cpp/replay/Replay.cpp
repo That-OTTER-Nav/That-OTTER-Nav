@@ -196,6 +196,9 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   estimator_options.vo = options.vo;
   estimator_options.map_reuse = options.map_reuse;
   estimator_options.tight = options.tight;
+  estimator_options.xfeat_recover = options.xfeat_recover;
+  estimator_options.xfeat_places = options.xfeat_places;
+  estimator_options.xfeat_model = options.xfeat_model;
   estimator_options.window = options.window;
   estimator_options.tracking_width = options.tracking_width;
   estimator_options.background = options.background;

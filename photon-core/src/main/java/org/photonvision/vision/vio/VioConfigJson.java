@@ -140,6 +140,12 @@ final class VioConfigJson {
             }
         }
         out.put("tracking_width", s.trackingWidth);
+        boolean places = s.xfeatPlaces && s.mapReuse;
+        if (s.xfeatRecover || places) {
+            out.put("xfeat_recover", s.xfeatRecover);
+            out.put("xfeat_places", places);
+            out.put("xfeat_model", LiveVio.xfeatModel().toString());
+        }
         ComputeManager.getInstance()
                 .resolve(ThreadRole.BACKGROUND)
                 .ifPresent(cores -> out.set("background_cpus", mapper.valueToTree(cores.cpus())));

@@ -139,6 +139,7 @@ bool VoConfig::Set(const std::string& name, double value) {
       {"stereo_rescue_every", &stereo_rescue_every},
   };
   const std::pair<const char*, double*> numbers[] = {
+      {"xfeat_min_lost", &xfeat_min_lost},
       {"max_depth", &max_depth},
       {"ransac_px", &ransac_px},
       {"pixel_sigma", &pixel_sigma},

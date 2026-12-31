@@ -68,6 +68,9 @@ export interface VioSettings {
   mapReuse: boolean;
   learnStereoError: boolean;
   tightFusion: boolean;
+  /** Off by default, and only on an RK3588: they need its NPU */
+  xfeatRecover: boolean;
+  xfeatPlaces: boolean;
   /** 0: the cameras' own size */
   trackingWidth: number;
   stereo: VioStereoCalibration | null;
@@ -113,17 +116,17 @@ export interface VioFrame {
 export interface VioStereoProgress {
   snapshots: number;
   minSnapshots: number;
-  waiting: boolean;
-  leftCorners?: number;
-  rightCorners?: number;
   goodSnapshots: number;
-  commonCorners?: number;
+  waiting: boolean;
   /** Which cells of each image the board has been in, row by row */
   leftCoverage?: boolean[];
   rightCoverage?: boolean[];
   coverageColumns: number;
   /** The share of the cells to reach */
   goodCoverage: number;
+  leftCorners?: number;
+  rightCorners?: number;
+  commonCorners?: number;
   steady?: boolean;
   usable?: boolean;
 }

@@ -126,6 +126,25 @@ public class VioConfigTest {
     }
 
     @Test
+    void xfeatIsOffUntilAskedFor() throws IOException {
+        var s = settings();
+        s.useTags = false;
+        assertFalse(VioConfigJson.estimator(s, LENS, LENS, null).has("xfeat_model"));
+        s.xfeatPlaces = true;
+        s.mapReuse = false; // No places to know again
+        assertFalse(VioConfigJson.estimator(s, LENS, LENS, null).has("xfeat_model"));
+        s.mapReuse = true;
+        var json = VioConfigJson.estimator(s, LENS, LENS, null);
+        assertTrue(json.get("xfeat_places").asBoolean());
+        assertFalse(json.get("xfeat_recover").asBoolean());
+        var model = Path.of(json.get("xfeat_model").asText());
+        assertTrue(Files.size(model) > 1_000_000);
+        // With an NPU or without: VIO starts
+        s.xfeatRecover = true;
+        new LiveVio(VioConfigJson.write(VioConfigJson.estimator(s, LENS, LENS, null))).close();
+    }
+
+    @Test
     void explainsWhatIsMissing() {
         var noTags = new AprilTagFieldLayout(List.of(), 16, 8);
         assertThrows(

@@ -39,6 +39,8 @@ Open **VIO** in the sidebar. Click **Save** after changing anything.
 | **Left Camera on the IMU** | From the IMU to the left camera. See {ref}`IMU Calibration <docs/vio/calibration:IMU Calibration>` |
 | **Use AprilTags**, **Tag Size (m)** | 0.1651 m is the FRC tag: the width of the black square, without the white border |
 | **Recognize Places** | Leave it on. It corrects drift when the robot comes back to a view it knows |
+| **Recognize Places with XFeat** | Off by default, experimental. Knows places again with a small neural network instead of the usual method. In our recordings it made no clear difference on average, so try it on your robot and compare. It needs the NPU of an RK3588, such as the Orange Pi 5's; elsewhere VIO says that it runs without |
+| **Recover Lost Features with XFeat** | Off by default, experimental. Finds features again that VIO lost, after a hit or a blurred image. In our recordings of driving robots it made no difference on average: better on some drives and worse on others. In a few recordings of a drone in violent motion it helped by about 10%. So try it on your robot and compare. It needs the same NPU, and adds about 15 ms to each frame, which can lower the frame rate |
 | **Tight Camera and IMU Fusion** | Off by default. A second, slower calculation that corrects VIO about 12 times a second. When turned on, it works only while it helps: it starts when no AprilTag has been seen for half a second, and rests when one is seen. In our tests it made VIO about 13% more accurate without AprilTags, and no better with them. While working, it needs part of one more processor core |
 
 :::{note}

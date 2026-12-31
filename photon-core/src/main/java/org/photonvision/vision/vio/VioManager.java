@@ -1086,6 +1086,9 @@ public class VioManager {
                         "The cameras are no longer as they were calibrated. Check that they are mounted"
                                 + " firmly, then repeat the stereo calibration.");
             }
+            if (lastFrame.has("xfeatProblem")) {
+                out.add(lastFrame.get("xfeatProblem").asText() + " VIO runs without it.");
+            }
             if (lastFrame.path("restarts").asInt() > 0) {
                 out.add("The estimator failed and started over " + lastFrame.path("restarts") + " times.");
             }

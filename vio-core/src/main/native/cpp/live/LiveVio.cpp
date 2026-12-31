@@ -282,6 +282,9 @@ LiveVio::LiveVio(const std::string& config_json)
   m.options.map_reuse = j.value("map_reuse", true);
   m.options.tight = m.vio && j.value("tight", false);
   m.options.tracking_width = j.value("tracking_width", 0);
+  m.options.xfeat_recover = j.value("xfeat_recover", false);
+  m.options.xfeat_places = j.value("xfeat_places", false);
+  m.options.xfeat_model = j.value("xfeat_model", "");
   m.options.background.on = j.value("background", true);
   m.options.background.cpus =
       j.value("background_cpus", std::vector<int>{});
@@ -500,6 +503,9 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
   out["onField"] = m.has_tags ? e.placed : m.told_place;
   out["fieldPoseId"] = m.applied_id;
   out["computeMs"] = e.total_ms;
+  if (const std::string p = m.estimator->xfeatProblem(); !p.empty()) {
+    out["xfeatProblem"] = p;
+  }
   if (m.options.tight) {
     m.tight_results += e.tight;
     m.tight_refused += e.tight_refused;

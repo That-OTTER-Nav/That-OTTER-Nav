@@ -26,6 +26,7 @@
 #include <opencv2/features2d.hpp>
 
 #include "vio/frontend/StereoMatcher.h"
+#include "vio/frontend/XFeat.h"
 #include "vio/fusion/Fusion.h"
 #include "vio/math/Se3.h"
 #include "vio/motion/PnpMotion.h"
@@ -61,7 +62,9 @@ class KeyframeMap {
     double keyframe_sigma_rad = 0.01;
   };
 
-  KeyframeMap(const StereoCamera& camera, const Options& options);
+  // With `xfeat`, its corners and descriptors instead of ORB's
+  KeyframeMap(const StereoCamera& camera, const Options& options,
+              std::shared_ptr<XFeat> xfeat = nullptr);
 
   // Rectified images. T_world_cam is the filter's camera pose now. Returns the
   // camera pose measured against a keyframe; its covariance is a right
@@ -112,6 +115,7 @@ class KeyframeMap {
   PnpMotion pnp_;
   cv::Ptr<cv::ORB> orb_;
   cv::BFMatcher matcher_;
+  std::shared_ptr<XFeat> xfeat_;
   std::vector<std::shared_ptr<const Keyframe>> keyframes_;
   int64_t last_ns_ = 0;
   bool ran_ = false;

@@ -1,0 +1,7 @@
+RCDL
+Copyright the RCDL authors (https://github.com/ruisv/rcdl)
+Licensed under the Apache License 2.0 (see LICENSE).
+
+Here is only its open NPU runtime (src/npu, and what that needs of src/core and include), unchanged,
+from commit e1230a5cdc76b94da20c6781ab3164470083ca7c. units is ours: it builds those files on
+64-bit ARM Linux alone. The parts that RCDL's own NOTICE credits to others are not here.

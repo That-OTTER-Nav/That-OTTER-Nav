@@ -27,6 +27,10 @@ processResources {
     from("${rootDir}/vio-core/imu-presets.json") {
         into 'org/photonvision/vio'
     }
+    // XFeat's network, for the NPU
+    from("${rootDir}/vio-core/models/xfeat.rnpu") {
+        into 'org/photonvision/vio'
+    }
 }
 
 configurations {

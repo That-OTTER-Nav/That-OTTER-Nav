@@ -29,6 +29,8 @@ const settings = (imuSource: VioImuSource): VioSettings => {
     mapReuse: true,
     learnStereoError: true,
     tightFusion: false,
+    xfeatRecover: false,
+    xfeatPlaces: false,
     trackingWidth: 640,
     stereo: null,
     imuCalibration: null,
@@ -52,8 +54,19 @@ describe("VIO page", () => {
     device.unmount();
   });
 
-  it("shows what a rig calibration found, and what it did not", () => {
-    const vio = useVioStore();
+  it("offers XFeat for places only when places are recognized", () => {
+    const text = (mapReuse: boolean) => {
+      useVioStore().settings = { ...settings("ROBOT"), mapReuse };
+      const wrapper = mountComponent(VioSetupCard);
+      const out = wrapper.text();
+      wrapper.unmount();
+      return out;
+    };
+    expect(text(true)).toContain("Recognize Places with XFeat");
+    expect(text(false)).not.toContain("Recognize Places with XFeat");
+    expect(text(false)).toContain("Recover Lost Features with XFeat");
+  });
+
   it("shows where the board has been in each image", () => {
     const vio = useVioStore();
     vi.spyOn(vio, "load").mockResolvedValue();
@@ -87,6 +100,8 @@ describe("VIO page", () => {
     expect(later.seen).toBeGreaterThan(0);
   });
 
+  it("shows what a rig calibration found, and what it did not", () => {
+    const vio = useVioStore();
     vi.spyOn(vio, "load").mockResolvedValue();
     vio.settings = settings("ROBOT");
     const show = (rig: Partial<VioRigProgress>) => {

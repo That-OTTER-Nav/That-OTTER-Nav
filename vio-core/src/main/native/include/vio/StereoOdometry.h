@@ -54,6 +54,7 @@
 #include "vio/frontend/DisparityCalibrator.h"
 #include "vio/frontend/FeatureTracker.h"
 #include "vio/frontend/StereoMatcher.h"
+#include "vio/frontend/XFeat.h"
 #include "vio/math/Se3.h"
 #include "vio/motion/PnpMotion.h"
 
@@ -124,6 +125,14 @@ class StereoOdometry {
   const DisparityCalibrator& disparityCalibrator() const { return disparity_; }
 
   void Reset();
+
+  // Look for features that the tracker lost by their XFeat descriptors. They
+  // are then placed on the image patches as tracked ones are, so this needs
+  // share_pyramids and patch_flow. nullptr: no more.
+  void RecoverWith(std::shared_ptr<XFeat> xfeat) {
+    xfeat_ = std::move(xfeat);
+    prev_x_ = {};
+  }
   const Pose& pose() const { return pose_; }
   int frameCount() const { return frame_count_; }
   const StereoConfig& config() const { return config_; }
@@ -144,6 +153,12 @@ class StereoOdometry {
   DisparityCalibrator disparity_;
   PnpMotion pnp_;
   std::unique_ptr<SlidingWindowBA> ba_;
+
+  // Finds the previous image's features that the tracker lost, and adds them
+  void Recover(const cv::Mat& left, const std::vector<cv::Mat>& left_pyramid,
+               Features* features, std::vector<size_t>* source);
+  std::shared_ptr<XFeat> xfeat_;
+  XFeat::Result prev_x_;  // empty: not worked out for the previous image
 
   int frame_count_ = 0;
   Pose pose_ = Pose::Identity();

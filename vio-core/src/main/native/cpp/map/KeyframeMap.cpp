@@ -41,12 +41,14 @@ double Degrees(const Pose& a, const Pose& b) {
 }
 }  // namespace
 
-KeyframeMap::KeyframeMap(const StereoCamera& camera, const Options& options)
+KeyframeMap::KeyframeMap(const StereoCamera& camera, const Options& options,
+                         std::shared_ptr<XFeat> xfeat)
     : camera_(camera),
       options_(options),
       pnp_(camera, PnpConfig(options)),
       orb_(cv::ORB::create(options.features)),
-      matcher_(cv::NORM_HAMMING) {}
+      matcher_(cv::NORM_HAMMING),
+      xfeat_(std::move(xfeat)) {}
 
 std::optional<PoseMeasurement> KeyframeMap::Process(int64_t timestamp_ns,
                                                     const cv::Mat& left,
@@ -110,15 +112,31 @@ KeyframeMap::Found KeyframeMap::Run(const Job& job, const cv::Mat& left,
   Found found;
   std::vector<cv::KeyPoint> corners;
   cv::Mat descriptors;
-  orb_->detectAndCompute(left, cv::noArray(), corners, descriptors);
+  if (xfeat_) {
+    const XFeat::Result r = xfeat_->Detect(left, options_.features);
+    cv::KeyPoint::convert(r.points, corners);
+    descriptors = r.descriptors;
+    // Without it, go on as if it had never been: ORB, and new views
+    if (!xfeat_->problem().empty()) xfeat_.reset();
+  } else {
+    orb_->detectAndCompute(left, cv::noArray(), corners, descriptors);
+  }
   if (static_cast<int>(corners.size()) < options_.min_inliers) {
     return found;
   }
 
   for (const auto& candidate : job.candidates) {
     const Keyframe& k = *candidate;
+    if (k.descriptors.type() != descriptors.type()) continue;
     std::vector<std::vector<cv::DMatch>> matches;
-    matcher_.knnMatch(descriptors, k.descriptors, matches, 2);
+    if (descriptors.type() == CV_32F) {
+      // Its best matches need no second best to compare with
+      for (const cv::Point& m : MutualMatches(descriptors, k.descriptors)) {
+        matches.push_back({cv::DMatch(m.x, m.y, 0), cv::DMatch(m.x, m.y, 1)});
+      }
+    } else {
+      matcher_.knnMatch(descriptors, k.descriptors, matches, 2);
+    }
     std::vector<cv::Point3f> points;
     std::vector<Mat3> covariances;
     std::vector<cv::Point2f> pixels;

@@ -39,7 +39,10 @@ const acronym = [
         <p class="mt-3">
           AprilTags are found by
           <a href="https://github.com/zwatx/NAPA" target="_blank" rel="noopener">NAPA</a>, Copyright (c) 2026 Zachary
-          Wilson, or by the AprilTag library, as each pipeline's settings say.
+          Wilson, or by the AprilTag library, as each pipeline's settings say. VIO can use
+          <a href="https://github.com/verlab/accelerated_features" target="_blank" rel="noopener">XFeat</a>, which runs
+          on the NPU with <a href="https://github.com/ruisv/rcdl" target="_blank" rel="noopener">RCDL</a>; both are
+          under the Apache License 2.0.
         </p>
         <p class="mt-3">
           That OTTER Nav is a separate project, not affiliated with or endorsed by PhotonVision. Please don't ask the

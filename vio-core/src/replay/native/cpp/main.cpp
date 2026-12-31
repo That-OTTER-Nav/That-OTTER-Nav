@@ -98,6 +98,10 @@ void Usage() {
       "  --fusion KEY=VALUE   set one filter field (field_sigma_m, "
       "time_offset_sigma\n"
       "                       ...)\n"
+      "  --xfeat MODEL        XFeat's network for the NPU (models/xfeat.rnpu),\n"
+      "                       or a file of its results (devTools/xfeat); for:\n"
+      "  --xfeat-recover      ... finding features that the tracker lost\n"
+      "  --xfeat-places       ... knowing remembered views again (not ORB)\n"
       "  --tight              mode vio: solve the last views, points and IMU\n"
       "                       readings together too, and follow that\n"
       "                       (InertialWindow)\n"
@@ -646,6 +650,12 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "--blackout needs START,LENGTH\n");
         return 2;
       }
+    } else if (a == "--xfeat") {
+      options.xfeat_model = next();
+    } else if (a == "--xfeat-recover") {
+      options.xfeat_recover = true;
+    } else if (a == "--xfeat-places") {
+      options.xfeat_places = true;
     } else if (a == "--tight") {
       options.tight = true;
     } else if (a == "--window-ms") {
