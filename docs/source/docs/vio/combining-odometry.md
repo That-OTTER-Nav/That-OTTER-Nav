@@ -176,10 +176,10 @@ This is one robot, and it spins its wheels a lot. Expect less from it on a robot
 
 | | One coprocessor | Both, simply added | Both, as in the code above |
 |---|---:|---:|---:|
-| Both work | 4 to 6 cm (28 to 47) | 4.1 cm (38) | 4.1 cm (8) |
-| One stops after 3 seconds | 50 to 61 cm (73 to 76) | 4.8 cm (38) | 5.6 cm (19) |
-| Each is out for 2 of every 5 seconds, in turn | 14 to 19 cm (37 to 45) | 4.4 cm (35) | 5.1 cm (14) |
+| Both work | 4 to 5 cm (11 to 22) | 4.2 cm (14) | 4.1 cm (6) |
+| One stops after 3 seconds | 50 cm (66 to 73) | 4.7 cm (16) | 5.6 cm (13) |
+| Each is out for 2 of every 5 seconds, in turn | 14 to 18 cm (29 to 31) | 4.4 cm (22) | 5.1 cm (8) |
 
-If the second coprocessor's poses arrive 50 ms later than the first's, simply adding them is worse than using one coprocessor alone. Ten drives are few, so take these numbers as a rough guide. [More about this test](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/TWOVIO.md)
+If the second coprocessor's poses arrive 50 ms later than the first's, simply adding them can be worse than using one coprocessor alone. Ten drives are few, so take these numbers as a rough guide. [More about this test](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/TWOVIO.md)
 
 No recording has both wheels and VIO, so the wheels here are a model: true motion with the slip from the real matches added. [The write-up](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/SKID.md) has the details.

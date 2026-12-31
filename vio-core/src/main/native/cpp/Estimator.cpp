@@ -361,7 +361,12 @@ void Estimator::PropagateImu(int64_t stamp_ns) {
     }
     eskf_->Propagate(s);
   }
-  eskf_->PropagateToImage(stamp_ns);
+  eskf_->PropagateToImage(stamp_ns, NextImu());
+}
+
+const ImuSample* Estimator::NextImu() const {
+  const size_t i = next_imu_ - imu_base_;
+  return i < imu_.size() ? &imu_[i] : nullptr;
 }
 
 Estimator::Step Estimator::MakeStep(int64_t stamp_ns, const VoFrame& r) {
@@ -441,9 +446,10 @@ void Estimator::AddWindowImu(const ImuSample& s) {
   const double dt =
       static_cast<double>(s.timestamp_ns - window_until_ns_) * 1e-9;
   if (has_imu_ && window_until_ns_ > 0 && dt > 0.0) {
-    // As the Eskf takes them: the mean of two readings between them
-    window_steps_.push_back({0.5 * (last_imu_.gyro + s.gyro),
-                             0.5 * (last_imu_.accel + s.accel), dt});
+    // As the Eskf takes them: on the line between two readings
+    const ImuSample from = Eskf::Between(last_imu_, s, window_until_ns_);
+    window_steps_.push_back(
+        {0.5 * (from.gyro + s.gyro), 0.5 * (from.accel + s.accel), dt});
   }
   if (dt > 0.0) window_until_ns_ = s.timestamp_ns;
   last_imu_ = s;
@@ -471,7 +477,8 @@ void Estimator::HandOutWindow(int64_t stamp_ns, const VoFrame& vo) {
   }
   // Begin once the start is settled and VO has measured the speed
   if (!running && (vo.first || vo.pnp_failed || check_start_)) return;
-  // The IMU up to the image, holding the last reading
+  // The IMU up to the image: towards the next reading if it is here, else
+  // holding the last one
   const int64_t taken_ns = eskf_->timestamp_ns();
   imu_gap_ |= has_imu_ && taken_ns - last_imu_.timestamp_ns > kWindowGap_ns;
   if (std::exchange(imu_gap_, false) && running) {
@@ -484,7 +491,13 @@ void Estimator::HandOutWindow(int64_t stamp_ns, const VoFrame& vo) {
   }
   if (has_imu_ && taken_ns > window_until_ns_) {
     if (window_until_ns_ > 0) {
-      window_steps_.push_back({last_imu_.gyro, last_imu_.accel,
+      const ImuSample* next = NextImu();
+      const ImuSample& end =
+          next && next->has_gyro && next->has_accel ? *next : last_imu_;
+      const ImuSample from = Eskf::Between(last_imu_, end, window_until_ns_);
+      const ImuSample to = Eskf::Between(last_imu_, end, taken_ns);
+      window_steps_.push_back({0.5 * (from.gyro + to.gyro),
+                               0.5 * (from.accel + to.accel),
                                (taken_ns - window_until_ns_) * 1e-9});
     }
     window_until_ns_ = taken_ns;

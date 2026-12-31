@@ -10,49 +10,61 @@ along, so leave out poses that VIO itself is unsure of.
 
 ## Results
 
-Measured before the two [changes to VIO](#what-changed-in-vio) that came out of this, and not repeated since.
+With the two [changes to VIO](#what-changed-in-vio) that came out of the first run of this test.
 
 Ten simulated matches, 4 to 34 s each. Error of the robot's position (RMSE of a drive): median, with the 90th percentile in
 parentheses. The change is from the mean of the two coprocessors alone, over drives, with its 95 % range.
 
 | Both work | Error (cm) | Change |
 |---|---:|---:|
-| Front only | 5.5 (28.4) | |
-| Rear only | 4.1 (47.4) | |
-| Both | 4.1 (38.1) | -14 % (-26 to -1) |
-| Both, deviations x 3 | 4.0 (26.6) | -27 % (-41 to -14) |
-| Both, squared deviations x 3 (below) | 4.0 (13.6) | -40 % (-60 to -18) |
-| Front only, poses with a deviation over 10 cm left out | 6.3 (15.2) | |
+| Front only | 5.4 (22.3) | |
+| Rear only | 4.1 (11.3) | |
+| Both | 4.2 (14.1) | -17 % (-28 to -6) |
+| Both, deviations x 3 | 4.0 (8.2) | -30 % (-43 to -16) |
+| Both, squared deviations x 3 (below) | 4.0 (6.2) | -40 % (-60 to -19) |
+| Front only, poses with a deviation over 10 cm left out | 6.3 (14.8) | |
 | Rear only, the same | 4.2 (31.0) | |
-| **Both, the same** | **4.1 (8.4)** | -48 % (-65 to -25), from the two rows above |
-| The front's poses, each given twice | 5.4 (28.9) | -1 % (-2 to 0), from front only |
+| **Both, the same** | **4.1 (6.3)** | -49 % (-66 to -27), from the two rows above |
+| The front's poses, each given twice | 5.4 (22.6) | -1 % (-2 to 0), from front only |
 
 | One is out | Front only | Rear only | Both | Both, unsure poses left out |
 |---|---:|---:|---:|---:|
-| Stops for good after 3 s (either one) | 60.5 (75.8) | 50.0 (72.9) | 4.8 (37.9) | 5.6 (19.3) |
-| Each out for 2 s of every 5, in turn | 14.1 (37.2) | 18.6 (44.6) | 4.4 (35.1) | 5.1 (14.1) |
+| Stops for good after 3 s (either one) | 50.5 (65.7) | 50.0 (72.8) | 4.7 (15.6) | 5.6 (12.7) |
+| Each out for 2 s of every 5, in turn | 14.0 (30.9) | 18.3 (28.5) | 4.4 (21.9) | 5.1 (7.9) |
 
 | The rear's poses arrive after 100 ms, the front's after 50 | Error (cm) | Change |
 |---|---:|---:|
-| Both | 5.9 (49.4) | +18 % (+3 to +37) |
-| Both, newer poses added again after a late one | 4.8 (22.4) | -26 % (-54 to +5) |
-| Both, that and unsure poses left out | 4.5 (9.9) | -40 % (-62 to -11) |
+| Both | 5.9 (17.4) | +12 % (-3 to +32) |
+| Both, newer poses added again after a late one | 4.7 (17.2) | -20 % (-50 to +9) |
+| Both, that and unsure poses left out | 4.5 (8.4) | -31 % (-56 to -7) |
+
+What the changes to VIO did here, 90th percentile (cm). The medians moved by 0.3 at most, except that a front VIO which stops after 3 s went from 60.5 to 50.5:
+
+| | Before | After |
+|---|---:|---:|
+| Front only | 28.4 | 22.3 |
+| Rear only | 47.4 | 11.3 |
+| Both | 38.1 | 14.1 |
+| Both, unsure poses left out | 8.4 | 6.3 |
+
+Two drives account for it: `auto_trace_2024/v00` (front alone 85.8 to 24.4, both 49.7 to 14.0) and `teleop_2026_hard_bumps/v00` (rear alone 51.2 to 7.3,
+both 36.8 to 11.0). The other eight moved by 0.1 at most.
 
 - **It is the second view that helps,** not the second measurement: the same poses given twice change nothing. The errors of
-  the two VIOs are unrelated (correlation 0.00).
-- **Both together rarely beat the better one:** in 3 of 10 drives. But you do not know beforehand which one that will be.
-- **In 3 of 10 drives one VIO, or both, was far off for a while:** by 1 to 2 m at worst, after losing sight of the tags or because of a bad
-  first place on the field. Those drives make the 90th percentiles, and most of the average change.
+  the two VIOs are unrelated (correlation 0.01).
+- **Both together rarely beat the better one:** in 4 of 10 drives. But you do not know beforehand which one that will be.
+- **In 3 of 10 drives one VIO, or both, was far off for a while:** by 0.4 to 1.6 m at worst. Those drives make the 90th percentiles, and most of the
+  average change.
 - **WPILib's estimator follows an unsure VIO too much.** It moves by state / (state + measurement) with deviations, where a
   Kalman filter has their squares. In `teleop_2025_welded_reef/v00` the rear VIO said 94 cm and was 136 cm off. Each of
   its poses still moved the estimate by 10 %, and the error went from 2.9 cm with the front only to 15.4 cm. Giving it
   deviation² / 0.1 m makes it a Kalman filter's share; leaving out unsure poses does better here and is simpler.
-- **The 10 cm limit was chosen on these drives.** 5 cm does as well (9.4 at the 90th percentile), 20 cm does not (28.2). It
-  cannot find a VIO that is wrong but sure: in `auto_trace_2024/v00` the front was still 44 cm off when it said 6 cm.
-- **A later second coprocessor does harm** if its poses are simply added: WPILib's estimator throws away the newer poses of
+- **The 10 cm limit was chosen on these drives.** 5 and 20 cm do as well (5.8 and 6.4 at the 90th percentile). It
+  cannot find a VIO that is wrong but sure: in `teleop_2026_hard_bumps/v00` the front was up to 25 cm off when it said 9 cm, and 86 cm off when it said 24 cm.
+- **A later second coprocessor can do harm** if its poses are simply added: WPILib's estimator throws away the newer poses of
   the other one each time. Adding them again repairs that.
 - **A place on the field comes sooner:** 0.6 s after the start on average with both, 1.5 s with the front and 0.9 s with the rear.
-- **With half the wheel slip** (`--mild`) the changes are about the same, and one that stops costs 33 to 39 cm instead of 50 to 61.
+- **With half the wheel slip** (`--mild`) the changes are about the same, and one that stops costs 32 to 33 cm instead of 50.
 
 ## How it was made
 
@@ -66,6 +78,8 @@ parentheses. The change is from the mean of the two coprocessors alone, over dri
 - **Scored from when both have a place on the field,** so the time in which only one has is not counted in favor of two.
 
 ## Why a VIO was far off
+
+This is about the first run, before the changes to VIO.
 
 The simulation itself was checked first, and is consistent on all ten drives:
 
@@ -85,10 +99,19 @@ of the truth. The errors come from VIO:
 | `teleop_2025_welded_reef/v00`, rear, 1.6 m | Dark, blank walls: almost nothing to follow for 5 s, so it lives on the IMU. It says so: 1.1 m | Tracked features |
 
 The blank walls are the simulation's: a real field has far more to follow. So nothing was changed for that one. The front VIO of
-`teleop_2026_hard_bumps/v00` was up to 0.9 m off too; that one was not traced.
+`teleop_2026_hard_bumps/v00` was up to 0.9 m off too. There the filter added up the IMU's readings wrongly
+around each image: it held the last reading up to the image's time, then used the mean of the last and the next reading for
+the rest of the interval. In a collision two readings 10 ms apart differ by up to 100 m/s², and that left a speed error of up
+to 0.5 m/s, which the filter did not know of. This is fixed (below); the tables above are from before that fix.
 
 ## What changed in VIO
 
+- **An image no longer changes what the IMU adds up to** (`Eskf::PropagateTo`). Up to the image's time, the readings are taken on the line
+  between the last one and the next. If the next one is not there yet, the last one is held, and what that left out is added when it comes.
+  On 8 drives with 4 IMUs each, the error on the floor is x0.89 and in height x0.80 (geometric means). It is the slow IMU that gains: navX2 at
+  100 readings per second x0.71, Pigeon 2 x1.00. The front VIO of `teleop_2026_hard_bumps/v00` goes from 22 to 5 cm (RMS), and is no longer
+  more than 3 deviations off. Single runs also get worse: at most from 2.3 to 3.6 cm, and from 6.1 to 8.7 cm while a VIO saw nothing for
+  3.8 s and said so. On EuRoC's V1_03 the error goes from 5.3 to 4.4 cm, and 9 of the cameras' motions are rejected instead of 65.
 - **Far tags are solved together with what the filter knows** (`TagLocalizer::LocalizeNear`). Before, each image's tags gave a pose of their
   own, which was then averaged in. From far away that pose leans to one side. Now the tags' corners are weighed at the filter's own pose, so the
   tilt that gravity gives and the pose so far have their say. `--tag-rounds 0` is the old way.

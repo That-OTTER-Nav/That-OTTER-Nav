@@ -18,7 +18,9 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <stdexcept>
+#include <utility>
 
 #include <Eigen/Cholesky>
 #include <Eigen/Eigenvalues>
@@ -36,7 +38,10 @@ namespace {
 constexpr int P = 0, V = 3, TH = 6, BG = 9, BA = 12, PC = 15, THC = 18, TD = 21;
 const Vec3 kGravityWorld(0.0, 0.0, -kGravity);
 // A gap in the IMU stream longer than this is not integrated across
-constexpr double kMaxImuGap = 0.5;      // s
+constexpr double kMaxImuGap = 0.5;  // s
+// Readings further apart than this come with noise that lets the cameras
+// correct what was held meanwhile: making up for it would correct it twice
+constexpr double kMaxMakeUp = 0.025;    // s
 constexpr double kMaxTimeOffset = 0.1;  // s
 // The time offset shows only in motion. Below both of these the robot counts as
 // not moving, and images say nothing about it: what the gyro still reads is
@@ -111,6 +116,7 @@ void Eskf::InitializeFromGravity(int64_t timestamp_ns, const Vec3& mean_accel,
 void Eskf::Initialize(int64_t timestamp_ns, const Pose& T_world_body,
                       const Vec3& velocity, const Mat6& pose_covariance) {
   timestamp_ns_ = speed_known_ns_ = timestamp_ns;
+  held_from_ns_.reset();
   R_ = ClosestRotation(T_world_body.linear());
   p_ = T_world_body.translation();
   v_ = velocity;
@@ -200,33 +206,76 @@ double Eskf::tiltSigma() const {
       Eigen::SelfAdjointEigenSolver<Mat3>(cov).eigenvalues().maxCoeff());
 }
 
-void Eskf::Propagate(const ImuSample& s) { Propagate(s, false); }
+ImuSample Eskf::Between(const ImuSample& a, const ImuSample& b,
+                        int64_t timestamp_ns) {
+  const double span = static_cast<double>(b.timestamp_ns - a.timestamp_ns);
+  const double u =
+      span > 0.0 ? std::clamp((timestamp_ns - a.timestamp_ns) / span, 0.0, 1.0)
+                 : 1.0;
+  ImuSample out = b;
+  out.timestamp_ns = timestamp_ns;
+  out.gyro = a.gyro + u * (b.gyro - a.gyro);
+  out.accel = a.accel + u * (b.accel - a.accel);
+  return out;
+}
 
-void Eskf::Propagate(const ImuSample& s, bool held) {
+void Eskf::Propagate(const ImuSample& s) {
   if (!initialized_ || !s.has_gyro || !s.has_accel) return;
   // The readings are samples, not averages: over the interval between two of
-  // them, take their mean. Holding the later one would put the IMU half an
-  // interval ahead of the camera.
+  // them, take the straight line from one to the other. Holding the later one
+  // would put the IMU half an interval ahead of the camera.
   const bool between =
       has_sample_ && s.timestamp_ns > last_sample_.timestamp_ns &&
       (s.timestamp_ns - last_sample_.timestamp_ns) * 1e-9 <= kMaxImuGap;
-  const Vec3 gyro = between ? Vec3(0.5 * (last_sample_.gyro + s.gyro)) : s.gyro;
-  const Vec3 accel =
-      between ? Vec3(0.5 * (last_sample_.accel + s.accel)) : s.accel;
-  // A mean of two readings is off by the most halfway between them, and by far
-  // less than one reading held that long
+  // A line between two readings is off by the most halfway between them, and
+  // by far less than one reading held that long
   const double spacing =
       has_sample_
           ? static_cast<double>(s.timestamp_ns - last_sample_.timestamp_ns) *
                 1e-9
           : 0.0;
-  const double age = between && !held ? 0.25 * (spacing - options_.stale_after)
-                                      : spacing - options_.stale_after;
+  const double age = (between ? 0.25 : 1.0) * (spacing - options_.stale_after);
+  const ImuSample last = last_sample_;
+  const std::optional<int64_t> held_from = std::exchange(held_from_ns_, {});
   last_sample_ = s;
   has_sample_ = true;
-  const double dt = static_cast<double>(s.timestamp_ns - timestamp_ns_) * 1e-9;
-  if (dt <= 0.0) return;  // out of order or repeated: ignored
-  timestamp_ns_ = s.timestamp_ns;
+  if (between && held_from) MakeUp(last, *held_from);
+  if (s.timestamp_ns <= timestamp_ns_) return;  // out of order or repeated
+  if (!between) {
+    Step(s.timestamp_ns, s.gyro, s.accel, age);
+    return;
+  }
+  const ImuSample from = Between(last, s, timestamp_ns_);
+  Step(s.timestamp_ns, 0.5 * (from.gyro + s.gyro), 0.5 * (from.accel + s.accel),
+       age);
+}
+
+void Eskf::MakeUp(const ImuSample& last, int64_t held_from_ns) {
+  // An image came before this reading, and the last one was held up to it. How
+  // far the readings had moved on by then is, in a collision, up to 0.5 m/s.
+  const ImuSample& s = last_sample_;
+  auto since_last = [&](int64_t t) {
+    return static_cast<double>(t - last.timestamp_ns) * 1e-9;
+  };
+  const double spacing = since_last(s.timestamp_ns);
+  const double from = std::fmax(since_last(held_from_ns), 0.0);
+  const double to = since_last(timestamp_ns_);
+  // This reading was taken before the image, and only came late: from it on,
+  // it is the one held
+  if (to > spacing) held_from_ns_ = std::max(held_from_ns, s.timestamp_ns);
+  if (spacing > kMaxMakeUp || to > kMaxMakeUp) return;
+  const double u = std::fmin(to, spacing);
+  // Of the whole difference between the two readings, for this long (s)
+  double missed = std::fmax(to - std::fmax(from, spacing), 0.0);
+  if (u > from) missed += 0.5 * (u * u - from * from) / spacing;
+  v_ += R_ * (s.accel - last.accel) * missed;
+  R_ = ClosestRotation(R_ * ExpSO3((s.gyro - last.gyro) * missed));
+}
+
+void Eskf::Step(int64_t until_ns, const Vec3& gyro, const Vec3& accel,
+                double age) {
+  const double dt = static_cast<double>(until_ns - timestamp_ns_) * 1e-9;
+  timestamp_ns_ = until_ns;
   if (dt > kMaxImuGap) {  // a dropout: do not integrate across it
     rate_ = gyro;
     return;
@@ -301,10 +350,10 @@ bool Eskf::OffsetShows() const {
 
 double Eskf::timeOffsetSigma() const { return std::sqrt(P_(TD, TD)); }
 
-void Eskf::PropagateToImage(int64_t stamp_ns) {
+void Eskf::PropagateToImage(int64_t stamp_ns, const ImuSample* next) {
   image_stamp_ns_ = stamp_ns;
   has_image_ = true;
-  PropagateTo(ImageTime(stamp_ns));
+  PropagateTo(ImageTime(stamp_ns), next);
 }
 
 void Eskf::ImagePose(Vec3* p, Mat3* R) const {
@@ -318,15 +367,28 @@ void Eskf::ImagePose(Vec3* p, Mat3* R) const {
   *R = ClosestRotation(R_ * ExpSO3((rate_ - bg_) * lag));
 }
 
-void Eskf::PropagateTo(int64_t timestamp_ns) {
-  if (!has_sample_ || timestamp_ns <= timestamp_ns_) return;
-  // The next reading isn't here yet: hold the last one, without making it
-  // look newer than it is
-  const ImuSample last = last_sample_;
-  ImuSample s = last;
-  s.timestamp_ns = timestamp_ns;
-  Propagate(s, true);
-  last_sample_ = last;
+void Eskf::PropagateTo(int64_t timestamp_ns, const ImuSample* next) {
+  if (!initialized_ || !has_sample_ || timestamp_ns <= timestamp_ns_) return;
+  const ImuSample& last = last_sample_;
+  if (next && next->has_gyro && next->has_accel &&
+      next->timestamp_ns >= timestamp_ns &&
+      next->timestamp_ns > last.timestamp_ns && !held_from_ns_) {
+    const double spacing =
+        static_cast<double>(next->timestamp_ns - last.timestamp_ns) * 1e-9;
+    if (spacing <= kMaxImuGap) {
+      const ImuSample from = Between(last, *next, timestamp_ns_);
+      const ImuSample to = Between(last, *next, timestamp_ns);
+      Step(timestamp_ns, 0.5 * (from.gyro + to.gyro),
+           0.5 * (from.accel + to.accel),
+           0.25 * (spacing - options_.stale_after));
+      return;
+    }
+  }
+  // The next reading isn't here yet: hold the last one
+  if (!held_from_ns_) held_from_ns_ = timestamp_ns_;
+  const double to =
+      static_cast<double>(timestamp_ns - last.timestamp_ns) * 1e-9;
+  Step(timestamp_ns, last.gyro, last.accel, to - options_.stale_after);
 }
 
 void Eskf::Follow(const Pose& T_world_body) {

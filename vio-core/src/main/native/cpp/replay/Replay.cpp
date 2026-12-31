@@ -348,6 +348,12 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     }
     feed_imu(estimator.ImageTime(stamp) -
              static_cast<int64_t>(options.imu_late_ms * 1e6));
+    // Live, an image waits for the first reading after it (LiveVio::Ready)
+    if (vio && options.imu_late_ms <= 0.0 && imu_i < imu.size() &&
+        (imu_i == 0 ||
+         imu[imu_i - 1].timestamp_ns < estimator.ImageTime(stamp))) {
+      estimator.AddImu(imu[imu_i++]);
+    }
     const EstimatorFrame e = estimator.Process(stamp, left, right);
     const VoFrame& r = e.vo;
     rectify_ms += e.rectify_ms;

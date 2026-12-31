@@ -245,18 +245,22 @@ class Eskf {
   double tiltSigma() const;
   bool initialized() const { return initialized_; }
 
-  // Propagate to one IMU reading (gyro and accel), with the mean of it and the
-  // one before
+  // Propagate to one IMU reading (gyro and accel), on the straight line from
+  // the one before to it
   void Propagate(const ImuSample& sample);
-  // Propagate to a time between IMU samples (a camera frame), holding the
-  // last reading
-  void PropagateTo(int64_t timestamp_ns);
+  // Propagate to a time between IMU samples (a camera frame): on the line to
+  // the `next` reading if that is here, else holding the last one. What was
+  // held is made up for when the next reading comes.
+  void PropagateTo(int64_t timestamp_ns, const ImuSample* next = nullptr);
+  // The reading at a time between two others, on the line between them
+  static ImuSample Between(const ImuSample& a, const ImuSample& b,
+                           int64_t timestamp_ns);
   // The IMU time at which an image with this stamp was taken, by the current
   // estimate of the time offset
   int64_t ImageTime(int64_t stamp_ns) const;
   // Propagate to when the image was taken; the updates that follow are about
   // that image
-  void PropagateToImage(int64_t stamp_ns);
+  void PropagateToImage(int64_t stamp_ns, const ImuSample* next = nullptr);
   double timeOffset() const { return td_; }
   double timeOffsetSigma() const;
 
@@ -307,8 +311,12 @@ class Eskf {
 
  private:
   void Inject(const Eigen::Matrix<double, kN, 1>& dx);
-  // As the public one; `held`: a copy of the last reading, not a new one
-  void Propagate(const ImuSample& sample, bool held);
+  // Integrate one gyro and accel value from now until `until_ns`; the
+  // readings are `age` older than stale_after (s)
+  void Step(int64_t until_ns, const Vec3& gyro, const Vec3& accel, double age);
+  // last_sample_ has just come: add what holding the one before it, since
+  // held_from_ns, left out
+  void MakeUp(const ImuSample& last, int64_t held_from_ns);
   // The noise of a step of dt whose readings are `age` old (s)
   void AddStaleNoise(double age, double dt, Cov* Q) const;
   void Relocalize(const PoseMeasurement& m);
@@ -343,6 +351,8 @@ class Eskf {
   int64_t clone_timestamp_ns_ = 0;
   int64_t timestamp_ns_ = 0;
   ImuSample last_sample_;
+  // Since when last_sample_ has been held, if it is
+  std::optional<int64_t> held_from_ns_;
   Vec3 rate_ = Vec3::Zero();  // gyro, averaged over kRateFilter
   bool has_sample_ = false;
   // Nominal state: world position, velocity, attitude (R_world_body),

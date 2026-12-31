@@ -828,6 +828,57 @@ TEST(EskfTest, BelievesTheCamerasWhenReadingsStop) {
   EXPECT_GT(yaw_after_gap(o), 0.5);
 }
 
+// A blow between two readings, and an image in between: wherever the image
+// falls, and whether or not the next reading is there yet, the speed and the
+// angle afterwards are those without the image
+TEST(EskfTest, ImagesDoNotChangeWhatTheImuAddsUpTo) {
+  constexpr int64_t kSpacing = 10'000'000;
+  enum class Next { kNoImage, kThere, kMissing, kLate };
+  auto after_blow = [](Next next, int64_t image_after) {
+    Eskf eskf{Eskf::Options{}};
+    eskf.Initialize(0, Pose::Identity(), Vec3::Zero(), Mat6::Identity() * 1e-6);
+    std::vector<ImuSample> readings;
+    for (int i = 0; i <= 5; ++i) {
+      ImuSample s = StillSample(i * kSpacing, Mat3::Identity(), Vec3::Zero());
+      if (i == 3) {
+        s.accel.x() += 100.0;
+        s.gyro.z() += 2.0;
+      }
+      readings.push_back(s);
+    }
+    for (size_t i = 0; i < readings.size(); ++i) {
+      // The blow's reading comes after an image that was taken after it
+      if (next == Next::kLate && i == 3) {
+        eskf.PropagateToImage(readings[i].timestamp_ns + image_after, nullptr);
+      }
+      eskf.Propagate(readings[i]);
+      // An image before the blow's reading and one after it
+      if ((next == Next::kThere || next == Next::kMissing) &&
+          (i == 2 || i == 3)) {
+        eskf.PropagateToImage(
+            readings[i].timestamp_ns + image_after,
+            next == Next::kThere ? &readings[i + 1] : nullptr);
+      }
+    }
+    return eskf;
+  };
+  const Eskf plain = after_blow(Next::kNoImage, 0);
+  EXPECT_NEAR(plain.velocity().x(), 1.0, 0.01);
+  for (const Next next : {Next::kThere, Next::kMissing, Next::kLate}) {
+    // Made up for late, the blow points where the robot has turned to since
+    const double limit = next == Next::kLate ? 0.025 : 0.01;
+    for (const int64_t image_after : {300'000, 5'000'000, 9'700'000}) {
+      const Eskf eskf = after_blow(next, image_after);
+      EXPECT_LT((eskf.velocity() - plain.velocity()).norm(), limit)
+          << image_after;
+      EXPECT_LT(LogSO3(plain.pose().linear().transpose() * eskf.pose().linear())
+                    .norm(),
+                1e-4)
+          << image_after;
+    }
+  }
+}
+
 // The recovery resets only velocity and position. A run of VO motions with
 // a 10 deg turn per frame (a VO glitch; the gyro reads still) must leave the
 // gyro's attitude and the gyro bias alone. (Reopening the biases on recovery

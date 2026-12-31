@@ -276,6 +276,8 @@ class Estimator {
   };
 
   void PropagateImu(int64_t stamp_ns);
+  // The first reading after the last image, if it is here
+  const ImuSample* NextImu() const;
   Step MakeStep(int64_t stamp_ns, const VoFrame& vo);
   bool ShowsMovingStart(int64_t stamp_ns, const VoFrame& vo);
   void UpdateFindingTilt(int64_t stamp_ns);
