@@ -17,7 +17,9 @@ export interface VioStereoCalibration {
   baselineMeters: number;
   rmsPixels: number;
   rowErrorPixels: number;
+  /** Those used; the others taken did not fit them. 0: from a file */
   snapshots: number;
+  taken: number;
   /** What driving showed it to be off by; null until then */
   learned: { offset: number; offsetSigma: number; slope: number; slopeSigma: number } | null;
 }
@@ -114,7 +116,14 @@ export interface VioStereoProgress {
   waiting: boolean;
   leftCorners?: number;
   rightCorners?: number;
+  goodSnapshots: number;
   commonCorners?: number;
+  /** Which cells of each image the board has been in, row by row */
+  leftCoverage?: boolean[];
+  rightCoverage?: boolean[];
+  coverageColumns: number;
+  /** The share of the cells to reach */
+  goodCoverage: number;
   steady?: boolean;
   usable?: boolean;
 }

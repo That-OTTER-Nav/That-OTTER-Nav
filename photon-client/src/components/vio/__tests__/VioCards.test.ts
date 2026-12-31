@@ -5,6 +5,7 @@ import VioSetupCard from "@/components/vio/VioSetupCard.vue";
 import VioLevelCalibrationCard from "@/components/vio/VioLevelCalibrationCard.vue";
 import VioRigCalibrationCard from "@/components/vio/VioRigCalibrationCard.vue";
 import VioStatusCard from "@/components/vio/VioStatusCard.vue";
+import VioStereoCalibrationCard from "@/components/vio/VioStereoCalibrationCard.vue";
 import { useVioStore } from "@/stores/VioStore";
 import type { VioFrame, VioImuSource, VioLevelProgress, VioRigProgress, VioSettings } from "@/types/VioTypes";
 
@@ -53,6 +54,39 @@ describe("VIO page", () => {
 
   it("shows what a rig calibration found, and what it did not", () => {
     const vio = useVioStore();
+  it("shows where the board has been in each image", () => {
+    const vio = useVioStore();
+    vi.spyOn(vio, "load").mockResolvedValue();
+    vio.settings = settings("ROBOT");
+    const show = (snapshots: number, seen: number) => {
+      const cells = Array.from({ length: 40 }, (_, i) => i < seen);
+      vio.updateStatusFromWebsocket({
+        activity: "STEREO_CALIBRATION",
+        settingsRevision: 0,
+        warnings: [],
+        stereo: {
+          snapshots,
+          minSnapshots: 8,
+          goodSnapshots: 20,
+          waiting: false,
+          leftCoverage: cells,
+          rightCoverage: cells,
+          coverageColumns: 8,
+          goodCoverage: 0.85
+        }
+      });
+      const wrapper = mountComponent(VioStereoCalibrationCard);
+      const out = { text: wrapper.text(), seen: wrapper.findAll(".coverage > .seen").length };
+      wrapper.unmount();
+      return out;
+    };
+    expect(show(3, 10).text).toContain("3 of at least 8");
+    const later = show(9, 36);
+    expect(later.text).toContain("9 of about 20");
+    expect(later.text).toContain("90% left, 90% right");
+    expect(later.seen).toBeGreaterThan(0);
+  });
+
     vi.spyOn(vio, "load").mockResolvedValue();
     vio.settings = settings("ROBOT");
     const show = (rig: Partial<VioRigProgress>) => {

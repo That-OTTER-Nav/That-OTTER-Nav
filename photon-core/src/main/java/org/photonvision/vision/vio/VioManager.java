@@ -1017,6 +1017,13 @@ public class VioManager {
                 var c = new HashMap<String, Object>();
                 c.put("snapshots", stereoCalibrator.snapshots());
                 c.put("minSnapshots", StereoCalibrator.MIN_SNAPSHOTS);
+                c.put("goodSnapshots", StereoCalibrator.GOOD_SNAPSHOTS);
+                c.put("goodCoverage", StereoCalibrator.GOOD_COVERAGE);
+                c.put("coverageColumns", StereoCalibrator.COVERAGE_COLUMNS);
+                if (imageSize != null) {
+                    c.put("leftCoverage", stereoCalibrator.coverage(false, imageSize));
+                    c.put("rightCoverage", stereoCalibrator.coverage(true, imageSize));
+                }
                 c.put("waiting", snapshotWanted);
                 if (boardView != null) {
                     c.put("leftCorners", boardView.left());

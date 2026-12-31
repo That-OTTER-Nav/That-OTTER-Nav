@@ -174,6 +174,12 @@ public class VioSettings {
         public double rmsPixels;
 
         /** How far matching corners are off the same image row once rectified (px RMS). */
+        /**
+         * The same, refined on the pictures both cameras took of the board. VIO uses these; null: the
+         * cameras' own. The distortion is always the cameras' own.
+         */
+        public double[] leftRefined = null, rightRefined = null;
+
         public double rowErrorPixels;
 
         public int snapshots;
@@ -185,8 +191,11 @@ public class VioSettings {
     /**
      * By how much the distances between matching points (along the row) are off, from errors in the
      * angle between the cameras, the image centers and the focal lengths. Found while driving. In
+        /** Those used, and those taken: ones that did not fit the others are left out. */
      * pixels of the camera's own size, whatever {@link #trackingWidth} is.
      *
+        public int taken;
+
      * @param offset in the middle of the image
      * @param slope its change over one focal length to the right
      */

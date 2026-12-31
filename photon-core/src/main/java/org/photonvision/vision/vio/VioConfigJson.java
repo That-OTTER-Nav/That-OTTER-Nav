@@ -101,8 +101,9 @@ final class VioConfigJson {
     static ObjectNode cameras(
             VioSettings s, StereoCalibrator.Lens left, StereoCalibrator.Lens right) {
         var out = mapper.createObjectNode();
-        out.set("left", camera(left, s.stereo.width, s.stereo.height));
-        out.set("right", camera(right, s.stereo.width, s.stereo.height));
+        var c = s.stereo;
+        out.set("left", camera(left.with(c.leftRefined), c.width, c.height));
+        out.set("right", camera(right.with(c.rightRefined), c.width, c.height));
         out.set("left_from_right", mapper.valueToTree(s.stereo.leftFromRight));
         return out;
     }

@@ -18,6 +18,13 @@ const cameras = computed(() => {
   return [vio.settings?.leftCamera, vio.settings?.rightCamera].flatMap((n) => (n && all[n] ? [all[n]] : []));
 });
 
+const share = (cells?: boolean[]) => (cells?.length ? cells.filter((c) => c).length / cells.length : 0);
+const covered = computed(() => {
+  const p = progress.value;
+  return Math.min(share(p?.leftCoverage), share(p?.rightCoverage)) >= (p?.goodCoverage ?? 1);
+});
+const plenty = computed(() => (progress.value?.snapshots ?? 0) >= (progress.value?.goodSnapshots ?? Infinity));
+
 const hint = computed(() => {
   const p = progress.value;
   if (p?.commonCorners === undefined) return "Waiting for images.";
@@ -39,8 +46,8 @@ const quality = computed(() => {
     <v-card-title>Stereo Calibration</v-card-title>
     <v-card-text class="pt-0">
       <div class="pb-2">
-        Finds how the right camera sits next to the left one. Calibrate each camera by itself on the Camera page first,
-        at the resolution you use here, and repeat this whenever a camera moves.
+        Finds how the right camera sits next to the left one, and refines both lenses for VIO. Calibrate each camera by
+        itself on the Camera page first, at the resolution you use here, and repeat this whenever a camera moves.
       </div>
       <v-table v-if="result && !active" density="compact" data-testid="vio-stereo-result">
         <tbody>
@@ -72,7 +79,9 @@ const quality = computed(() => {
           </tr>
           <tr v-if="result.snapshots">
             <td>Snapshots used</td>
-            <td class="number">{{ result.snapshots }}</td>
+            <td class="number">
+              {{ result.snapshots }}<template v-if="result.taken > result.snapshots"> of {{ result.taken }}</template>
+            </td>
           </tr>
         </tbody>
       </v-table>
@@ -101,6 +110,17 @@ const quality = computed(() => {
               stream-type="Processed"
               style="width: 100%"
             />
+            <div
+              class="coverage mt-1"
+              :style="{ gridTemplateColumns: `repeat(${progress?.coverageColumns ?? 1}, 1fr)` }"
+              :data-testid="`vio-stereo-coverage-${i}`"
+            >
+              <div
+                v-for="(seen, cell) in (i ? progress?.rightCoverage : progress?.leftCoverage) ?? []"
+                :key="cell"
+                :class="{ seen }"
+              />
+            </div>
           </v-col>
         </v-row>
         <v-alert
@@ -114,15 +134,26 @@ const quality = computed(() => {
         <div class="py-3">
           Corners seen: {{ progress?.leftCorners ?? 0 }} left, {{ progress?.rightCorners ?? 0 }} right,
           {{ progress?.commonCorners ?? 0 }} in both. Between snapshots, move the board to another part of the images,
-          tilt it, and change its distance.
+          tilt it, and change its distance. Fill the maps above, edges and corners too: that matters more than many
+          snapshots.
         </div>
         <div class="d-flex justify-center pb-3">
           <v-chip
             label
-            :color="enough ? 'success' : undefined"
+            :color="plenty && covered ? 'success' : enough ? 'warning' : undefined"
             :variant="theme.global.current.value.dark ? 'tonal' : 'elevated'"
             data-testid="vio-stereo-count"
-            >Snapshots: {{ progress?.snapshots ?? 0 }} of at least {{ progress?.minSnapshots ?? 0 }}</v-chip
+            >Snapshots: {{ progress?.snapshots ?? 0 }} of
+            {{ enough ? `about ${progress?.goodSnapshots ?? 0}` : `at least ${progress?.minSnapshots ?? 0}` }}</v-chip
+          >
+          <v-chip
+            class="ml-2"
+            label
+            :color="covered ? 'success' : enough ? 'warning' : undefined"
+            :variant="theme.global.current.value.dark ? 'tonal' : 'elevated'"
+            data-testid="vio-stereo-covered"
+            >Images covered: {{ (100 * share(progress?.leftCoverage)).toFixed(0) }}% left,
+            {{ (100 * share(progress?.rightCoverage)).toFixed(0) }}% right</v-chip
           >
         </div>
         <div class="d-flex">
@@ -188,5 +219,17 @@ const quality = computed(() => {
 }
 .v-table {
   background: transparent;
+}
+.coverage {
+  display: grid;
+  gap: 2px;
+}
+.coverage > div {
+  height: 8px;
+  border-radius: 2px;
+  background: rgba(128, 128, 128, 0.3);
+}
+.coverage > .seen {
+  background: rgb(var(--v-theme-success));
 }
 </style>
