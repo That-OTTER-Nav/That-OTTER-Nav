@@ -50,8 +50,13 @@ from .dataset import Dataset, _csv  # also puts devTools/sim on the path
 from .modes import _chassis_to_body
 
 NOISE_SCALE = 10
-# Calibration error, 1 sigma. Assumed: what a careful checkerboard calibration leaves (0.3-0.5 px
-# in total). With none, VO beats VIO on these runs, which it does on no real benchmark.
+# What PhotonVision has on that vioReplay leaves off: Refine Stereo Calibration and Accelerometer Noise.
+SHIPPED = ["--vo", "disparity_autocal=1", "--fusion", "accel_inflation=10"]
+# Calibration error. PAIR_ERROR_PX is how far the pair is off sideways together, which is what
+# makes every distance too long or too short: mean and 1 sigma of its size, either way. Expected on
+# a robot. The rest is 1 sigma per value, assumed. With no error, VO beats VIO on these runs, which
+# it does on no real benchmark.
+PAIR_ERROR_PX = (0.5, 0.25)
 FOCAL_ERROR = 0.0005  # fraction
 CENTER_ERROR_PX = 0.3
 STEREO_ERROR_DEG = 0.03  # per axis, between the cameras
@@ -79,15 +84,29 @@ def start_heading_error(src):
     return float(np.radians(START_HEADING_DEG) * _rng(src, "start heading").normal())
 
 
+def pair_error(true, cams):
+    """px at the first camera's focal length by which the pair CAMS puts the disparity of a far point
+    ahead too large; TRUE is the pair without its error."""
+    T0 = true[0][1]
+    ahead = (T0 @ [0, 0, 1e6, 1])[:3]
+    x = []
+    for (m, T_BS), (c, T_BC) in zip(true, cams):
+        uv = c.undistort_pixels(m.project(T_BS, ahead[None])[0])[0]
+        ray = T0[:3, :3].T @ T_BC[:3, :3] @ [(uv[0] - c.cx) / c.fx, (uv[1] - c.cy) / c.fy, 1]
+        x.append(ray[0] / ray[2])
+    return float(true[0][0].fx * (x[0] - x[1]))
+
+
 def calibration(src):
     """[(camera model, T_BS)] of both cameras as a real calibration would give them."""
     from frcsim.validate import read_sensor_yaml
     from scipy.spatial.transform import Rotation
 
     rng = _rng(src, "calibration")
-    out = []
+    true, out = [], []
     for c in (0, 1):
         m, T_BS = read_sensor_yaml(Path(src) / "mav0" / f"cam{c}" / "sensor.yaml")
+        true.append((m, T_BS))
         f = 1 + FOCAL_ERROR * rng.normal()
         dx, dy = CENTER_ERROR_PX * rng.normal(size=2)
         m = replace(m, fx=m.fx * f, fy=m.fy * f, cx=m.cx + dx, cy=m.cy + dy)
@@ -95,6 +114,11 @@ def calibration(src):
             T_BS = T_BS.copy()
             T_BS[:3, :3] = T_BS[:3, :3] @ Rotation.from_rotvec(np.radians(STEREO_ERROR_DEG) * rng.normal(size=3)).as_matrix()
         out.append((m, T_BS))
+    # Turn the second camera sideways until the pair is off by as much as was drawn for it.
+    want = rng.choice((-1, 1)) * abs(rng.normal(*PAIR_ERROR_PX))
+    m, T_BS = out[1]
+    turn = Rotation.from_euler("y", (want - pair_error(true, out)) / -true[0][0].fx).as_matrix()
+    T_BS[:3, :3] = T_BS[:3, :3] @ turn
     return out
 
 
@@ -480,6 +504,8 @@ def run_one(src, out, tmp, exe, steps):
     est = base / "est" / name
     done = est / "done.json"
     log = json.loads(done.read_text()) if done.exists() else {}
+    if log.get("pair_error_px") != list(PAIR_ERROR_PX):  # run with another calibration error
+        log = {"pair_error_px": list(PAIR_ERROR_PX)}
     todo = [s for s in steps if s not in log.get("steps", [])]
     if not todo:
         return name, "already done"
@@ -505,10 +531,12 @@ def run_one(src, out, tmp, exe, steps):
                 replay(exe, ds, est / "vio" / f"{d}.txt", [*vio, "--no-gt-start"])
                 if d == log["drawn_imu"]:
                     replay(exe, ds, est / "vio_no_map" / f"{d}.txt", [*vio, "--no-gt-start", "--no-map-reuse"])
+                    replay(exe, ds, est / "vio_shipped" / f"{d}.txt", [*vio, "--no-gt-start", *SHIPPED])
                     if (ds / "field.json").exists():
                         tags = [*vio, "--no-gt-start", "--tags"]
                         trace = est / "vio_tags" / f"{d}.trace.csv"  # for pvbench.tagtrust
                         replay(exe, ds, est / "vio_tags" / f"{d}.txt", [*tags, "--tag-trace", str(trace)])
+                        replay(exe, ds, est / "vio_tags_shipped" / f"{d}.txt", [*tags, *SHIPPED])
                         replay(exe, ds, est / "vio_tags_drop" / f"{d}.txt", [*tags, "--tag-gyro-yaw", "0"])
             replay(exe, work / raw[0], est / "vo" / "none.txt", ["--mode", "vo", "--no-gt-start"])
         log["steps"] = sorted({*log.get("steps", []), *todo})
@@ -568,7 +596,8 @@ def score_trajectory(est, gt, frames, field_frame, window):
             "rpe_1s_m": (r.get("trans_m") or {}).get("rmse"), "rpe_1s_deg": (r.get("rot_deg") or {}).get("rmse")}
 
 
-FIELD_FRAME = ("gyro_tags", "wheels_tags", "wheels_tags_yaw", "wheels", "imu_tags", "vio_tags", "vio_tags_drop")
+FIELD_FRAME = ("gyro_tags", "wheels_tags", "wheels_tags_yaw", "wheels", "imu_tags", "vio_tags", "vio_tags_drop",
+               "vio_tags_shipped")
 
 
 def first_fix(est, drawn, window):
@@ -611,8 +640,10 @@ def score_one(src, out):
 
 SYSTEMS = {
     "vio": "Ours (VIO)",
+    "vio_shipped": "Ours (VIO), PhotonVision's settings",
     "vio_no_map": "Ours (VIO), no place recognition",
     "vio_tags": "Gyro + tags + VIO: ours (VIO) + AprilTag map",
+    "vio_tags_shipped": "Gyro + tags + VIO, PhotonVision's settings",
     "vio_tags_drop": "Gyro + tags + VIO, ambiguous lone tags dropped",
     "vo": "Ours (VO)",
     "gyro_tags": "Gyro + tags: PhotonVision, position held between fixes",

@@ -91,6 +91,12 @@ turning, vibration...) make tags worse than their stated uncertainty. `VIO_PRESE
 `vio-core/imu-presets.json`. Every simulation gets ten device models driven by its own motion,
 vibration and hits (`frcsim/imudevices.py`). Runs whose path jumps are scored up to the jump.
 
+All results here except our rows of 2026-12-30 in
+[BENCHMARKS.md](BENCHMARKS.md#simulated-frc-matches) include 27 simulations with a fault that is now
+repaired: at a stop, their true heading jumped (22 of them by 1.5 to 10 deg) and no gyro saw it. Of the 94
+drives that chose no setting, 15 are among those 22; VIO's median error without tags was 5.2 cm on
+the others against 6.1 cm on all. Tag detections stored for these 27 before that date are out of date.
+
 ## IMU presets
 
 `--imu PRESET` evaluates a hard-linked copy of the dataset whose `imu0` is synthesized from ground

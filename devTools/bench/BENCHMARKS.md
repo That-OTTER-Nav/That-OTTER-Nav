@@ -182,26 +182,37 @@ spinning it or lifting its wheels, and the 2026 ones also drive over the bumps. 
 gyro-only IMU (ADXRS450), which leaves 112 for VIO; 101 of those also have a tag map. Data:
 `benchmarks/simulation.csv`, and `benchmarks/simulation_devices.csv` for every IMU model on every run.
 
+Our rows were measured again on 2026-12-30, after 27 drives were repaired and with a new error between the
+two cameras (see "Sensor errors" below), so they do not compare with earlier figures. In
+`simulation.csv` the column `round` tells the two apart.
+
 **Gyro + tags, with and without VIO**, 101 runs. Horizontal RMS error in the field frame, from the
 moment VIO gets its first tag fix (0.2 s in the median, 11.5 s at most). VIO starts without knowing
 where it is; the other rows start at the true position with a 1.5 deg (1 sigma) heading error.
 
-| System | Median (m) | 90th percentile (m) | Runs over 1 m | VIO + tags better in | Median, 10 hard runs (m) |
+| System | Median (m) | 90th percentile (m) | Runs over 1 m | First row better in | Median, 10 hard runs (m) |
 |---|---:|---:|---:|---:|---:|
-| Gyro + tags + VIO | 0.044 | 0.149 | 1 | | 0.107 |
-| Gyro + tags + VIO, ambiguous lone tags dropped | 0.048 | 0.145 | 1 | 53 | 0.110 |
-| Gyro + tags, accelerometer between fixes | 0.062 | 0.767 | 9 | 63 | 0.163 |
-| Gyro + tags + wheels, gyro yaw as fallback | 0.155 | 0.646 | 4 | 85 | 0.228 |
-| Gyro + tags + wheels | 0.211 | 0.904 | 8 | 85 | 0.342 |
-| Gyro + tags, position held between fixes | 0.296 | 1.130 | 15 | 97 | 0.361 |
-| Wheels + gyro, no tags | 0.782 | 2.048 | 40 | 94 | 1.704 |
+| Gyro + tags + VIO, PhotonVision's settings | 0.023 | 0.070 | 0 | | 0.044 |
+| Gyro + tags + VIO | 0.033 | 0.098 | 0 | 87 | 0.100 |
+| Gyro + tags + VIO, ambiguous lone tags dropped | 0.035 | 0.097 | 0 | 86 | 0.097 |
+| Gyro + tags, accelerometer between fixes | 0.063 | 0.767 | 9 | 89 | 0.163 |
+| Gyro + tags + wheels, gyro yaw as fallback | 0.155 | 0.646 | 4 | 95 | 0.228 |
+| Gyro + tags + wheels | 0.211 | 0.886 | 8 | 97 | 0.343 |
+| Gyro + tags, position held between fixes | 0.296 | 1.130 | 14 | 100 | 0.360 |
+| Wheels + gyro, no tags | 0.782 | 2.047 | 40 | 97 | 1.705 |
 
-These runs exposed a fault in the replay of da5dbc2b: with no tag in the first 5 s, recognizing a
+"PhotonVision's settings" are `vioReplay` with the two settings that PhotonVision has on: Refine Stereo
+Calibration (`--vo disparity_autocal=1`) and Accelerometer Noise (`--fusion accel_inflation=10`). They
+were chosen on 18 of these drives. On the others the results are close: 0.023 m and 0.073 m with tags
+(83 runs), 0.043 m and 0.126 m without (94 runs). Every row here has full-size images and all results on
+time; how a slower device does is in [ABLATION.md](ABLATION.md).
+
+The first round, of 2026-12-25, exposed a fault in the replay of da5dbc2b: with no tag in the first 5 s, recognizing a
 familiar view marked the filter as placed on the field, up to 16 m from its true position. As shipped,
 that lost 3 runs and gave a 90th percentile of 0.175 m, with the same median. Only a tag now places the
-filter (`ReplayTest.OnlyATagPlacesTheRobotOnTheField`). The run still over 1 m, `auto_trace_2024/v00`,
+filter (`ReplayTest.OnlyATagPlacesTheRobotOnTheField`). The run then still over 1 m, `auto_trace_2024/v00` (0.35 m now),
 first sees tags 11 s in, from about 10 m away. A robot's code would know where it starts. Told its pose
-before the first frame (`vioReplay --placed-start M,YAW_DEG`), VIO + tags gets on that run:
+before the first frame (`vioReplay --placed-start M,YAW_DEG`), VIO + tags got on that run in the first round:
 
 | Error of the told pose | Error on the field, RMSE (m) |
 |---|---:|
@@ -215,18 +226,28 @@ less than half of it is tracked, and counts as worst in the median and percentil
 
 | System | Median (m) | 90th percentile (m) | Runs lost | Lost, 10 hard runs |
 |---|---:|---:|---:|---:|
+| Ours (VIO), PhotonVision's settings | 0.037 | 0.126 | 1 | 0 |
+| Ours (VIO), no place recognition | 0.075 | 0.258 | 1 | 0 |
+| Ours (VIO) | 0.076 | 0.264 | 1 | 0 |
+| Ours (VO) | 0.099 | 0.649 | 9 | 2 |
+
+**The other systems** have run only on the first round of 2026-12-25, which had larger errors between
+the cameras and the 27 faulty drives. Compare them with our row of that round only:
+
+| System, first round | Median (m) | 90th percentile (m) | Runs lost | Lost, 10 hard runs |
+|---|---:|---:|---:|---:|
 | ORB-SLAM3 (stereo-inertial) | 0.067 | lost | 31 | 4 |
 | BASALT (stereo-inertial) | 0.083 | 0.237 | 0 | 0 |
 | Ours (VIO) | 0.089 | 0.275 | 1 | 0 |
 | OpenVINS, starting on its own | 0.094 | lost | 25 | 5 |
-| Ours (VIO), no place recognition | 0.097 | 0.256 | 1 | 0 |
-| Ours (VO) | 0.123 | 0.706 | 9 | 2 |
 | OpenVINS, started at the true state | 0.170 | lost | 35 | 7 |
 
 - **Sensor errors: partly assumed.** Every system gets a camera calibration that is off by 0.03 deg
   between the cameras, 0.05 % in focal length and 0.3 px in the image center (1 sigma). That size is
-  assumed, and it decides whether VO or VIO comes out ahead: with a perfect calibration VO won. VO
-  still has the lower median in the 2022 and 2025 autonomous runs. Wheel slip is fitted to match logs
+  assumed, and it decides whether VO or VIO comes out ahead: with a perfect calibration VO won. On top
+  of that the two cameras together are off sideways, which makes distances too long or too short, by
+  0.5 px, give or take 0.25 (`PAIR_ERROR_PX` in `pvbench/simlib.py`). In the first round that was
+  often near 0 and in one drive in ten more than 1.1 px (up to 2.3). Wheel slip is fitted to match logs
   of two swerve robots and applied to tank drives as well.
 - **Hard runs: contact is modeled, not measured.** When and how fast opponents hit, the robot's center
   of mass height (0.35 m) and how fast a spin dies out are assumptions.
