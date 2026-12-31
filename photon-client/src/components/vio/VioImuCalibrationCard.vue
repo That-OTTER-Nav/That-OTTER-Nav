@@ -30,7 +30,7 @@ const axes = computed(() =>
       <div class="pb-2">
         Finds how the left camera is turned against the IMU, and how much later the images arrive than the IMU's
         readings. The cameras and the IMU have to move as one, so turn the whole robot, or the plate they are mounted
-        on.
+        on. Skip it if you did the Stereo Calibration as a Recording with the IMU, which finds the same.
       </div>
       <template v-if="active">
         <div class="py-2">

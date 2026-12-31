@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mountComponent, setUpCameras } from "@/__tests__/mountComponent";
+import PvSelect from "@/components/common/pv-select.vue";
 import VioSetupCard from "@/components/vio/VioSetupCard.vue";
 import VioLevelCalibrationCard from "@/components/vio/VioLevelCalibrationCard.vue";
-import VioRigCalibrationCard from "@/components/vio/VioRigCalibrationCard.vue";
 import VioStatusCard from "@/components/vio/VioStatusCard.vue";
 import VioStereoCalibrationCard from "@/components/vio/VioStereoCalibrationCard.vue";
 import { useVioStore } from "@/stores/VioStore";
+import { CalibrationBoardTypes } from "@/types/SettingTypes";
 import type { VioFrame, VioImuSource, VioLevelProgress, VioRigProgress, VioSettings } from "@/types/VioTypes";
 
 const settings = (imuSource: VioImuSource): VioSettings => {
@@ -100,6 +101,28 @@ describe("VIO page", () => {
     expect(later.seen).toBeGreaterThan(0);
   });
 
+  it("explains each type of stereo calibration, and asks for a board that works", async () => {
+    const vio = useVioStore();
+    vio.settings = settings("ROBOT");
+    const wrapper = mountComponent(VioStereoCalibrationCard);
+    expect(wrapper.text()).toContain("refines both lenses");
+    expect(wrapper.text()).toContain("Start Calibration");
+    wrapper.findComponent(PvSelect).vm.$emit("update:modelValue", 1);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("where the left camera sits on the IMU");
+    expect(wrapper.text()).toContain("Start Recording");
+    expect(wrapper.text()).not.toContain("needs a ChArUco board");
+    vio.board.boardType = CalibrationBoardTypes.Chessboard;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("needs a ChArUco board");
+    vio.board.boardType = CalibrationBoardTypes.Charuco;
+    vio.settings.mode = "CAMERAS_ONLY";
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain("Recording: cameras only");
+    expect(wrapper.text()).not.toContain("on the IMU");
+    wrapper.unmount();
+  });
+
   it("shows what a rig calibration found, and what it did not", () => {
     const vio = useVioStore();
     vi.spyOn(vio, "load").mockResolvedValue();
@@ -111,7 +134,7 @@ describe("VIO page", () => {
         warnings: [],
         rig: { state: "RECORDING", usesImu: true, imuReadings: 100, message: "", ...rig }
       });
-      const wrapper = mountComponent(VioRigCalibrationCard);
+      const wrapper = mountComponent(VioStereoCalibrationCard);
       const out = wrapper.text();
       wrapper.unmount();
       return out;
