@@ -1,10 +1,10 @@
 # Advanced Command Line Usage
 
-PhotonVision exposes some command line options which may be useful for customizing execution on Debian-based installations.
+That OTTER Nav exposes some command line options which may be useful for customizing execution on Debian-based installations.
 
 ## Running a JAR File
 
-Assuming `java` has been installed, and the appropriate environment variables have been set upon installation (a package manager like `apt` should automatically set these), you can use `java -jar` to run a JAR file. If you downloaded the latest stable JAR of PhotonVision from the [GitHub releases page](https://github.com/PhotonVision/photonvision/releases), you can run the following to start the program:
+Assuming `java` has been installed, and the appropriate environment variables have been set upon installation (a package manager like `apt` should automatically set these), you can use `java -jar` to run a JAR file. If you downloaded the latest stable JAR of That OTTER Nav from the [GitHub releases page](https://github.com/That-OTTER-Nav/That-OTTER-Nav/releases), you can run the following to start the program:
 
 ```bash
 java -jar /path/to/photonvision/photonvision.jar
@@ -27,7 +27,7 @@ You can also create a systemd service that will automatically run on startup. To
 
 ```
 [Unit]
-Description=Service that runs PhotonVision
+Description=Service that runs That OTTER Nav
 
 [Service]
 WorkingDirectory=/path/to/photonvision
@@ -42,7 +42,7 @@ WantedBy=multi-user.target
 Then copy the `.service` file to `/etc/systemd/system/` using `cp photonvision.service /etc/systemd/system/photonvision.service`. Then modify the file to have `644` permissions using `chmod 644 /etc/systemd/system/photonvision.service`.
 
 :::{note}
-Many ARM processors have a big.LITTLE architecture where some of the CPU cores are more powerful than others. On this type of architecture, you may get more consistent performance by limiting which cores PhotonVision can use. To do this, add the parameter `AllowedCPUs` to the systemd service file in the `[Service]` section.
+Many ARM processors have a big.LITTLE architecture where some of the CPU cores are more powerful than others. On this type of architecture, you may get more consistent performance by limiting which cores That OTTER Nav can use. To do this, add the parameter `AllowedCPUs` to the systemd service file in the `[Service]` section.
 
 For instance, for an Orange Pi 5, cores 4 through 7 are the fast ones, and you can target those cores with the line `AllowedCPUs=4-7`.
 :::

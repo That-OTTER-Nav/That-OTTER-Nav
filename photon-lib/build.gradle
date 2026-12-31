@@ -160,6 +160,7 @@ task generateVendorJson() {
             .replace('${photon_version}', pubVersion)
             .replace('${frc_year}', frcYear)
             .replace('${release_maven_url}', releaseMavenURL)
+            .replace('${maven_group}', mavenGroup)
     photonlibFileOutput.text = read
 
     outputs.upToDateWhen { false }
@@ -282,7 +283,7 @@ if (!project.hasProperty('copyOfflineArtifacts')) {
                 artifact vendorJson
 
                 artifactId = "${nativeName}-json"
-                groupId = "org.photonvision"
+                groupId = mavenGroup
                 version = "1.0"
             }
         }

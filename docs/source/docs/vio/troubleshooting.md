@@ -6,7 +6,7 @@ Look at the VIO page first. It shows what is wrong as a warning, and the rates b
 
 | Message | What to do |
 |---|---|
-| **The VIO library did not load on this device** | This build of PhotonVision has no VIO for your coprocessor. Install one made for it |
+| **The VIO library did not load on this device** | This build of That OTTER Nav has no VIO for your coprocessor. Install one made for it |
 | **No images from the left (or right) camera** | Check the cable, and that the camera works on the dashboard |
 | **The two cameras' images are never taken within ... ms of each other** | The cameras are not triggered together. Fix that rather than raising the limit: at 3 m/s, 5 ms is already 1.5 cm |
 | **The cameras run at different resolutions** | Set both to the same one |
@@ -57,4 +57,4 @@ A recording lets you, or whoever helps you, replay exactly what the robot saw.
 - **It contains images of everything the cameras saw,** people included. Think about that before sharing it.
 - **"Pairs were left out"** means that the device could not save the images fast enough. Lower the frame rate or the resolution.
 
-How to replay a recording is described in [vio-jni/README.md](https://github.com/DCNemesis/photonvision-vio/blob/main/vio-jni/README.md#recording-on-the-robot).
+How to replay a recording is described in [vio-jni/README.md](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/vio-jni/README.md#recording-on-the-robot).

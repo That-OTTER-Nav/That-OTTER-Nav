@@ -3,18 +3,18 @@
 VIO works out how the robot moves by watching the scene with two cameras, side by side. It can also use the robot's IMU, and AprilTags to find the robot's place on the field. It keeps tracking when no tag is in view, and wheel slip does not affect it.
 
 :::{warning}
-VIO is new and has not been run on a robot or an Orange Pi 5 yet. Its accuracy comes from recordings and simulated matches, processed on a desktop. Test it on your own robot, and keep a way to drive without it.
+VIO is new. It has been tested and benchmarked on an Orange Pi 5, but not on a robot yet. The accuracy given here comes from recordings and simulated matches, processed on a desktop. Test it on your own robot, and keep a way to drive without it.
 :::
 
 ```{image} images/overview.svg
-:alt: Two cameras feed PhotonVision, which measures the motion between images and looks for AprilTags in the left one. A filter combines them with IMU readings from robot code, and sends the pose to the robot's pose estimator.
+:alt: Two cameras feed That OTTER Nav, which measures the motion between images and looks for AprilTags in the left one. A filter combines them with IMU readings from robot code, and sends the pose to the robot's pose estimator.
 :width: 100%
 ```
 
 ## What You Need
 
 - **Two identical global-shutter cameras** that take their images at the same moment, fixed side by side on a stiff plate. See {ref}`Mounting the Cameras <docs/vio/setup:Mounting the Cameras>`.
-- **A fast coprocessor.** We plan for an Orange Pi 5 and expect about 20 stereo pairs a second at 640x400. This is an estimate from desktop timings, not a measurement.
+- **A fast coprocessor.** We use an Orange Pi 5. Plan for about 20 stereo pairs a second at 640x400, an estimate from desktop timings.
 - **A calibration board**, the same as for {ref}`calibrating a single camera <docs/calibration/calibration:Calibrating Your Camera>`.
 - **An IMU with raw gyro and accelerometer readings**, which is optional but recommended. {ref}`Which IMUs work <docs/vio/imu:Which IMUs Work>` lists them.
 
@@ -28,7 +28,7 @@ VIO is new and has not been run on a robot or an Orange Pi 5 yet. Its accuracy c
 
 ## How It Works
 
-For every pair of images, PhotonVision:
+For every pair of images, That OTTER Nav:
 
 1. **Finds small, distinct patches** in the left image, and finds them again in the right one. The shift between the two gives each patch's distance.
 2. **Finds the same patches in the next pair.** How they moved gives the robot's motion since then.

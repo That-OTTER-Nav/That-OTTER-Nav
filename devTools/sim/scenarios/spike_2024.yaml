@@ -1,4 +1,4 @@
-# Phase 5 spike (devTools/sim/PHASE5_START.md): 2024 field, stereo 1280x800 ~70 deg HFOV, 10 cm
+# Phase 5 spike: 2024 field, stereo 1280x800 ~70 deg HFOV, 10 cm
 # baseline, triggered together; a ~10 s loop around the blue stage passing the amp and speaker at ~2 m/s with turns.
 # Exports cam0/cam1 at 60 FPS, ground truth at 200 Hz, and validates tag corners.
 name: spike_2024

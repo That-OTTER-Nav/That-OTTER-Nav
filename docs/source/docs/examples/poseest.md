@@ -1,6 +1,6 @@
-# Using WPILib Pose Estimation, Simulation, and PhotonVision Together
+# Using WPILib Pose Estimation, Simulation, and That OTTER Nav Together
 
-The following example comes from the PhotonLib example repository ([Java](https://github.com/PhotonVision/photonvision/tree/main/photonlib-java-examples/poseest)/[C++](https://github.com/PhotonVision/photonvision/tree/main/photonlib-cpp-examples/poseest)/[Python](https://github.com/PhotonVision/photonvision/tree/main/photonlib-python-examples/poseest)).  Full code is available at that links.
+The following example comes from the PhotonLib example repository ([Java](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-java-examples/poseest)/[C++](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-cpp-examples/poseest)/[Python](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-python-examples/poseest)).  Full code is available at that links.
 
 ## Knowledge and Equipment Needed
 
@@ -14,7 +14,7 @@ This example demonstrates integration of swerve drive control, a basic swerve ph
 
 ### Estimating Pose
 
-The {code}`Drivetrain` class includes functionality to fuse multiple sensor readings together (including PhotonVision) into a best-guess of the pose on the field.
+The {code}`Drivetrain` class includes functionality to fuse multiple sensor readings together (including That OTTER Nav) into a best-guess of the pose on the field.
 
 Please reference the [WPILib documentation](https://docs.wpilib.org/en/stable/docs/software/advanced-controls/state-space/state-space-pose_state-estimators.html) on using the {code}`SwerveDrivePoseEstimator` class.
 
@@ -44,7 +44,7 @@ We use the current game's AprilTag Locations:
 
 
 
-To incorporate PhotonVision, we need to create a {code}`PhotonCamera`:
+To incorporate That OTTER Nav, we need to create a {code}`PhotonCamera`:
 
 
 ```{eval-rst}
@@ -94,7 +94,7 @@ During periodic execution, we read back camera results. If we see AprilTags in t
 
 ### Simulating the Camera
 
-First, we create a new {code}`VisionSystemSim` to represent our camera and coprocessor running PhotonVision, and moving around our simulated field.
+First, we create a new {code}`VisionSystemSim` to represent our camera and coprocessor running That OTTER Nav, and moving around our simulated field.
 
 ```{eval-rst}
 .. tab-set-code::

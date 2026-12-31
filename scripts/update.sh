@@ -1,42 +1,36 @@
 #!/bin/bash
+# Replaces the installed program with the one from our latest release.
+set -e
 
-# PLACEHOLDER: the GitHub repository (owner/name) that our releases come from.
-# Until it is set, this script stops here, so that it can't replace photonvision-vio with the
-# original PhotonVision.
-RELEASE_REPO="OWNER/REPO"
-if [ "$RELEASE_REPO" = "OWNER/REPO" ]; then
-    echo "photonvision-vio has no published releases yet, so there is nothing to update to. Nothing was changed." 1>&2
-    exit 1
-fi
+RELEASE_REPO="That-OTTER-Nav/That-OTTER-Nav"
 
-# Check for root
 if [ "$(id -u)" != "0" ]; then
    echo "This script must be run as root" 1>&2
    exit 1
 fi
 
-# Check for internet connection
-wget -q --spider http://google.com
-if [ $? -eq 0 ]; then
-    echo "Internet connection OK"
-else
-    echo "This script requires an Internet connection! Exiting"
+case "$(uname -m)" in
+    aarch64) ARCH=linuxarm64 ;;
+    x86_64) ARCH=linuxx64 ;;
+    *) echo "There is no release for $(uname -m)" 1>&2; exit 1 ;;
+esac
+
+URL=$(curl -fsSL "https://api.github.com/repos/$RELEASE_REPO/releases/latest" |
+    grep -o "\"browser_download_url\": *\"[^\"]*-$ARCH\.jar\"" | cut -d '"' -f 4 | head -n 1) || true
+if [ -z "$URL" ]; then
+    echo "Found no release of That OTTER Nav to install. Is this device on the Internet? Nothing was changed." 1>&2
     exit 1
 fi
 
-echo "Stopping PhotonVision service"
-systemctl stop photonvision
-
-echo "Downloading and installing latest stable release of PhotonVision..."
+echo "Downloading $URL"
 cd /opt/photonvision
-rm photonvision.jar
-curl -sk https://api.github.com/repos/$RELEASE_REPO/releases/latest |
-    grep "browser_download_url.*jar" |
-    cut -d : -f 2,3 |
-    tr -d '"' |
-    wget -qi - -O photonvision.jar
+# The installed one stays until the new one is complete
+trap 'rm -f photonvision.jar.new' EXIT
+curl -fL -o photonvision.jar.new "$URL"
 
-echo "Starting PhotonVision service"
+echo "Installing"
+systemctl stop photonvision
+mv photonvision.jar.new photonvision.jar
 systemctl start photonvision
 
-echo "PhotonVision update successful!"
+echo "That OTTER Nav was updated"

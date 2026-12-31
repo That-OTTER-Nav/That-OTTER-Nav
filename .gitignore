@@ -169,3 +169,6 @@ devTools/bench/results/
 
 # photonvision-vio: devTools/sim build artifacts
 *.egg-info/
+
+# Planning notes, goals and branding notes: kept on this computer only
+/local/

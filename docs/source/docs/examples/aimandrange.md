@@ -1,6 +1,6 @@
 # Combining Aiming and Getting in Range
 
-The following example is from the PhotonLib example repository ([Java](https://github.com/PhotonVision/photonvision/tree/main/photonlib-java-examples/aimandrange)/[C++](https://github.com/PhotonVision/photonvision/tree/main/photonlib-cpp-examples/aimandrange)/[Python](https://github.com/PhotonVision/photonvision/tree/main/photonlib-python-examples/aimandrange))
+The following example is from the PhotonLib example repository ([Java](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-java-examples/aimandrange)/[C++](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-cpp-examples/aimandrange)/[Python](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-python-examples/aimandrange))
 
 ## Knowledge and Equipment Needed
 

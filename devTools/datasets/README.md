@@ -1,6 +1,6 @@
 # devTools/datasets (development only)
 
-Download, conversion and augmentation tooling for benchmark datasets. See [PLAN.md](../../PLAN.md), Phase 4.
+Download, conversion and augmentation tooling for benchmark datasets.
 
 - Datasets: EuRoC MAV, KITTI, TUM-VI (rooms), PennCOSYVIO converted and benchmarked. A-SVIO is a localization method, not a public dataset; AirMuseum needs an IEEE DataPort login (free account), so it is not fetched
 - Common format: images + CSV IMU + CSV ground truth + calibration YAML, in the EuRoC/ASL layout: see [FORMAT.md](FORMAT.md)

@@ -33,7 +33,7 @@ Open **VIO** in the sidebar. Click **Save** after changing anything.
 | **Left Camera on the Robot** | From the robot's center on the floor to the left camera's lens, in meters and degrees |
 | **Sensors** | See {ref}`Choosing a VIO Mode <docs/vio/choosing-a-mode:Choosing a VIO Mode>` |
 | **IMU** | Your IMU's model. It sets how much noise VIO expects |
-| **IMU Connected To** | The robot controller, whose code sends the readings, or the device PhotonVision runs on |
+| **IMU Connected To** | The robot controller, whose code sends the readings, or the device That OTTER Nav runs on |
 | **NetworkTables Topic** | Leave the default unless your robot code uses another topic |
 | **Noise Scale** | How many times noisier than its datasheet the IMU is on a moving robot. Keep 10, which all our tests used |
 | **Left Camera on the IMU** | From the IMU to the left camera. See {ref}`IMU Calibration <docs/vio/calibration:IMU Calibration>` |

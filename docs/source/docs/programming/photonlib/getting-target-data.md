@@ -4,9 +4,9 @@
 
 ### What is a PhotonCamera?
 
-`PhotonCamera` is a class in PhotonLib that allows a user to interact with one camera that is connected to hardware that is running PhotonVision. Through this class, users can retrieve yaw, pitch, roll, robot-relative pose, latency, and a wealth of other information.
+`PhotonCamera` is a class in PhotonLib that allows a user to interact with one camera that is connected to hardware that is running That OTTER Nav. Through this class, users can retrieve yaw, pitch, roll, robot-relative pose, latency, and a wealth of other information.
 
-The `PhotonCamera` class has two constructors: one that takes a `NetworkTable` and another that takes in the name of the network table that PhotonVision is broadcasting information over. For ease of use, it is recommended to use the latter. The name of the NetworkTable (for the string constructor) should be the same as the camera's nickname (from the PhotonVision UI).
+The `PhotonCamera` class has two constructors: one that takes a `NetworkTable` and another that takes in the name of the network table that That OTTER Nav is broadcasting information over. For ease of use, it is recommended to use the latter. The name of the NetworkTable (for the string constructor) should be the same as the camera's nickname (from the OTTER Nav UI).
 
 ```{eval-rst}
 .. tab-set-code::
@@ -53,14 +53,14 @@ Use the `getLatestResult()`/`GetLatestResult()` (Java and C++ respectively) to o
 
      .. code-block:: python
 
-         # Query the latest result from PhotonVision
+         # Query the latest result from That OTTER Nav
          result = self.camera.getLatestResult()
 
 
 ```
 
 :::{note}
-Unlike other vision software solutions, using the latest result guarantees that all information is from the same timestamp. This is achievable because the PhotonVision backend sends a byte-packed string of data which is then deserialized by PhotonLib to get target data. For more information, check out the [PhotonLib source code](https://github.com/PhotonVision/photonvision/tree/main/photon-lib).
+Unlike other vision software solutions, using the latest result guarantees that all information is from the same timestamp. This is achievable because the OTTER Nav backend sends a byte-packed string of data which is then deserialized by PhotonLib to get target data. For more information, check out the [PhotonLib source code](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photon-lib).
 :::
 
 ## Checking for Existence of Targets
@@ -222,7 +222,7 @@ All of the data above (**except skew**) is available when using AprilTags.
 
 A `PhotonCamera` can save still images from the input or output video streams to file. This is useful for debugging what a camera is seeing while on the field and confirming targets are being identified properly.
 
-Images are stored within the PhotonVision configuration directory. Running the "Export" operation in the settings tab will download a .zip file which contains the image captures.
+Images are stored within the OTTER Nav configuration directory. Running the "Export" operation in the settings tab will download a .zip file which contains the image captures.
 
 ```{eval-rst}
 .. tab-set-code::

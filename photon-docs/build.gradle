@@ -9,11 +9,11 @@ evaluationDependsOn ':photon-lib'
 
 
 def baseArtifactIdCpp = 'documentation'
-def artifactGroupIdCpp = 'org.photonvision.cppdocs'
+def artifactGroupIdCpp = "${mavenGroup}.cppdocs"
 def zipBaseNameCpp = '_GROUP_org.photonvision_cpp_ID_documentation_CLS'
 
 def baseArtifactIdJava = 'documentation'
-def artifactGroupIdJava = 'org.photonvision.javadocs'
+def artifactGroupIdJava = "${mavenGroup}.javadocs"
 def zipBaseNameJava = '_GROUP_org.photonvision_java_ID_documentation_CLS'
 
 def outputsFolder = file("$project.buildDir/outputs")
@@ -59,8 +59,8 @@ doxygen.sourceSets.main {
     option 'html_extra_stylesheet', 'theme.css'
     option 'html_timestamp', true
     option 'javadoc_autobrief', true
-    option 'project_name', 'PhotonVision C++'
-    option 'project_logo', '../docs/source/assets/RoundLogo.png'
+    option 'project_name', 'That OTTER Nav C++'
+    option 'project_logo', '../docs/source/_static/assets/icon.svg'
     option 'project_number', pubVersion
     option 'quiet', true
     option 'recursive', true
@@ -126,7 +126,7 @@ task generateJavaDocs(type: Javadoc) {
     options.linkSource(true)
     failOnError = true
 
-    title = "PhotonVision $pubVersion"
+    title = "That OTTER Nav $pubVersion"
     ext.entryPoint = "$destinationDir/index.html"
 
     if (project.hasProperty('docWarningsAsErrors')) {

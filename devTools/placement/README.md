@@ -1,6 +1,6 @@
 # placement: where should the stereo cameras sit on the robot?
 
-The experiment for PLAN.md, Phase 8, "Camera configuration effects". Development only: it isn't part
+An experiment on how the placement of the cameras affects VIO. Development only: it isn't part
 of the Gradle build or of any release.
 
 ## Design

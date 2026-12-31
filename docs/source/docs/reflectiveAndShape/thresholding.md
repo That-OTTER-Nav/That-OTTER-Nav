@@ -2,7 +2,7 @@
 
 For colored shape detection, we want to tune our HSV thresholds such that only the goal color remains after the thresholding. The [HSV color representation](https://en.wikipedia.org/wiki/HSL_and_HSV) is similar to RGB in that it represents colors. However, HSV represents colors with hue, saturation and value components. Hue refers to the color, while saturation and value describe its richness and brightness.
 
-In PhotonVision, HSV thresholds is available in the "Threshold" tab.
+In That OTTER Nav, HSV thresholds is available in the "Threshold" tab.
 
 ```{raw} html
 <video width="85%" controls>
@@ -24,7 +24,7 @@ The color picker can be used to quickly adjust HSV values. "Set to average" will
 
 ## Tuning Steps
 
-The following steps were derived from FRC 254's 2016 Championship presentation on computer vision and allows you to accurately tune PhotonVision to track your target.
+The following steps were derived from FRC 254's 2016 Championship presentation on computer vision and allows you to accurately tune That OTTER Nav to track your target.
 
 In order to properly capture the colors that you want, first turn your exposure low until you have a mostly dark image with the target still showing. A darker image ensures that you don't see things that aren't your target (ex. overhead lights). Be careful not to overexpose your image (you will be able to tell this if a target looks more cyan/white or equivalent instead of green when looking at it through the video feed) since that can give you poor results.
 

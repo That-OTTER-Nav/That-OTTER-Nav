@@ -42,7 +42,7 @@ shadowJar {
         }
     }
 
-    archiveBaseName = "photonvision"
+    archiveBaseName = "that-otter-nav"
     archiveVersion = project.version as String
     archiveClassifier.set(wpilibTools.currentPlatform.platformName)
     configurations = [
@@ -102,17 +102,17 @@ deploy {
                     if (project.hasProperty('tgtIP')) {
                         address = tgtIP
                     } else {
-                        address = "photonvision.local"
+                        address = "thatotternav.local"
                     }
                     if (project.hasProperty('tgtUser')) {
                         user = tgtUser
                     } else {
-                        user = "photon"
+                        user = "otter"
                     }
                     if (project.hasProperty('tgtPw')) {
                         password = tgtPw
                     } else {
-                        password = "vision"
+                        password = "splish-splash"
                     }
                 }
             }

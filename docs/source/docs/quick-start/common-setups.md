@@ -1,6 +1,6 @@
 # Common Hardware Setups
 
-PhotonVision requires dedicated hardware, above and beyond a roboRIO. This page lists hardware that is frequently used with PhotonVision.
+That OTTER Nav requires dedicated hardware, above and beyond a roboRIO. This page lists hardware that is frequently used with That OTTER Nav.
 
 ## Coprocessors
 

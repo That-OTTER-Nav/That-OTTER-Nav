@@ -108,7 +108,7 @@ What exists checks results **loosely**: corner positions within ±10 px, transla
 
 ### 3.6 Linux and emulated arm64 testing ✅ (step 8)
 
-Per PLAN.md the board isn't used during development. The Java, C++ and Python suites and the
+The board isn't used during development. The Java, C++ and Python suites and the
 smoketest run in Ubuntu 24.04 containers, natively on x86-64 and as `linux/arm64` under QEMU
 (`devTools/testing/linux/`, CI job `test-linux-arm64-emulated`). The arm64 smoketest runs as
 `LINUX_RK3588_64`. The Orange Pi image itself is built and smoketested by `devTools/image/` (Phase 2
@@ -266,7 +266,7 @@ A new Stereo VIO settings type added to `@JsonSubTypes` is picked up automatical
 
 ```bash
 ./gradlew photon-targeting:jar vio-jni:jar photon-server:shadowJar
-java -jar photon-server/build/libs/photonvision-<version>-winx64.jar   # from a scratch folder
+java -jar photon-server/build/libs/that-otter-nav-<version>-winx64.jar   # from a scratch folder
 cd photon-client && pnpm exec playwright test --project=chromium
 ```
 

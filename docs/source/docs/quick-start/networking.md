@@ -3,7 +3,7 @@
 ## Physical Networking
 
 :::{warning}
-When using PhotonVision off robot, you _MUST_ plug the coprocessor into a physical router/radio. You can then connect your laptop/device used to view the webdashboard to the same network. Any other networking setup will not work and will not be supported in any capacity.
+When using That OTTER Nav off robot, you _MUST_ plug the coprocessor into a physical router/radio. You can then connect your laptop/device used to view the webdashboard to the same network. Any other networking setup will not work and will not be supported in any capacity.
 :::
 
 ::::{tab-set}
@@ -22,7 +22,7 @@ Ensure that the radio's DIP switches 1 and 2 are turned off; otherwise, the radi
 
 :::{tab-item} Old Radio (pre 2025)
 
-PhotonVision _STRONGLY_ recommends the usage of a network switch on your robot. This is because the second radio port on the old FRC radios is known to be buggy and cause frequent connection issues that are detrimental during competition. An in-depth guide on how to install a network switch can be found [on FRC 900's website](https://zebracorns.org/blog/ZebraSwitch/).
+That OTTER Nav _STRONGLY_ recommends the usage of a network switch on your robot. This is because the second radio port on the old FRC radios is known to be buggy and cause frequent connection issues that are detrimental during competition. An in-depth guide on how to install a network switch can be found [on FRC 900's website](https://zebracorns.org/blog/ZebraSwitch/).
 
 ```{image} images/networking-diagram.png
 :alt: Wiring using a network switch and the old open mesh radio
@@ -41,28 +41,28 @@ Rename each device from the default "photonvision" to a unique hostname (e.g., "
 
 ## Robot Networking
 
-PhotonVision _STRONGLY_ recommends the usage of Static IPs as it increases reliability on the field and when using PhotonVision in general. To properly set up your static IP, follow the steps below:
+That OTTER Nav _STRONGLY_ recommends the usage of Static IPs as it increases reliability on the field and when using That OTTER Nav in general. To properly set up your static IP, follow the steps below:
 
 :::{warning}
 Only use a static IP when connected to the **robot radio**, and never when testing at home, unless you are well versed in networking or have the relevant "know how".
 :::
 
 1. Ensure your robot is on and you are connected to the robot network.
-2. Navigate to `photonvision.local:5800`in your browser.
+2. Navigate to `thatotternav.local:5800`in your browser.
 3. Open the settings tab on the left pane.
 4. Under the Networking section, set your team number.
 5. Change your IP to Static.
 6. Set your coprocessor's IP address to “10.TE.AM.xx”. "xx" should be a unique number not currently used by another device on the robot in the `.6-.19` range. More information on IP format can be found [here](https://docs.wpilib.org/en/stable/docs/networking/networking-introduction/ip-configurations.html#on-the-field-static-configuration).
 7. Click the “Save” button.
 
-Power-cycle your robot and then you will now be access the PhotonVision dashboard at `10.TE.AM.xx:5800`.
+Power-cycle your robot and then you will now be access the OTTER Nav dashboard at `10.TE.AM.xx:5800`.
 
 ```{image} images/static.png
 :alt: Correctly set static IP
 ```
 
-The "team number" field will accept (in addition to a team number) an IP address or hostname. This is useful for testing PhotonVision on the same computer as a simulated robot program;
-you can set the team number to "localhost", and PhotonVision will send data to the network tables in the simulated robot.
+The "team number" field will accept (in addition to a team number) an IP address or hostname. This is useful for testing That OTTER Nav on the same computer as a simulated robot program;
+you can set the team number to "localhost", and That OTTER Nav will send data to the network tables in the simulated robot.
 
 ## Port Forwarding
 
@@ -77,11 +77,11 @@ If you would like to access your Ethernet-connected vision device from a compute
 
     .. code-block:: java
 
-        PortForwarder.add(5800, "photonvision.local", 5800);
+        PortForwarder.add(5800, "thatotternav.local", 5800);
 
     .. code-block:: c++
 
-        wpi::PortForwarder::GetInstance().Add(5800, "photonvision.local", 5800);
+        wpi::PortForwarder::GetInstance().Add(5800, "thatotternav.local", 5800);
 
     .. code-block:: python
 
@@ -89,7 +89,7 @@ If you would like to access your Ethernet-connected vision device from a compute
 ```
 
 :::{note}
-The address in the code above (`photonvision.local`) is the hostname of the coprocessor. This can be different depending on your hardware, and can be checked in the settings tab under "hostname".
+The address in the code above (`thatotternav.local`) is the hostname of the coprocessor. This can be different depending on your hardware, and can be checked in the settings tab under "hostname".
 :::
 
 ## Camera Stream Ports
@@ -102,4 +102,10 @@ If your camera stream isn't sent to the same port as it's originally found on, i
 
 ## SSH Access
 
-For advanced users, SSH access is available for coprocessors running PhotonVision. This allows you to perform advanced configurations and troubleshooting. The default credentials are: `photon:vision` for all devices using an image of `v2026.0.3` or later. The legacy credentials of `pi:raspberry` will still work, but it's recommended to switch to the new credentials as the old ones will be deprecated in a future release.
+For advanced users, SSH access is available for coprocessors running That OTTER Nav. This allows you to perform advanced configurations and troubleshooting. On our images the username is `otter` and the password is `splish-splash`:
+
+```
+ssh otter@thatotternav.local
+```
+
+The password is public, so change it with `passwd` if others can reach the device. On Raspberry Pi images PhotonVision's second login, `pi` with the password `raspberry`, still works too. A device that was installed as PhotonVision and then updated keeps its old login and hostname.

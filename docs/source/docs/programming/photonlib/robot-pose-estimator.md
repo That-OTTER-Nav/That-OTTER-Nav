@@ -18,15 +18,15 @@ The API documentation can be found in here: [Java](https://github.wpilib.org/all
 
 ```{eval-rst}
 .. tab-set-code::
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-java-examples/poseest/src/main/java/frc/robot/Constants.java
+   .. literalinclude:: ../../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Constants.java
     :language: java
     :lines: 48-49
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-cpp-examples/poseest/src/main/include/Constants.h
+   .. literalinclude:: ../../../../../photonlib-cpp-examples/poseest/src/main/include/Constants.h
     :language: c++
     :lines: 46-47
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-python-examples/poseest/robot.py
+   .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
     :language: python
     :lines: 46
 ```
@@ -37,15 +37,15 @@ Another necessary argument for creating a `PhotonPoseEstimator` is the `Transfor
 
 ```{eval-rst}
 .. tab-set-code::
-    .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-java-examples/poseest/src/main/java/frc/robot/Constants.java
+    .. literalinclude:: ../../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Constants.java
      :language: java
      :lines: 44-45
 
-    .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-cpp-examples/poseest/src/main/include/Constants.h
+    .. literalinclude:: ../../../../../photonlib-cpp-examples/poseest/src/main/include/Constants.h
      :language: c++
      :lines: 43-45
 
-    .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-python-examples/poseest/robot.py
+    .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
      :language: python
      :lines: 33-36
 ```
@@ -56,15 +56,15 @@ The PhotonPoseEstimator has a constructor that takes an `AprilTagFieldLayout` (s
 
 ```{eval-rst}
 .. tab-set-code::
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
+   .. literalinclude:: ../../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
     :language: java
     :lines: 63
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-cpp-examples/poseest/src/main/include/Vision.h
+   .. literalinclude:: ../../../../../photonlib-cpp-examples/poseest/src/main/include/Vision.h
     :language: c++
     :lines: 149-150
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-python-examples/poseest/robot.py
+   .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
     :language: python
     :lines: 45-48
 ```
@@ -75,15 +75,15 @@ To use your `PhotonPoseEstimator`, you must create a `PhotonCamera` and feed the
 
 ```{eval-rst}
 .. tab-set-code::
-    .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
+    .. literalinclude:: ../../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
      :language: java
      :lines: 62
 
-    .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-cpp-examples/poseest/src/main/include/Vision.h
+    .. literalinclude:: ../../../../../photonlib-cpp-examples/poseest/src/main/include/Vision.h
      :language: c++
      :lines: 151
 
-    .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-python-examples/poseest/robot.py
+    .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
      :language: python
      :lines: 44
 ```
@@ -118,15 +118,15 @@ Calling one of the `estimate<strategy>Pose()` methods on your `PhotonPoseEstimat
 
 ```{eval-rst}
 .. tab-set-code::
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
+   .. literalinclude:: ../../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
     :language: java
     :lines: 91-94
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-cpp-examples/poseest/src/main/include/Vision.h
+   .. literalinclude:: ../../../../../photonlib-cpp-examples/poseest/src/main/include/Vision.h
     :language: c++
     :lines: 79-82
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-python-examples/poseest/robot.py
+   .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
      :language: python
      :lines: 52-54
 ```
@@ -137,30 +137,30 @@ Once you have the `Optional<EstimatedRobotPose>`, you can check to see if there'
 
 ```{eval-rst}
 .. tab-set-code::
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-java-examples/poseest/src/main/java/frc/robot/Robot.java
+   .. literalinclude:: ../../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Robot.java
     :language: java
     :lines: 49
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-cpp-examples/poseest/src/main/include/Robot.h
+   .. literalinclude:: ../../../../../photonlib-cpp-examples/poseest/src/main/include/Robot.h
     :language: c++
     :lines: 54-57
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-python-examples/poseest/robot.py
+   .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
      :language: python
      :lines: 56-58
 ```
 
 ```{eval-rst}
 .. tab-set-code::
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
+   .. literalinclude:: ../../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
     :language: java
     :lines: 89-115
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-cpp-examples/poseest/src/main/include/Vision.h
+   .. literalinclude:: ../../../../../photonlib-cpp-examples/poseest/src/main/include/Vision.h
     :language: c++
     :lines: 77-100
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/refs/heads/main/photonlib-python-examples/poseest/robot.py
+   .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
      :language: python
      :lines: 51-54
 ```
@@ -169,9 +169,9 @@ Once you have the `Optional<EstimatedRobotPose>`, you can check to see if there'
 
 The complete examples for the `PhotonPoseEstimator` can be found in the following locations:
 
-- [Java](https://github.com/PhotonVision/photonvision/tree/main/photonlib-java-examples/poseest)
-- [C++](https://github.com/PhotonVision/photonvision/tree/main/photonlib-cpp-examples/poseest)
-- [Python](https://github.com/PhotonVision/photonvision/tree/main/photonlib-python-examples/poseest)
+- [Java](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-java-examples/poseest)
+- [C++](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-cpp-examples/poseest)
+- [Python](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-python-examples/poseest)
 
 ## Additional `PhotonPoseEstimator` Methods
 

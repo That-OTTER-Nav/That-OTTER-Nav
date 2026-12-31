@@ -1,4 +1,4 @@
-name: PhotonVision ReadTheDocs Checks
+name: Documentation
 
 on:
   # photonvision-vio: push trigger turned off for now (Actions minutes in a private repo).

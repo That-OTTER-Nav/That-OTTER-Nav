@@ -1,8 +1,8 @@
 # vio-core
 
-C++ stereo visual(-inertial) odometry library. Planned in [PLAN.md](../PLAN.md), Phase 3. Status and results: [PHASE3_STATUS.md](PHASE3_STATUS.md). How the filter's rules and settings were chosen, with the evidence: [docs/vio-methods.pdf](docs/vio-methods.pdf) (built by `docs/methods/build.py`).
+C++ stereo visual(-inertial) odometry library. Status and results: [PHASE3_STATUS.md](PHASE3_STATUS.md). How the filter's rules and settings were chosen, with the evidence: [docs/vio-methods.pdf](docs/vio-methods.pdf) (built by `docs/methods/build.py`).
 
-- The visual front end is ported from [Stereo_VO](https://github.com/Tim-HW/Stereo_VO) (MIT, see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) and [STEREO_VO_PORT.md](STEREO_VO_PORT.md)), with its ROS plumbing replaced.
+- The visual front end is ported from [Stereo_VO](https://github.com/Tim-HW/Stereo_VO) (MIT, see [THIRD_PARTY_NOTICES.md](../ExternalLicenses/THIRD_PARTY_NOTICES.md) and [STEREO_VO_PORT.md](STEREO_VO_PORT.md)), with its ROS plumbing replaced.
 - Dependencies: Eigen and WPILib math (wpimath), OpenCV, wpiutil (JSON). No PhotonVision or ROS dependencies.
 - Fusion modes: (a) VO only; (b) VIO on the coprocessor; (c) pose + std devs for WPILib's pose estimator.
 

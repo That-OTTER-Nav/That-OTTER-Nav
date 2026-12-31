@@ -2,9 +2,12 @@
 # photonvision-vio: checks a mounted Orange Pi 5 root filesystem. Every check prints PASS or FAIL;
 # exits non-zero if any fails.
 #
-#   verify-image.sh <root> [expected-jar]
+#   verify-image.sh <root> [expected-jar] [boot]
+#
+# boot: the first partition, mounted, with cloud-init's settings for the first start.
 set -uo pipefail
-ROOT=${1:?root} JAR=${2:-}
+ROOT=${1:?root} JAR=${2:-} BOOT=${3:-}
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 fails=0
 check() { # check <description> <command...>
     local d=$1; shift
@@ -32,6 +35,15 @@ if [ -n "$JAR" ]; then
     check "image-version.json records the commit" grep -qE '"commit_sha": "[0-9a-f]{40}"' "$ROOT/opt/photonvision/image-version.json"
     check "image-version.json has only PhotonVision's fields" test "$(grep -cE '^\s*"[a-z_]+":' "$ROOT/opt/photonvision/image-version.json")" -eq 5
 fi
+
+echo "-- hostname, login, banner"
+check "hostname is thatotternav" grep -qx thatotternav "$ROOT/etc/hostname"
+[ -z "$BOOT" ] || check "cloud-init sets the same hostname at the first start" grep -qx 'hostname: thatotternav' "$BOOT/user-data"
+check "login otter exists, with a password" grep -qE '^otter:\$6\$' "$ROOT/etc/shadow"
+check "login otter may use sudo" grep -qE '^sudo:.*[:,]otter(,|$)' "$ROOT/etc/group"
+check "home of otter exists" test -d "$ROOT/home/otter"
+check "no login photon or pi" test -z "$(grep -E '^(photon|pi):' "$ROOT/etc/passwd" "$ROOT/etc/shadow" "$ROOT/etc/group" -h)"
+check "SSH shows our banner" cmp -s "$HERE/issue.txt" "$ROOT/etc/issue.net"
 
 echo "-- radios off"
 check "Wi-Fi driver bcmdhd (AP6275P, as on the 5B) refused" grep -q '^install bcmdhd /bin/false' "$ROOT"/etc/modprobe.d/photonvision-vio-no-radio.conf

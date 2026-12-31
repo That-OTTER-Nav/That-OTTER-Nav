@@ -335,7 +335,7 @@ Data: [vector.csv](benchmarks/vector.csv). To repeat it: [vector.py](pvbench/vec
   at 10 times the datasheet values as margin for robot vibration. The handling of ambiguous tags was
   chosen on the four PennCOSYVIO sequences it is reported on, and the tag placement error on two of
   them.
-- **Speed: not compared.** Nothing has been timed on the Orange Pi 5 yet.
+- **Speed: not compared.** No time here is from an Orange Pi 5.
 - **PennCOSYVIO metric.** The dataset's tool weights each pose's error by the time step before it,
   which at a constant frame rate equals our per-pose RMS. The Tango figure is that tool's example
   output, with scale not applied.

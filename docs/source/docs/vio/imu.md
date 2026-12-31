@@ -1,6 +1,6 @@
 # Setting Up an IMU for VIO
 
-VIO needs the IMU's **raw turning rates and accelerations on all three axes**, at least 100 times a second. Robot code reads them and sends them to PhotonVision over NetworkTables. The heading your IMU computes is not used.
+VIO needs the IMU's **raw turning rates and accelerations on all three axes**, at least 100 times a second. Robot code reads them and sends them to That OTTER Nav over NetworkTables. The heading your IMU computes is not used.
 
 ## Which IMUs Work
 

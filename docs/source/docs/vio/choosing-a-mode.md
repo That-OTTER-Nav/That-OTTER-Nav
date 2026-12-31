@@ -39,7 +39,7 @@ What does VIO add to a gyro and tags? In 101 simulated matches, ten of them with
 
 | | Median error | 1 run in 10 is worse than | Median, hard collisions |
 |---|---:|---:|---:|
-| Gyro, tags and VIO | 4 cm | 15 cm | 11 cm |
+| Gyro, tags and VIO | 2 cm | 7 cm | 4 cm |
 | Gyro, tags and wheels | 16 cm | 65 cm | 23 cm |
 
 We have not tested VIO, tags and wheels together. Expect the most from VIO where tags are out of view for long or the wheels slip. If your robot sees tags nearly all the time and its position is good enough now, VIO is probably not worth a second camera.

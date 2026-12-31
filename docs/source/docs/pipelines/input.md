@@ -1,6 +1,6 @@
 # Camera Tuning / Input
 
-PhotonVision's "Input" tab contains settings that affect the image captured by the currently selected camera. This includes camera exposure and brightness, as well as resolution and orientation.
+That OTTER Nav's "Input" tab contains settings that affect the image captured by the currently selected camera. This includes camera exposure and brightness, as well as resolution and orientation.
 
 ## Resolution
 
@@ -42,4 +42,4 @@ Orientation can be used to rotate the image prior to vision processing. This can
 
 ## Stream Resolution
 
-This changes the resolution which is used to stream frames from PhotonVision. This does not change the resolution used to perform vision processing. This is useful to reduce bandwidth consumption on the field. In some high-resolution cases, decreasing stream resolution can increase processing FPS.
+This changes the resolution which is used to stream frames from That OTTER Nav. This does not change the resolution used to perform vision processing. This is useful to reduce bandwidth consumption on the field. In some high-resolution cases, decreasing stream resolution can increase processing FPS.

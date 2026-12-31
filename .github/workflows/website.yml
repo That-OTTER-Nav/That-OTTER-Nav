@@ -1,9 +1,13 @@
 name: Website
 
 on:
-  # photonvision-vio: push trigger turned off for now (Actions minutes in a private repo).
-  # Run it from the Actions tab instead.
+  # Runs on pull requests, and by hand from the Actions tab, which can also publish the page
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to GitHub Pages (Settings > Pages > Source must be "GitHub Actions")
+        type: boolean
+        default: false
   pull_request:
 
 jobs:
@@ -28,6 +32,25 @@ jobs:
       - name: Build project
         run: pnpm run build
         working-directory: website
+      - uses: actions/upload-pages-artifact@v4
+        if: ${{ inputs.publish }}
+        with:
+          path: website/dist
+
+  publish:
+    name: Publish
+    needs: [build, format-check]
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy
 
   format-check:
     name: Check Formatting

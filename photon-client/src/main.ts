@@ -17,8 +17,8 @@ switch (runtimeMode as PhotonClientRuntimeMode) {
     backendHostname = location.hostname;
     break;
   case "local-network-development":
-    backendHost = "photonvision.local:5800";
-    backendHostname = "photonvision.local";
+    backendHost = "thatotternav.local:5800";
+    backendHostname = "thatotternav.local";
     break;
   case "production":
     backendHost = location.host;

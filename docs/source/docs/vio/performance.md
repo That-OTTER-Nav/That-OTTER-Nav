@@ -3,7 +3,7 @@
 In short: a few centimeters in a room or on a simulated field, and about 14 cm on long walks with tags in view now and then. Without tags, the error grows with distance.
 
 :::{warning}
-None of this was measured on a robot or an Orange Pi 5. The recordings were processed on a desktop computer. The robots in the simulated matches, their calibration errors and their collisions are models.
+None of this was measured on a robot. The recordings were processed on a desktop computer, not on the Orange Pi 5 we also tested on. The robots in the simulated matches, their calibration errors and their collisions are models.
 :::
 
 ## On Real Recordings
@@ -31,11 +31,11 @@ Rendered autonomous and teleoperated runs, with simulated FRC IMUs:
 
 | | Runs | Median error | 1 run in 10 is worse than |
 |---|---:|---:|---:|
-| VIO with AprilTags | 101 | 4.4 cm | 14.9 cm |
-| VIO without tags | 112 | 8.9 cm | 27.5 cm |
-| Cameras only, without tags | 112 | 12.3 cm | 70.6 cm |
+| VIO with AprilTags | 101 | 2.3 cm | 7.0 cm |
+| VIO without tags | 112 | 3.7 cm | 12.6 cm |
+| Cameras only, without tags | 112 | 9.9 cm | 64.9 cm |
 
-In the ten hardest matches, where opponents ram the robot, VIO with tags had a median error of 10.7 cm. The error with tags is the position on the field. The other two are measured as in the recordings above.
+In the ten hardest matches, where opponents ram the robot, VIO with tags had a median error of 4.4 cm. The error with tags is the position on the field. The other two are measured as in the recordings above.
 
 ## When the Cameras Are Covered
 
@@ -51,14 +51,14 @@ This was with cameras and IMU. The IMU carries the estimate while the cameras se
 
 ## Speed
 
-On an Orange Pi 5 we estimate 22 to 29 ms of computing for each pair of images at about 752x480, without looking for AprilTags. We scaled this from desktop timings. Plan for 20 pairs a second until it has been measured.
+On an Orange Pi 5 we estimate 22 to 29 ms of computing for each pair of images at about 752x480, without looking for AprilTags. We scaled this from desktop timings; it is not from our benchmarks on the board. Plan for 20 pairs a second.
 
 ## Compared With QuestNav
 
-We have not tested a headset. From what has been published, a Quest that performs as reported would be more accurate than VIO without tags. How often each of them fails in a match is not known. The [comparison](https://github.com/DCNemesis/photonvision-vio/blob/main/devTools/bench/QUESTNAV.md) lists every source and assumption.
+We have not tested a headset. From what has been published, a Quest that performs as reported would be more accurate than VIO without tags. How often each of them fails in a match is not known. The [comparison](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/QUESTNAV.md) lists every source and assumption.
 
 ## More Detail
 
-- [All results, with the other systems and how they were measured](https://github.com/DCNemesis/photonvision-vio/blob/main/devTools/bench/BENCHMARKS.md)
-- [What each part of VIO adds, and what it costs](https://github.com/DCNemesis/photonvision-vio/blob/main/devTools/bench/ABLATION.md)
-- [How the filter works and how its settings were chosen (PDF)](https://github.com/DCNemesis/photonvision-vio/blob/main/vio-core/docs/vio-methods.pdf)
+- [All results, with the other systems and how they were measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/BENCHMARKS.md)
+- [What each part of VIO adds, and what it costs](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/ABLATION.md)
+- [How the filter works and how its settings were chosen (PDF)](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/vio-core/docs/vio-methods.pdf)

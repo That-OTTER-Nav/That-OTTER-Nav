@@ -1,6 +1,6 @@
 # Phase 3 status: VIO core in C++
 
-Status of [PLAN.md](../PLAN.md) Phase 3. Most results come from synthetic data (a rendered room and simulated IMUs). The first real dataset, EuRoC MH_01, is under [Real data](#real-data-euroc-mh_01).
+Status of the stereo VO/VIO core. Most results come from synthetic data (a rendered room and simulated IMUs). The first real dataset, EuRoC MH_01, is under [Real data](#real-data-euroc-mh_01).
 
 | Step | Status | Where |
 |---|---|---|
@@ -44,7 +44,7 @@ Tables below this section were measured before these changes. Current numbers: [
 | `pinpoint` | goBILDA Pinpoint (FTC) | fused heading only | Heading-only path |
 | `ideal` | noise-free | everything | For tests |
 
-Every model field has provenance: `kind` (datasheet, vendor, dataset, derived, assumed), `verified`, and a source. `verified: true` only where the number was read from the cited document this session: the SystemCore spec sheet, the Pigeon 2 guide and the navX-MXP datasheet. The chip-datasheet noise densities (MPU-9250, ISM330DHCX, ADXRS450, ADIS16448/16470) are quoted from secondary sources because the vendor sites timed out, and are marked `verified: false`. Real numbers should come from Allan variance on real units (PLAN.md says so for every preset).
+Every model field has provenance: `kind` (datasheet, vendor, dataset, derived, assumed), `verified`, and a source. `verified: true` only where the number was read from the cited document this session: the SystemCore spec sheet, the Pigeon 2 guide and the navX-MXP datasheet. The chip-datasheet noise densities (MPU-9250, ISM330DHCX, ADXRS450, ADIS16448/16470) are quoted from secondary sources because the vendor sites timed out, and are marked `verified: false`. Real numbers should come from Allan variance on real units.
 
 WPILib 2027 drops the SPI IMUs (ADXRS450, ADIS16448, ADIS16470) and SystemCore has no SPI port. Their presets stay for older robots and for EuRoC.
 

@@ -18,8 +18,8 @@ import org.photonvision.vision.vio.ImuTopic;
  * synchronization, and sends IMU readings as robot code would. See README.md.
  *
  * <pre>
- *   java -cp photonvision-winx64.jar BenchImu.java still [--up x|y|z|-x|-y|-z] [--rate 200]
- *   java -cp photonvision-winx64.jar BenchImu.java recording DIR
+ *   java -cp that-otter-nav-winx64.jar BenchImu.java still [--up x|y|z|-x|-y|-z] [--rate 200]
+ *   java -cp that-otter-nav-winx64.jar BenchImu.java recording DIR
  * </pre>
  */
 public class BenchImu {

@@ -4,7 +4,7 @@ This page will grow as needed in order to cover commonly seen issues by teams. I
 
 ## Known Issues
 
-All known issues can be found on our [GitHub page](https://github.com/PhotonVision/photonvision/issues).
+All known issues can be found on our [GitHub page](https://github.com/That-OTTER-Nav/That-OTTER-Nav/issues).
 
 ### PS3Eye
 
@@ -26,7 +26,7 @@ Please refer to our comprehensive {ref}`networking troubleshooting tips <docs/tr
 
 Try these steps to {ref}`troubleshoot your camera connection <docs/troubleshooting/camera-troubleshooting:Camera Troubleshooting>`.
 
-If you are using a USB camera, it is possible your USB Camera isn't supported by CSCore and therefore won't work with PhotonVision.
+If you are using a USB camera, it is possible your USB Camera isn't supported by CSCore and therefore won't work with That OTTER Nav.
 
 ### Camera is consistently returning incorrect values when in 3D mode
 
@@ -36,7 +36,7 @@ Read the tips on the {ref}`camera calibration page<docs/calibration/calibration:
 
 1. Ensure your coprocessor version and PhotonLib version match. This can be checked by the settings tab and examining the .json itself (respectively).
 2. Ensure that you have your team number set properly.
-3. Use Glass to verify that PhotonVision has connected to the NetworkTables server served by your robot. With Glass connected in client mode to your RoboRIO, we expect to see "photonvision" listed under the Clients tab of the NetworkTables Info pane.
+3. Use Glass to verify that That OTTER Nav has connected to the NetworkTables server served by your robot. With Glass connected in client mode to your RoboRIO, we expect to see "photonvision" listed under the Clients tab of the NetworkTables Info pane.
 
 ```{image} images/glass-connections.png
 :alt: Using Glass to check NT connections
@@ -54,10 +54,10 @@ Read the tips on the {ref}`camera calibration page<docs/calibration/calibration:
 
 Ensure all of your network firewalls are disabled and you aren't on a school-network.
 
-### PhotonVision prompts for login on startup
+### That OTTER Nav prompts for login on startup
 
-This is normal. You don't need to connect a display to your Raspberry Pi to use PhotonVision, just navigate to the relevant webpage (ex. `photonvision.local:5800`) in order to see the dashboard.
+This is normal. You don't need to connect a display to your Raspberry Pi to use That OTTER Nav, just navigate to the relevant webpage (ex. `thatotternav.local:5800`) in order to see the dashboard.
 
-### Raspberry Pi enters into boot looping state when using PhotonVision
+### Raspberry Pi enters into boot looping state when using That OTTER Nav
 
 This is most commonly seen when your Pi doesn't have adequate power / is being undervolted. Ensure that your power supply is functioning properly.

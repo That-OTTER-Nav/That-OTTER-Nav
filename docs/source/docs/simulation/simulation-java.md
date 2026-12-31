@@ -33,15 +33,15 @@ Simulation does NOT include the following:
 This scope was chosen to balance fidelity of the simulation with the ease of setup, in a way that would best benefit most teams.
 
 ```{image} diagrams/SimArchitecture.drawio.svg
-:alt: A diagram comparing the architecture of a real PhotonVision process to a simulated
+:alt: A diagram comparing the architecture of a real That OTTER Nav process to a simulated
 :  one.
 ```
 
 ## Drivetrain Simulation Prerequisite
 
-A prerequisite for simulating vision frames is knowing where the camera is on the field-- to utilize PhotonVision simulation, you'll need to supply the simulated robot pose periodically. This requires drivetrain simulation for your robot project if you want to generate camera frames as your robot moves around the field.
+A prerequisite for simulating vision frames is knowing where the camera is on the field-- to utilize That OTTER Nav simulation, you'll need to supply the simulated robot pose periodically. This requires drivetrain simulation for your robot project if you want to generate camera frames as your robot moves around the field.
 
-References for using PhotonVision simulation with drivetrain simulation can be found in the [PhotonLib Java Examples](https://github.com/PhotonVision/photonvision/blob/2a6fa1b6ac81f239c59d724da5339f608897c510/photonlib-java-examples/README.md) for both a differential drivetrain and a swerve drive.
+References for using That OTTER Nav simulation with drivetrain simulation can be found in the [PhotonLib Java Examples](https://github.com/PhotonVision/photonvision/blob/2a6fa1b6ac81f239c59d724da5339f608897c510/photonlib-java-examples/README.md) for both a differential drivetrain and a swerve drive.
 
 :::{important}
 The simulated drivetrain pose must be separate from the drivetrain estimated pose if a pose estimator is utilized.
@@ -60,7 +60,7 @@ A `VisionSystemSim` represents the simulated world for one or more cameras, and 
       VisionSystemSim visionSim = new VisionSystemSim("main");
 ```
 
-PhotonLib will use this label to put a `Field2d` widget on NetworkTables at `/VisionSystemSim-[label]/Sim Field`. This label does not need to match any camera name or pipeline name in PhotonVision.
+PhotonLib will use this label to put a `Field2d` widget on NetworkTables at `/VisionSystemSim-[label]/Sim Field`. This label does not need to match any camera name or pipeline name in That OTTER Nav.
 
 Vision targets require a `TargetModel`, which describes the shape of the target. For AprilTags, PhotonLib provides `TargetModel.kAprilTag16h5` for the tags used in 2023, and `TargetModel.kAprilTag36h11` for the tags used starting in 2024. For other target shapes, convenience constructors exist for spheres, cuboids, and planar rectangles. For example, a planar rectangle can be created with:
 
@@ -217,7 +217,7 @@ If the camera is mounted on a mobile mechanism (like a turret) this transform ca
       visionSim.adjustCamera(cameraSim, robotToCamera);
 ```
 
-## Low-Resource Vision Simulation with Photonvision
+## Low-Resource Vision Simulation with That OTTER Nav
 
 By default, PhotonCameraSim renders two simulated camera streams using OpenCV:
 
@@ -285,7 +285,7 @@ Each `VisionSystemSim` has its own built-in `Field2d` for displaying object pose
 _A_ `VisionSystemSim`_'s internal_ `Field2d` _customized with target images and colors_
 :::
 
-A `PhotonCameraSim` can also draw and publish generated camera frames to a MJPEG stream similar to an actual PhotonVision process.
+A `PhotonCameraSim` can also draw and publish generated camera frames to a MJPEG stream similar to an actual That OTTER Nav process.
 
 ```{eval-rst}
 .. tab-set-code::

@@ -9,15 +9,15 @@ gradle.allprojects {
         String tagIsh
         try {
             project.exec {
-                commandLine 'git', 'describe', '--tags', "--match=v*"
+                commandLine 'git', 'describe', '--tags', "--match=20*"
                 standardOutput = stdout
             }
-            tagIsh = stdout.toString().trim().toLowerCase()
+            tagIsh = stdout.toString().trim()
         } catch (Exception e) {
             tagIsh = "dev-Unknown"
         }
 
-        // Dev tags: v2021.1.6-3-gf922466d
+        // Our tags start with the year (2026-R303). Between them: 2026-R303-3-gf922466d
         // We're specifically looking to capture the middle -3-
         boolean isDev = tagIsh.matches(".*-[0-9a-z]*-g[0-9a-f]*")
         if (isDev && !tagIsh.startsWith("dev-")) tagIsh = "dev-" + tagIsh

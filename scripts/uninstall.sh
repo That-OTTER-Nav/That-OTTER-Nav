@@ -11,5 +11,5 @@ systemctl stop photonvision
 systemctl disable photonvision
 rm /lib/systemd/system/photonvision.service
 rm /etc/systemd/system/photonvision.service
-systemctl daemeon-reload
+systemctl daemon-reload
 systemctl reset-failed

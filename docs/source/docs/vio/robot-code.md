@@ -69,7 +69,7 @@ VIO's estimates go into WPILib's pose estimator as vision measurements:
 
 | Status | Meaning |
 |---|---|
-| `UNAVAILABLE` | PhotonVision is not connected, or VIO has not been on since it started |
+| `UNAVAILABLE` | That OTTER Nav is not connected, or VIO has not been on since it started |
 | `OFF` | Switched off, or calibrating |
 | `STARTING` | Waiting for the first images |
 | `WAITING_FOR_IMU` | No usable IMU readings yet |
@@ -79,4 +79,4 @@ VIO's estimates go into WPILib's pose estimator as vision measurements:
 
 ## Without PhotonLib
 
-The NetworkTables topics are described in [vio-jni/README.md](https://github.com/DCNemesis/photonvision-vio/blob/main/vio-jni/README.md#the-networktables-topics).
+The NetworkTables topics are described in [vio-jni/README.md](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/vio-jni/README.md#the-networktables-topics).

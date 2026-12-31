@@ -267,7 +267,7 @@ run VIO at 640x400. AprilTag detection is not in any figure here.
 - **Map reuse on a real field:** robots move and game pieces get picked up; none of these datasets
   has that. It also overlaps with AprilTag corrections, which will bound drift anyway.
 
-## Would the rest of PLAN.md improve performance?
+## Would the rest of the plan improve performance?
 
 | Step | Accuracy | Why |
 |---|---|---|

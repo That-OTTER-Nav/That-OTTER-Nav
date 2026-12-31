@@ -109,9 +109,9 @@ fi
 if has python; then
     VENV=/work/venv
     [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"
-    # photonlibpy's setup.py takes its version from the newest v* tag, which a clone may not have.
+    # photonlibpy's setup.py takes its version from the newest 20* tag, which a clone may not have.
     # This tags the volume's copy of the repo, not the host's.
-    git describe --tags --match='v*' > /dev/null 2>&1 || git tag v2026.0.0
+    git describe --tags --match='20*' > /dev/null 2>&1 || git tag 2026.0.0
     run python-setup "$VENV/bin/pip" install -q -e photon-lib/py pytest scipy pyyaml
     run python env PYTHONPATH=devTools/datasets "$VENV/bin/python" -m pytest --import-mode=importlib -q -p no:cacheprovider \
         photon-lib/py/test/ devTools/testing/test_coverage_gate.py devTools/datasets/
@@ -124,7 +124,7 @@ if has smoketest; then
     [ -f photon-client/dist/index.html ] || log "   note: no UI built on the host; the jar has no web UI"
     run smoketest-build ./gradlew photon-targeting:jar vio-jni:jar photon-server:shadowJar -x buildAndCopyUI --console=plain
     # Newest jar: the build volume keeps jars from earlier versions.
-    jar=$(ls -t photon-server/build/libs/photonvision-*-linux*.jar | head -1)
+    jar=$(ls -t photon-server/build/libs/that-otter-nav-*-linux*.jar | head -1)
     # On arm64, claim to be an RK3588 as upstream's Orange Pi image smoketest does (SMOKE_PLATFORM
     # overrides; empty means auto-detect).
     plat_default=$([ "$ARCH" = "aarch64" ] && echo LINUX_RK3588_64 || echo "")

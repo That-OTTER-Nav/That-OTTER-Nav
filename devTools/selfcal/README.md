@@ -1,6 +1,6 @@
 # selfcal: can VIO learn the lens instead of a ChArUco board?
 
-The experiment for PLAN.md, Phase 8, "Can VIO help calibration vs ChArUco?". Development only: it
+An experiment: can VIO help calibration, compared with ChArUco? Development only: it
 isn't part of the Gradle build or of any release.
 
 PhotonVision learns each lens's focal length, center and distortion from pictures of a ChArUco

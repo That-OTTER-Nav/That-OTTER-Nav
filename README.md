@@ -1,91 +1,162 @@
 <p align="center">
-  <img src="branding/that-otter-nav.svg" alt="That OTTER Nav" width="640" />
+  <img src="docs/source/_static/assets/that-otter-nav.svg" alt="That OTTER Nav" width="640" />
 </p>
 
 # That OTTER Nav
 
-**O**ptical **T**racking and **T**ag-based **E**stimation for **R**eal-time Nav: a robot's position on the field from two cameras, an IMU and AprilTags, for the *FIRST* Robotics Competition. It runs on a coprocessor such as the Orange Pi 5.
+> [!IMPORTANT]
+> **About the first release, `2026-R303`:** we published it to comply with FRC rule [R303](https://frctools.com/2026/rule/R303), which allows robot software written before Kickoff only if its source is public before Kickoff. It has been tested and benchmarked on an Orange Pi 5, but **not on a robot yet**. Try it on yours before you rely on it.
 
-> **Built on [PhotonVision](https://photonvision.org).** That OTTER Nav is a hard fork of PhotonVision (base `v2026.3.4`) that adds stereo visual-inertial odometry. Cameras, pipelines, AprilTag detection, calibration and PhotonLib are the work of the [PhotonVision contributors](https://github.com/PhotonVision/photonvision/graphs/contributors). This is a separate project, not affiliated with or endorsed by PhotonVision, so please don't ask their team for help with it.
+**O**ptical **T**racking and **T**ag-based **E**stimation for **R**eal-time Nav: a robot's position on the field from two cameras, an IMU and AprilTags, for the *FIRST* Robotics Competition. It runs on a coprocessor such as the Orange Pi 5, and you set it up in a web browser.
 
-- [Setting up the odometry](vio-jni/README.md), including where to mount the cameras
-- [Plan and status](PLAN.md), [goals](project_goals.md), and [what differs from PhotonVision](FORK_BASE.md)
-- [The logo and its fonts](branding/README.md)
+It is built on [PhotonVision](https://photonvision.org) `v2026.3.4` and does what PhotonVision does. This page shows what is different. It is a separate project, not affiliated with or endorsed by PhotonVision, so please bring problems to [our issues](https://github.com/That-OTTER-Nav/That-OTTER-Nav/issues), not to their team.
 
-The repository, Java packages, PhotonLib, NetworkTables names, the default hostname (`photonvision.local`) and the file names of releases keep their PhotonVision names, so existing robot code and devices keep working.
+**Start here:** [install it](docs/source/docs/quick-start/quick-install.md) · [set up the odometry](docs/source/docs/vio/index.md) · [add PhotonLib to robot code](docs/source/docs/programming/photonlib/adding-vendordep.md) · [all documentation](docs/source/index.md)
 
-The rest of this page is PhotonVision's own. Its documentation also applies to everything this fork didn't change.
+## Compared With PhotonVision
 
-## Documentation
+| | PhotonVision v2026.3.4 | That OTTER Nav |
+|---|---|---|
+| **AprilTag detector** | AprilTag 3 or ArUco | [NAPA](https://github.com/zwatx/NAPA) by default; the others can still be chosen |
+| **Tag corners** | Each half a pixel too far right and down | Corrected, which moves poses by up to 4 mm in our test images |
+| **Robot position with no tag in view** | From the wheels and gyro, in robot code | Tracked by [visual-inertial odometry](#visual-inertial-odometry) |
+| **Object detection** | On the RK3588, QCS6490 and similar NPUs | The same models, speed and accuracy. We changed nothing here |
+| **Calibrating one camera** | Yes | Yes, the same |
+| **Calibrating a stereo pair** | No | Yes: also refines both lenses, drops bad snapshots, and shows which parts of the image are still missing |
+| **Calibrating cameras with an IMU** | No | Yes, from one recording: position, angle and time offset |
+| **Reading a camera** | In the pipeline's own loop | On its own thread, so a slow pipeline doesn't hold up the next image |
+| **Orange Pi 5 image** | Runs on the four fast cores | Uses all eight, with the odometry kept on the fast ones; Wi-Fi and Bluetooth drivers blocked |
+| **Robot code** | PhotonLib | The same PhotonLib, with `PhotonVio` added |
+| **Address and login** | `photonvision.local`, `photon` / `vision` | `thatotternav.local`, `otter` / `splish-splash` |
 
-- PhotonVision's main documentation page: [docs.photonvision.org](https://docs.photonvision.org)
-- Photon UI demo: [demo.photonvision.org](https://demo.photonvision.org)
-- Javadocs: [javadocs.photonvision.org](https://javadocs.photonvision.org)
-- C++ Doxygen: [cppdocs.photonvision.org](https://cppdocs.photonvision.org)
+[FORK_BASE.md](FORK_BASE.md) lists every change to PhotonVision's files, including several bug fixes.
 
-## Authors
+The accuracy and speed figures below come from recordings and simulated matches, processed on a desktop.
 
-<a href="https://github.com/PhotonVision/photonvision/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=PhotonVision/photonvision" />
-</a>
+### Finding AprilTags
+
+NAPA compared with PhotonVision's default detector, on a public recording with real tags ([PennCOSYVIO](devTools/bench/BENCHMARKS.md)):
+
+| | PhotonVision's default | NAPA |
+|---|---:|---:|
+| Tag views found | 60.4 % | **75.1 %** (89.6 % with its fine search) |
+| Error in the length of a tag's edge | 6.8 mm | **4.9 mm** |
+| Time per image, on a desktop | 10.69 ms | **0.20 ms** |
+
+NAPA is not better at everything. On another recording with tags drawn into the images it found fewer (17,038 against 19,011), with more exact corners (0.086 px against 0.127 px). It also has no settings for decimation, blur or threads. [Choosing a detector](docs/source/docs/apriltag-pipelines/2D-tracking-tuning.md#detector) explains when to switch.
+
+### Finding the Robot on the Field
+
+101 simulated matches, ten of them with hard collisions:
+
+| Position from | Median error | 1 run in 10 is worse than | Median, hard collisions |
+|---|---:|---:|---:|
+| Gyro, tags and VIO | **2.3 cm** | **7.0 cm** | **4.4 cm** |
+| Gyro, tags and wheels | 15.5 cm | 64.6 cm | 22.8 cm |
+
+## Visual-Inertial Odometry
+
+VIO works out how the robot moves by watching the scene with two cameras, side by side. An IMU carries the estimate from one image to the next, and AprilTags place it on the field. Wheel slip doesn't affect it.
+
+- **Three ways to run it:** cameras only, cameras and IMU, or either one with AprilTags.
+- **Your robot's IMU:** robot code sends its readings with `PhotonVio`. An IMU wired to the coprocessor works too.
+- **Robot code in Java, C++ and Python:** `PhotonVio` gives the pose, its exact time and its uncertainty, ready for a WPILib pose estimator, and takes a starting pose.
+- **Recognizes places** it has seen before, which removes drift even without tags.
+- **Keeps itself calibrated:** it corrects small errors between the two cameras while driving.
+- **Optional neural features:** XFeat runs on the RK3588's NPU to find lost features again.
+- **Recording and replay:** record a match on the robot, and replay it on a computer with other settings.
+
+You need two identical global-shutter cameras that take their images at the same moment, a coprocessor of about the Orange Pi 5's speed, and preferably an IMU with raw gyro and accelerometer readings. [Setting Up VIO](docs/source/docs/vio/setup.md) has the details.
+
+### How Accurate It Is
+
+| Test | Error | For comparison |
+|---|---:|---|
+| Simulated matches without tags, 112 runs (median) | 3.7 cm | Cameras only: 9.9 cm. Lost track in 1 run |
+| Drone, 8 flights ([EuRoC](devTools/bench/BENCHMARKS.md)) | 5.5 cm | ORB-SLAM3 3.9 cm, BASALT 5.8 cm |
+| Hand-held in one room (TUM-VI) | 2.0 cm | ORB-SLAM3 1.0 cm, BASALT 8.2 cm |
+| 150 m walks, with AprilTags (PennCOSYVIO) | 13.9 cm | Without tags: 95 cm |
+
+ORB-SLAM3 is a leading research system, and more accurate on the real recordings. Without tags, errors grow with distance, and darkness together with violent motion is the weak spot. [All results](devTools/bench/BENCHMARKS.md), including those that went badly, are in the repository, and the simulated matches are [on Hugging Face](https://huggingface.co/datasets/jnemecek/FRC-VIO-sim).
 
 ## Building
 
-Gradle is used for all C++ and Java code, and pnpm is used for the web UI. Instructions to compile the project yourself can be found [in PhotonVision's docs](https://docs.photonvision.org/en/latest/docs/contributing/building-photon.html#compiling-instructions).
+You need **JDK 17** (on Windows, the one that comes with WPILib), **Node.js 22** or later and **pnpm**. The [build instructions](docs/source/docs/contributing/building-photon.md) go into more detail.
 
-You can run one of the many built in examples straight from the command line, too! They contain a fully featured robot project, and some include simulation support. The projects can be found inside the [`photonlib-java-examples`](photonlib-java-examples) and [`photonlib-cpp-examples`](photonlib-cpp-examples) subdirectories, respectively. Instructions for running these examples directly from the repo are found [in the docs](https://docs.photonvision.org/en/latest/docs/contributing/building-photon.html#running-examples).
+```bash
+git clone https://github.com/That-OTTER-Nav/That-OTTER-Nav
+cd That-OTTER-Nav
+./gradlew run          # build it and start it; then open http://localhost:5800
+```
 
-## Gradle Arguments
+On Windows' Command Prompt, write `gradlew` instead of `./gradlew`.
 
-Note that these are case sensitive!
+| To | Run |
+|---|---|
+| Build the program, into `photon-server/build/libs` | `./gradlew shadowJar` |
+| Build it for a coprocessor | `./gradlew installArm64Toolchain` once, then `./gradlew shadowJar -PArchOverride=linuxarm64` |
+| Copy it to a coprocessor and start it | `./gradlew deploy -PArchOverride=linuxarm64` |
+| Run the tests | `./gradlew test`, and `pnpm run test-unit` in `photon-client` |
+| Fix the formatting before a pull request | `./gradlew spotlessApply`, and `pnpm run format` in `photon-client` |
+| Try PhotonLib in a robot project on this computer | `./gradlew publishToMavenLocal` |
+| Build the Orange Pi 5 image | See [devTools/image](devTools/image/README.md) |
 
-* `-PArchOverride=foobar`: builds for a target system other than your current architecture. [Valid overrides](https://github.com/wpilibsuite/wpilib-tool-plugin/blob/main/src/main/java/edu/wpi/first/tools/NativePlatforms.java) are:
-    * winx64
-    * winarm64
-    * macx64
-    * macarm64
-    * linuxx64
-    * linuxarm64
-    * linuxathena
-- `-PtgtIP`: Specifies where `./gradlew deploy` should try to copy the fat JAR to
-- `-PtgtUser`: Specifies custom username for `./gradlew deploy` to SSH into
-- `-PtgtPw`: Specifies custom password for `./gradlew deploy` to SSH into
-- `-Pprofile`: enables JVM profiling
-- `-PwithSanitizers`: On Linux, enables `-fsanitize=address,undefined,leak`
+The [Java](photonlib-java-examples), [C++](photonlib-cpp-examples) and [Python](photonlib-python-examples) examples are complete robot projects, some with simulation. [Running them](docs/source/docs/contributing/building-photon.md#running-examples) takes one command each.
 
-If you're cross-compiling, you'll need the WPILib toolchain installed. This must be done via Gradle: for example `./gradlew installArm64Toolchain` or `./gradlew installRoboRioToolchain`
+### Gradle Arguments
 
-## Out-of-Source Dependencies
+They are case sensitive.
 
-PhotonVision uses the following additional out-of-source repositories for building code.
+| Argument | Does |
+|---|---|
+| `-PArchOverride=<platform>` | Builds for another platform: `winx64`, `winarm64`, `macx64`, `macarm64`, `linuxx64`, `linuxarm64` or `linuxathena` (the roboRIO) |
+| `-PtgtIP=<address>` | Where `deploy` copies the program (`thatotternav.local`) |
+| `-PtgtUser=<name>`, `-PtgtPw=<password>` | The login `deploy` uses (`otter`, `splish-splash`). For a device set up with PhotonVision's image, use `photon` and `vision` |
+| `-Pprofile` | Turns on JVM profiling |
+| `-PwithSanitizers` | On Linux, builds with `-fsanitize=address,undefined,leak` |
+| `-PenableTestUi` | Lets tests open windows |
+| `-PupdateGolden` | Rewrites the tests' expected results instead of comparing with them |
+| `-PnoGtsam` | Builds without GTSAM, even if it is there |
 
-- Base system images for supported coprocessors: https://github.com/PhotonVision/photon-image-modifier
-- C++ driver for Raspberry Pi CSI cameras: https://github.com/PhotonVision/photon-libcamera-gl-driver
-- JNI code for [mrcal](https://mrcal.secretsauce.net/): https://github.com/PhotonVision/mrcal-java
-- JNI code for RKNN: https://github.com/PhotonVision/rknn_jni
-- JNI code for Rubik Pi NPU: https://github.com/PhotonVision/rubik_jni
+Building for another platform needs WPILib's toolchain: `./gradlew installArm64Toolchain` or `./gradlew installRoboRioToolchain`.
+
+### Out-of-Source Dependencies
+
+These parts are built from other repositories. Gradle downloads the finished libraries from PhotonVision's Maven server.
+
+| Repository | What it is |
+|---|---|
+| [photon-image-modifier](https://github.com/PhotonVision/photon-image-modifier) | The system images ours are made from |
+| [photon-libcamera-gl-driver](https://github.com/PhotonVision/photon-libcamera-gl-driver) | Driver for Raspberry Pi CSI cameras |
+| [mrcal-java](https://github.com/PhotonVision/mrcal-java) | Camera calibration with [mrcal](https://mrcal.secretsauce.net/) |
+| [rknn_jni](https://github.com/PhotonVision/rknn_jni) | Object detection on Rockchip NPUs |
+| [rubik_jni](https://github.com/PhotonVision/rubik_jni) | Object detection on the Rubik Pi 3's NPU |
+| [GTSAM](https://github.com/borglab/gtsam) 4.3.0 | Optional, for an experimental part of the odometry that is off. [build_gtsam.sh](vio-core/third_party/build_gtsam.sh) builds it |
+
+NAPA and RCDL are in this repository, under [vio-core/third_party](vio-core/third_party).
+
+## Contributing
+
+Pull requests are welcome; the [guidelines](docs/source/docs/contributing/guidelines.md) say what to expect. [Publishing and Releasing](docs/source/docs/contributing/developer-docs/releasing.md) is for maintainers.
 
 ## Acknowledgments
 
-PhotonVision was forked from [Chameleon Vision](https://github.com/Chameleon-Vision/chameleon-vision/). Thank you to everyone who worked on the original project.
+That OTTER Nav exists because of **[PhotonVision](https://github.com/PhotonVision/photonvision)** and its [contributors](https://github.com/PhotonVision/photonvision/graphs/contributors). The cameras, pipelines, single-camera calibration, web interface and PhotonLib are their work. PhotonVision was itself forked from [Chameleon Vision](https://github.com/Chameleon-Vision/chameleon-vision/).
 
-* [WPILib](https://github.com/wpilibsuite) - Specifically [allwpilib](https://github.com/wpilibsuite/allwpilib) and [their build of OpenCV](https://github.com/wpilibsuite/thirdparty-opencv).
-* [Apache Commons](https://commons.apache.org/) - Specifically [Commons IO](https://commons.apache.org/proper/commons-io/), and [Commons CLI](https://commons.apache.org/proper/commons-cli/)
-* [diozero](https://www.diozero.com/)
-* [EJML](https://github.com/lessthanoptimal/ejml)
-* [Javalin](https://javalin.io/)
-* [JSON](https://json.org)
-* [FasterXML](https://github.com/FasterXML) - Specifically [jackson](https://github.com/FasterXML/jackson)
-* [MessagePack for Java](https://github.com/msgpack/msgpack-java)
-* [OSHI](https://github.com/oshi/oshi)
-* [QuickBuffers](https://github.com/HebiRobotics/QuickBuffers)
-* [SQLite JDBC](https://github.com/xerial/sqlite-jdbc)
-* [ZT ZIP](https://github.com/zeroturnaround/zt-zip)
+**[NAPA](https://github.com/zwatx/NAPA)**, by **Zachary Wilson**, finds the AprilTags.
+
+The odometry is built with:
+
+- [Stereo_VO](https://github.com/Tim-HW/Stereo_VO) by Timothée Fréville, whose stereo odometry ours started from
+- [XFeat](https://github.com/verlab/accelerated_features) by Potje et al., the optional neural features
+- [RCDL](https://github.com/ruisv/rcdl), which runs XFeat on the NPU
+- [GTSAM](https://github.com/borglab/gtsam), for bundle adjustment
+- [AprilTag](https://github.com/AprilRobotics/apriltag), [WPILib](https://github.com/wpilibsuite/allwpilib) and [its build of OpenCV](https://github.com/wpilibsuite/thirdparty-opencv)
+
+It was measured with the [EuRoC](https://projects.asl.ethz.ch/datasets/doku.php?id=kmavvisualinertialdatasets), [TUM-VI](https://cvg.cit.tum.de/data/datasets/visual-inertial-dataset), [PennCOSYVIO](https://daniilidis-group.github.io/penncosyvio/), [VECtor](https://star-datasets.github.io/vector/) and [KITTI](https://www.cvlibs.net/datasets/kitti/) recordings, against [ORB-SLAM3](https://github.com/UZ-SLAMLab/ORB_SLAM3), [BASALT](https://gitlab.com/VladyslavUsenko/basalt) and [OpenVINS](https://github.com/rpng/open_vins). The simulated matches follow paths that FRC teams published in their robot logs; [their credits](devTools/sim/huggingface/CARD.md) are with the data set.
+
+PhotonVision, and so That OTTER Nav, also uses [mrcal](https://mrcal.secretsauce.net/), [Apache Commons](https://commons.apache.org/), [diozero](https://www.diozero.com/), [EJML](https://github.com/lessthanoptimal/ejml), [Javalin](https://javalin.io/), [JSON](https://json.org), [Jackson](https://github.com/FasterXML/jackson), [MessagePack for Java](https://github.com/msgpack/msgpack-java), [OSHI](https://github.com/oshi/oshi), [QuickBuffers](https://github.com/HebiRobotics/QuickBuffers), [SQLite JDBC](https://github.com/xerial/sqlite-jdbc) and [ZT ZIP](https://github.com/zeroturnaround/zt-zip).
 
 ## License
 
-PhotonVision is licensed under the [GNU General Public License](https://www.gnu.org/licenses/gpl-3.0.html).
-
-## Meeting Notes
-
-Our [meeting notes](https://github.com/PhotonVision/photonvision/wiki/PhotonVision-Meeting-Notes) can be found in the wiki section of this repository.
+[GNU General Public License v3](LICENSE), like PhotonVision. The licenses of the code we use are in [ExternalLicenses](ExternalLicenses), and [THIRD_PARTY_NOTICES.md](ExternalLicenses/THIRD_PARTY_NOTICES.md) lists what the odometry added.

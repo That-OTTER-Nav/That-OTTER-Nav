@@ -1,6 +1,6 @@
 # Build Instructions
 
-This section contains the build instructions from the source code available at [our GitHub page](https://github.com/PhotonVision/photonvision).
+This section contains the build instructions from the source code available at [our GitHub page](https://github.com/That-OTTER-Nav/That-OTTER-Nav).
 
 ## Development Setup
 
@@ -20,7 +20,7 @@ This section contains the build instructions from the source code available at [
 
 **Cross-Compilation Toolchains (Optional):**
 
- If you plan to deploy PhotonVision to a coprocessor like a Raspberry Pi, you will need to install the appropriate cross-compilation toolchain for your platform. For `linuxarm64` devices, this can be accomplished by running `./gradlew installArm64Toolchain` in the root folder of the project.
+ If you plan to deploy That OTTER Nav to a coprocessor like a Raspberry Pi, you will need to install the appropriate cross-compilation toolchain for your platform. For `linuxarm64` devices, this can be accomplished by running `./gradlew installArm64Toolchain` in the root folder of the project.
 
 ## Compiling Instructions
 
@@ -29,7 +29,7 @@ This section contains the build instructions from the source code available at [
 Get the source code from git:
 
 ```bash
-git clone https://github.com/PhotonVision/photonvision
+git clone https://github.com/That-OTTER-Nav/That-OTTER-Nav
 ```
 
 or alternatively download the source code from GitHub and extract the zip:
@@ -57,7 +57,7 @@ pnpm run dev
 
 This allows you to make UI changes quickly without having to spend time rebuilding the jar. Hot reload is enabled, so changes that you make and save are reflected in the UI immediately. Running this command will give you the URL for accessing the UI, which is on a different port than normal. You must use the printed URL to use hot reload.
 
-### Build and Run PhotonVision
+### Build and Run That OTTER Nav
 
 To compile and run the project, issue the following command in the root directory:
 
@@ -101,7 +101,7 @@ Running the following command under the root directory will build the jar under 
       ``gradlew shadowJar``
 ```
 
-### Build and Run PhotonVision on a Raspberry Pi Coprocessor
+### Build and Run That OTTER Nav on a Raspberry Pi Coprocessor
 
 As a convenience, the build has a built-in `deploy` command which builds, deploys, and starts the current source code on a coprocessor. It uses [deploy-utils](https://github.com/wpilibsuite/deploy-utils/blob/main/README.md), so it works very similarly to deploys on robot projects.
 
@@ -167,9 +167,9 @@ repositories {
 }
 ```
 
-### Debugging PhotonVision Running on a CoProcessor
+### Debugging That OTTER Nav Running on a CoProcessor
 
-We can use Java's remote debug capabilities to run the PhotonVision JAR file on a Coprocessor, and attach a debugger running on a desktop/laptop to the process remotely. Set up a VSCode configuration in {code}`launch.json`
+We can use Java's remote debug capabilities to run the OTTER Nav JAR file on a Coprocessor, and attach a debugger running on a desktop/laptop to the process remotely. Set up a VSCode configuration in {code}`launch.json`
 
 ```json
 {
@@ -182,7 +182,7 @@ We can use Java's remote debug capabilities to run the PhotonVision JAR file on 
          "type": "java",
          "name": "Attach to CoProcessor",
          "request": "attach",
-         "hostName": "photonvision.local",
+         "hostName": "thatotternav.local",
          "port": "5801",
          "projectName": "photon-core"
      },
@@ -190,7 +190,7 @@ We can use Java's remote debug capabilities to run the PhotonVision JAR file on 
 }
 ```
 
-Stop any existing instance of PhotonVision by running {code}`systemctl stop photonvision`.
+Stop any existing instance of That OTTER Nav by running {code}`systemctl stop photonvision`.
 
 Launch the program with the following additional argument to the JVM: {code}`java -jar -agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=*:5801 photonvision.jar` -- the JVM will wait for a debugger to connect before running `main`.
 
@@ -225,7 +225,7 @@ To run a test, pass the test name(s):
       ``gradlew test --tests <Test Name>``
 ```
 
-### Debugging PhotonVision Tests Locally
+### Debugging That OTTER Nav Tests Locally
 
 Unit tests can also be debugged through the ``test`` Gradle task for a specific subproject in VSCode, found in the Gradle tab:
 
@@ -235,7 +235,7 @@ Unit tests can also be debugged through the ``test`` Gradle task for a specific 
 
 However, this will run all tests in a subproject.
 
-Similarly, a local instance of PhotonVision can be debugged in the same way using the Gradle ``run`` task. In both cases, additional arguments can be specified:
+Similarly, a local instance of That OTTER Nav can be debugged in the same way using the Gradle ``run`` task. In both cases, additional arguments can be specified:
 
 ```{image} assets/vscode-gradle-args.png
 :alt: An image showing how VSCode gradle tasks can specify additional arguments.
@@ -272,7 +272,7 @@ With the VSCode [Extension Pack for Java](https://marketplace.visualstudio.com/i
 :alt: An image showing how unit tests can be ran in VSCode through the Test Runner for Java extension.
 ```
 
-To correctly run PhotonVision tests this way, you must [delegate the tests to Gradle](https://code.visualstudio.com/docs/java/java-build#_delegate-tests-to-gradle). Debugging tests like this will [**not** currently](https://github.com/microsoft/build-server-for-gradle/issues/119) collect outputs.
+To correctly run That OTTER Nav tests this way, you must [delegate the tests to Gradle](https://code.visualstudio.com/docs/java/java-build#_delegate-tests-to-gradle). Debugging tests like this will [**not** currently](https://github.com/microsoft/build-server-for-gradle/issues/119) collect outputs.
 
 ## Running examples
 
@@ -328,7 +328,7 @@ Using the [GitHub CLI](https://cli.github.com/), we can download artifacts from 
 
 MacOS builds are not published to releases as MacOS is not an officially
 supported platform. However, MacOS builds are still available from the MacOS
-build action, which can be found [here](https://github.com/PhotonVision/photonvision/actions/workflows/build.yml).
+build action, which can be found [here](https://github.com/That-OTTER-Nav/That-OTTER-Nav/actions/workflows/build.yml).
 
 ### Forcing Object Detection in the UI
 

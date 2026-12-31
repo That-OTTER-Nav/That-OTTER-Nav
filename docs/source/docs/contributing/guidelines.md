@@ -1,19 +1,14 @@
 # Welcome!
 
-First and foremost, welcome to PhotonVision Development! We're pumped that you're interested to jump in, and help out!
+First and foremost, welcome to That OTTER Nav development! We're pumped that you're interested to jump in, and help out!
 
-Like most things in FIRST, PhotonVision is reliant on the hard work of dedicated volunteers. It doesn't exist without you. You're joining in with a strong tradition of open-source software development.
-
-This page talks a bit about how we develop PhotonVision, as a community. It applies to all repos and community aspects for PhotonVision.
+Like most things in FIRST, That OTTER Nav is reliant on volunteers. It is built on PhotonVision, and these guidelines started as PhotonVision's.
 
 ## Getting Started
 
-The very first thing we'd recommend - get your computer set up to be able to build and run PhotonVision. [Docs for that are here](building-photon.md).
+The very first thing we'd recommend - get your computer set up to be able to build and run That OTTER Nav. [Docs for that are here](building-photon.md).
 
-The two best ways to figure out what to do first:
-
-1. Take a look at [the main PhotonVision Repo's Issues](https://github.com/PhotonVision/photonvision/issues) - especially those marked `bug` or `good first issue`!
-2. Connect on [the Discord Server](https://discord.gg/wYxTwym) - Introduce yourself, and talk about what you're interested in!
+To find something to do, look at [our issues](https://github.com/That-OTTER-Nav/That-OTTER-Nav/issues), or open one to talk about an idea.
 
 From there - assign yourself to an issue if you intend to work it. Create a Fork in github, and make and test your changes. Once passing builds, meeting your expectations, and passing CI, open a pull request back to the main repo.
 
@@ -35,7 +30,7 @@ Work as you can to clean up any changes requested. Once all changes are addresse
 
 The main guiding principle: remember that we're all volunteers. While promptness is always appreciated (and occasionally required as release deadlines approach), it's important to remember each individual is only contributing when their personal schedule allows. Expect delays, prefer asynchronous communication, and be polite with reminders.
 
-While most of the community members are either FIRST robotics mentors or students, the PhotonVision development team is primarily focused on delivering high quality software. Mentorship can and does occur, but is not the primary goal. Members are expected to do their learning fairly independently.
+While most of the community members are either FIRST robotics mentors or students, our team is primarily focused on delivering high quality software. Mentorship can and does occur, but is not the primary goal. Members are expected to do their learning fairly independently.
 
 Seek to build trust in the quality of your work. Think carefully on your opinions before asking others to think about them too.
 
@@ -62,7 +57,7 @@ We're thankful that we've rarely experienced major issues in our community. In a
 
 ## Yearly Development Cycle
 
-PhotonVision's Development Cycle follows the same general flow as the FRC Build Season. Larger experiments get done over the summer, fall focuses on testing and "production-readiness", build season focuses on keeping all teams running smoothly.
+Our development cycle follows the same general flow as the FRC Build Season. Larger experiments get done over the summer, fall focuses on testing and "production-readiness", build season focuses on keeping all teams running smoothly.
 
 The actual priorities also shift as developers have more or time to commit, or express interest in specific direction.
 
@@ -70,4 +65,4 @@ PR's are absolutely always welcome. Just note depending on the scope and size, t
 
 ## Project Governance
 
-This project is jointly lead by Matt and Banks, who may be contacted on Discord. They serve as a "Benevolent leader for life" role, coordinating and approving architecture as needed, and curating the team of developers who have Pull Request review and merge responsibilities.
+The owner of the [repository](https://github.com/That-OTTER-Nav/That-OTTER-Nav) decides what gets merged. Ask questions in an issue there, not in PhotonVision's channels: their team doesn't work on this project.

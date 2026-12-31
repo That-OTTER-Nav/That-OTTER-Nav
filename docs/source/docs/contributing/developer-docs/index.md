@@ -1,5 +1,5 @@
-# PhotonVision Developer Documentation
+# That OTTER Nav Developer Documentation
 
 ```{toctree}
-photonlib-backups
+releasing
 ```

@@ -2,7 +2,7 @@
 
 This computer stands in for the roboRIO: it runs the NetworkTables server and the time synchronization, and sends IMU readings to PhotonVision as robot code does with `PhotonVio`.
 
-It needs Java 17 (WPILib brings it) and this fork's PhotonVision jar for this computer (`photonvision-*-winx64.jar` on Windows), of the same version as on the device. Do not run it beside robot code or a robot simulation: they use the same ports. Windows may ask whether Java may use the network; allow it.
+It needs Java 17 (WPILib brings it) and this fork's PhotonVision jar for this computer (`that-otter-nav-*-winx64.jar` on Windows), of the same version as on the device. Do not run it beside robot code or a robot simulation: they use the same ports. Windows may ask whether Java may use the network; allow it.
 
 On the device, open **Settings** and enter this computer's address as the team number.
 
@@ -10,7 +10,7 @@ On the device, open **Settings** and enter this computer's address as the team n
 
 The device plays a recording's images as its cameras, and this computer sends the readings its IMU made at the same moments. Use this to measure speed: VIO works hardest when the cameras move. The recording has to be on both computers, in the EuRoC layout.
 
-Copy the recording to the device, for example with `scp -r V1_01_easy photon@photonvision.local:`. Then, on the device:
+Copy the recording to the device, for example with `scp -r V1_01_easy otter@thatotternav.local:`. Then, on the device:
 
 ```
 sudo systemctl stop photonvision
@@ -23,7 +23,7 @@ sudo taskset -c 4-7 java -jar /opt/photonvision/photonvision.jar --test-mode --v
 On this computer:
 
 ```
-java -cp photonvision-winx64.jar BenchImu.java recording V1_01_easy
+java -cp that-otter-nav-winx64.jar BenchImu.java recording V1_01_easy
 ```
 
 On the **VIO** page, set the mode to **Cameras and IMU** and switch on **Estimate the robot's position**. **Compute time** there is the time spent on each pair of images.
@@ -37,7 +37,7 @@ The images come from files, so this does not measure the cameras: capturing, and
 For real cameras that stand still. The readings are gravity and a little noise:
 
 ```
-java -cp photonvision-winx64.jar BenchImu.java still --up z
+java -cp that-otter-nav-winx64.jar BenchImu.java still --up z
 ```
 
 `--up` is the IMU's axis that points up, as the VIO page's mount says. Do not move the cameras: the IMU would contradict them. It checks the connection, the clocks and a long run's temperature. It makes VIO look faster than it is.
