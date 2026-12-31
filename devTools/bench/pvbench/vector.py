@@ -12,6 +12,10 @@ A cart (dolly) or a scooter carried the cameras through long corridors. The trut
 matched to a scan of the building. Its clock is off by up to 0.14 s in some runs, which the gyro shows
 (clock_offset), and it jumps in places (steady). Both are corrected from the truth and the IMU alone,
 so every system is scored on the same poses, after an SE(3) alignment without scale.
+
+ate_m aligns the whole path. VECtor's paper (arXiv 2207.01404) aligns only the first N poses, without saying
+how many; ate_start_*_m do that with the first 5, 10 and 30 s and, as it does, keep every pose. rpe_*_m
+is the error of the motion over 0.1 and 1 s.
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 import yaml
-from scipy.spatial.transform import Rotation
+from scipy.spatial.transform import Rotation, Slerp
 
 from . import modes
 from .duke import align, poses, replay
@@ -53,6 +57,8 @@ OURS = {
     "Ours (VIO), both corrections off": [*BASE, *SMALL],
     "Ours (VO)": ["--mode", "vo", "--no-gt-start", "--background", "80,50", *SMALL],
 }
+START_S = (5, 10, 30)
+RPE_S = (0.1, 1.0)
 JUMP_MPS2 = 25.0  # no cart accelerates like this: the lidar was matched to the wrong place
 
 
@@ -264,16 +270,16 @@ def steady(t, p):
 
 
 def truth(dataset):
-    """(stamps on the IMU's clock, positions, which to use, clock offset)"""
+    """(stamps on the IMU's clock, positions, attitudes, which to use, clock offset)"""
     t, p, q = poses(dataset / "mav0" / "state_groundtruth_estimate0" / "data.csv", ours=True)
     imu = np.loadtxt(dataset / "mav0" / "imu0" / "data.csv", delimiter=",")
     o = clock_offset(t, q, imu[:, 0] * 1e-9, imu[:, 1:4])
-    return t + o, p, steady(t, p), o
+    return t + o, p, q, steady(t, p), o
 
 
 def score(estimate, gt):
-    t, p, ok, _ = gt
-    te, pe, _ = poses(estimate, ours=True)
+    t, p, q, ok, _ = gt
+    te, pe, qe = poses(estimate, ours=True)
     seen = (t >= te[0]) & (t <= te[-1])
     use = seen & ok
     x = np.column_stack([np.interp(t[use], te, pe[:, k]) for k in range(3)])
@@ -281,8 +287,20 @@ def score(estimate, gt):
     y = x @ A.T + b
     e = np.linalg.norm(y - p[use], axis=1)
     c = y - y.mean(0)
-    return {"coverage": float(seen.mean()), "ate_m": float(np.sqrt(np.mean(e**2))), "median_m": float(np.median(e)), "max_m": float(e.max()),
+    out = {"coverage": float(seen.mean()), "ate_m": float(np.sqrt(np.mean(e**2))), "median_m": float(np.median(e)), "max_m": float(e.max()),
             "true_size": float((c * (p[use] - p[use].mean(0))).sum() / (c**2).sum())}
+    t, p, R, ok = t[seen], p[seen], Rotation.from_quat(q[seen]), ok[seen]
+    x = np.column_stack([np.interp(t, te, pe[:, k]) for k in range(3)])
+    for s in START_S:
+        n = max(3, int(np.searchsorted(t, t[0] + s)))
+        A, b = align(x[:n], p[:n])
+        out[f"ate_start_{s}s_m"] = float(np.sqrt(np.mean(np.sum((x @ A.T + b - p) ** 2, axis=1))))
+    E = Slerp(te, Rotation.from_quat(qe))(t)
+    for s in RPE_S:
+        n = max(1, round(s / float(np.median(np.diff(t)))))
+        moved = E[:-n].inv().apply(x[n:] - x[:-n]) - R[:-n].inv().apply(p[n:] - p[:-n])
+        out[f"rpe_{s:g}s_m"] = float(np.sqrt(np.mean(np.sum(moved**2, axis=1)[ok[:-n] & ok[n:]])))
+    return out
 
 
 def score_all(euroc, out, also):
@@ -290,12 +308,12 @@ def score_all(euroc, out, also):
     rows = []
     for run in RUNS:
         gt = truth(Path(euroc) / run)
-        path = float(np.linalg.norm(np.diff(gt[1][gt[2]], axis=0), axis=1).sum())
+        path = float(np.linalg.norm(np.diff(gt[1][gt[3]], axis=0), axis=1).sum())
         for system, folder in systems.items():
             f = next((f for f in (folder / run / "estimate.csv", folder / run / "trajectory.csv") if f.exists()), None)
             if f:
-                rows.append({"run": run, "system": system, "seconds": float(gt[0][-1] - gt[0][0]), "path_m": path, "truth_offset_s": round(gt[3], 3),
-                             "truth_dropped": int((~gt[2]).sum()), **score(f, gt)})
+                rows.append({"run": run, "system": system, "seconds": float(gt[0][-1] - gt[0][0]), "path_m": path, "truth_offset_s": round(gt[4], 3),
+                             "truth_dropped": int((~gt[3]).sum()), **score(f, gt)})
     return rows
 
 
