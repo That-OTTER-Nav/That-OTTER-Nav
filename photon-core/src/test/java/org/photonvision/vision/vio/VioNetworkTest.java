@@ -267,6 +267,21 @@ public class VioNetworkTest {
         waitFor(
                 "the gyro's bias",
                 () -> diagnostics.getEntry("gyroBias").getDoubleArray(new double[0]).length == 3);
+
+        // Robot code stops sending: soon there are no poses, not wrong ones
+        vio.setFieldPose(new Pose3d(3, 2, 0, new Rotation3d()), 0.05, 0.02);
+        driveUntil("on the field", true, () -> table.getEntry("onField").getBoolean(false));
+        driveUntil("no IMU", false, () -> vio.getStatus() == VioStatus.WAITING_FOR_IMU);
+        waitFor("not on the field", () -> !table.getEntry("onField").getBoolean(true));
+        waitFor("not applied", () -> !vio.isFieldPoseApplied());
+        vio.getAllUnreadEstimates();
+        estimates.clear();
+        int[] pairs = {0};
+        driveUntil("time without the IMU", false, () -> ++pairs[0] >= 20);
+        assertEquals(List.of(), estimates);
+        driveUntil("estimates again", true, () -> estimates.size() >= 10);
+        assertEquals(VioStatus.RUNNING, vio.getStatus());
+        assertTrue(estimates.stream().noneMatch(VioEstimate::onField));
     }
 
     @Test

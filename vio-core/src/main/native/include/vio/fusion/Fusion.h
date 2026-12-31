@@ -140,6 +140,14 @@ class Eskf {
     // The accelerometer's own share, on top of noise_inflation: vibration
     // reaches it far more than the gyro
     double accel_inflation = 1.0;
+    // Between readings further apart than stale_after (s), and past the last
+    // one, the robot may have done anything: how fast its turn rate (rad/s^2)
+    // and acceleration (m/s^3) may have moved away from what was read, 1 sigma.
+    // Without this the filter trusts a reading it holds as much as a new one,
+    // and rejects the cameras' motion when that disagrees. 0: off.
+    double stale_after = 0.01;
+    double stale_gyro = 10.0;
+    double stale_accel = 100.0;
     // Field poses: rejected this many times in a row, the filter re-anchors
     // on the next one. VO motions: rejected this many times in a row, the
     // filter recovers (UpdateRelativePose).
@@ -284,6 +292,10 @@ class Eskf {
 
  private:
   void Inject(const Eigen::Matrix<double, kN, 1>& dx);
+  // As the public one; `held`: a copy of the last reading, not a new one
+  void Propagate(const ImuSample& sample, bool held);
+  // The noise of a step of dt whose readings are `age` old (s)
+  void AddStaleNoise(double age, double dt, Cov* Q) const;
   void Relocalize(const PoseMeasurement& m);
   // Moving enough for an image to say anything about the time offset
   bool OffsetShows() const;

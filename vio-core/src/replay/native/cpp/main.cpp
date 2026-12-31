@@ -93,6 +93,8 @@ void Usage() {
       "  --camera-delay-ms N  stamp images N ms late\n"
       "  --camera-jitter-ms N stamp each image late by a random time, mean N\n"
       "  --camera-delay-step-ms N  N ms later still in the second half\n"
+      "  --imu-late-ms N      process images before the last N ms of readings\n"
+      "                       have come in\n"
       "  --blackout START,LEN both cameras black for LEN s, START s after the\n"
       "                       first frame\n"
       "  --fusion KEY=VALUE   set one filter field (field_sigma_m, "
@@ -268,6 +270,12 @@ bool SetFusion(vio::Eskf::Options& o, const std::string& key, double value) {
     o.field_sigma_m = value;
   } else if (key == "accel_inflation") {
     o.accel_inflation = value;
+  } else if (key == "stale_after") {
+    o.stale_after = value;
+  } else if (key == "stale_gyro") {
+    o.stale_gyro = value;
+  } else if (key == "stale_accel") {
+    o.stale_accel = value;
   } else if (key == "field_sigma_rad") {
     o.field_sigma_rad = value;
   } else if (key == "field_correlation_s") {
@@ -644,6 +652,8 @@ int main(int argc, char** argv) {
       options.camera_jitter_ms = std::atof(next().c_str());
     } else if (a == "--camera-delay-step-ms") {
       options.camera_delay_step_ms = std::atof(next().c_str());
+    } else if (a == "--imu-late-ms") {
+      options.imu_late_ms = std::atof(next().c_str());
     } else if (a == "--blackout") {
       if (std::sscanf(next().c_str(), "%lf,%lf", &options.blackout_start_s,
                       &options.blackout_length_s) != 2) {

@@ -324,6 +324,7 @@ class Estimator {
   std::vector<Preintegration::Step> window_steps_;
   ImuSample last_imu_;
   bool has_imu_ = false;
+  bool imu_gap_ = false;  // since the window was last handed out
   int64_t window_until_ns_ = 0;
   // The motions of the filter and the window joined, without the jumps that
   // tags and remembered views make

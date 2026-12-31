@@ -72,10 +72,17 @@ VIO's estimates go into WPILib's pose estimator as vision measurements:
 | `UNAVAILABLE` | That OTTER Nav is not connected, or VIO has not been on since it started |
 | `OFF` | Switched off, or calibrating |
 | `STARTING` | Waiting for the first images |
-| `WAITING_FOR_IMU` | No usable IMU readings yet |
+| `WAITING_FOR_IMU` | No usable IMU readings yet, or they stopped |
 | `WAITING_FOR_TAG` | AprilTags are on, and none has been seen yet |
 | `RUNNING` | Giving estimates |
 | `ERROR` | Something is wrong. The VIO page says what |
+
+## When IMU Readings Stop
+
+VIO bridges short gaps with the cameras. After half a second without readings, for instance because robot code restarted, it stops giving poses, and `getStatus()` returns `WAITING_FOR_IMU`. When the readings are back it starts over:
+
+- **With AprilTags on**, the next tag puts it back on the field.
+- **Without them**, call `setFieldPose` with where the robot is **now**, such as your pose estimator's pose. Its starting pose is no longer right. Until then `onField` is false.
 
 ## Logging
 

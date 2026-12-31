@@ -52,7 +52,7 @@ While VIO is on, That OTTER Nav logs its poses and diagnostics by itself. Click 
 | What the log shows | What it means |
 |---|---|
 | `warnings` is not empty | The same messages as on the VIO page, {ref}`explained above <docs/vio/troubleshooting:Messages on the VIO Page>` |
-| `imuHz` drops to 0 | Robot code stopped sending, or the network failed. **The pose cannot be trusted from then on, although `status` stays `running`** |
+| `imuHz` drops to 0 | Robot code stopped sending, or the network failed. After half a second VIO stops giving poses and `status` is `waitingForImu`. It starts over when the readings are back, {ref}`and needs its place on the field again <docs/vio/robot-code:When IMU Readings Stop>` |
 | `leftFps` or `rightFps` drops | The camera or its cable |
 | `pairFps` is lower than both | The images are not taken together. Compare `skewMs` with the page's limit |
 | `droppedPairs` rises, or `latencyMs` is far above `computeMs` | {ref}`It is too slow <docs/vio/troubleshooting:It Is Too Slow>` |
@@ -60,7 +60,7 @@ While VIO is on, That OTTER Nav logs its poses and diagnostics by itself. Click 
 | `tagsSeen` is above 0 but `tagsUsed` stays 0 | `tagOutcome` says why. Often the wrong field layout, tag size or **Left Camera on the Robot** |
 | `gyroBias` or `accelBias` keeps growing | IMU units, axes or calibration. Compare with `vio/imu/gyro` and `vio/imu/accel`, which are the readings as they arrived |
 | `disparityOffsetPx` jumps | A camera was knocked. Repeat the stereo calibration |
-| `restarts` rises | The estimator failed. Record the problem, as below |
+| `restarts` rises | The IMU readings stopped for more than half a second (see `imuHz`), or the estimator failed. If it failed, record the problem, as below |
 
 The logs hold no images. The oldest are deleted by themselves.
 

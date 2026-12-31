@@ -97,9 +97,12 @@ struct ReplayOptions {
   // run by this much more
   double camera_jitter_ms = 0.0;
   double camera_delay_step_ms = 0.0;
+  // Each image is processed when the IMU readings of the last this many ms
+  // before it have not come in yet, as over a slow network
+  double imu_late_ms = 0.0;
   // Filter settings for mode b on top of the IMU's noise (only the field_*,
-  // consistent_relocalize, relocalize_after_rejections and time_offset_*
-  // fields are used)
+  // consistent_relocalize, relocalize_after_rejections and time_offset_*,
+  // stale_* fields are used)
   Eskf::Options fusion;
   std::function<void(int frame, int frames)> progress;
   // Optional per-frame CSV (mode b): time, VO and filter state, ground truth

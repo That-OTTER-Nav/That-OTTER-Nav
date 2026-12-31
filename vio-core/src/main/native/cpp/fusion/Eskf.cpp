@@ -47,6 +47,10 @@ constexpr double kOffsetMinSpeed = 0.1;  // m/s
 // The turn rate the offset is multiplied by is averaged over about this long,
 // for the same reason
 constexpr double kRateFilter = 0.02;  // s
+// However old a reading is, a robot turns and accelerates no more than this
+// away from it, 1 sigma
+constexpr double kStaleMaxRate = 6.0;    // rad/s
+constexpr double kStaleMaxAccel = 10.0;  // m/s^2
 }  // namespace
 
 Eskf::Options Eskf::Options::FromPreset(const ImuPreset& preset) {
@@ -196,7 +200,9 @@ double Eskf::tiltSigma() const {
       Eigen::SelfAdjointEigenSolver<Mat3>(cov).eigenvalues().maxCoeff());
 }
 
-void Eskf::Propagate(const ImuSample& s) {
+void Eskf::Propagate(const ImuSample& s) { Propagate(s, false); }
+
+void Eskf::Propagate(const ImuSample& s, bool held) {
   if (!initialized_ || !s.has_gyro || !s.has_accel) return;
   // The readings are samples, not averages: over the interval between two of
   // them, take their mean. Holding the later one would put the IMU half an
@@ -207,6 +213,15 @@ void Eskf::Propagate(const ImuSample& s) {
   const Vec3 gyro = between ? Vec3(0.5 * (last_sample_.gyro + s.gyro)) : s.gyro;
   const Vec3 accel =
       between ? Vec3(0.5 * (last_sample_.accel + s.accel)) : s.accel;
+  // A mean of two readings is off by the most halfway between them, and by far
+  // less than one reading held that long
+  const double spacing =
+      has_sample_
+          ? static_cast<double>(s.timestamp_ns - last_sample_.timestamp_ns) *
+                1e-9
+          : 0.0;
+  const double age = between && !held ? 0.25 * (spacing - options_.stale_after)
+                                      : spacing - options_.stale_after;
   last_sample_ = s;
   has_sample_ = true;
   const double dt = static_cast<double>(s.timestamp_ns - timestamp_ns_) * 1e-9;
@@ -256,8 +271,23 @@ void Eskf::Propagate(const ImuSample& s) {
   if (options_.time_offset_sigma > 0.0) {
     Q(TD, TD) = options_.time_offset_walk * options_.time_offset_walk * dt;
   }
+  AddStaleNoise(age, dt, &Q);
   P_ = F * P_ * F.transpose() + Q;
   P_ = 0.5 * (P_ + P_.transpose()).eval();
+}
+
+void Eskf::AddStaleNoise(double age, double dt, Cov* Q) const {
+  if (age <= 0.0) return;
+  // Off by the same all through the step, so its angle and speed grow with dt,
+  // not with its root, and the position with them
+  const double rate = std::fmin(options_.stale_gyro * age, kStaleMaxRate);
+  const double accel = std::fmin(options_.stale_accel * age, kStaleMaxAccel);
+  const double angle = rate * dt, speed = accel * dt, way = 0.5 * speed * dt;
+  Q->block<3, 3>(TH, TH).diagonal().array() += angle * angle;
+  Q->block<3, 3>(V, V).diagonal().array() += speed * speed;
+  Q->block<3, 3>(P, P).diagonal().array() += way * way;
+  Q->block<3, 3>(P, V).diagonal().array() += way * speed;
+  Q->block<3, 3>(V, P).diagonal().array() += way * speed;
 }
 
 int64_t Eskf::ImageTime(int64_t stamp_ns) const {
@@ -295,7 +325,7 @@ void Eskf::PropagateTo(int64_t timestamp_ns) {
   const ImuSample last = last_sample_;
   ImuSample s = last;
   s.timestamp_ns = timestamp_ns;
-  Propagate(s);
+  Propagate(s, true);
   last_sample_ = last;
 }
 

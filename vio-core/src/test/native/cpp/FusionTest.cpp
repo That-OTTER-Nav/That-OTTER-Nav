@@ -731,6 +731,40 @@ TEST(EskfTest, RecoversWhenVoKeepsFailingTheGate) {
   EXPECT_LT(eskf.pose().translation().norm(), 1.2);
 }
 
+// The readings stop while the robot turns, and so does the robot. VO sees it
+// stand still; the last reading says that it goes on turning.
+TEST(EskfTest, BelievesTheCamerasWhenReadingsStop) {
+  auto yaw_after_gap = [](const Eskf::Options& o) {
+    Eskf eskf(o);
+    eskf.Initialize(0, Pose::Identity(), Vec3::Zero(), Mat6::Identity() * 1e-6);
+    const Mat6 vo_cov = Diag6(1e-3, 2e-3);
+    const Vec3 turn(0.0, 0.0, 3.0);
+    int64_t t = 0;
+    for (int frame = 0; frame < 10; ++frame) {
+      for (int i = 0; i < 10; ++i) {
+        t += 5'000'000;
+        ImuSample s = StillSample(t, Mat3::Identity(), Vec3::Zero());
+        s.gyro = turn;
+        eskf.Propagate(s);
+      }
+      Pose motion = Pose::Identity();
+      motion.linear() = ExpSO3(turn * 0.05);
+      eskf.UpdateRelativePose(motion, vo_cov);
+    }
+    const Mat3 before = eskf.pose().linear();
+    for (int frame = 0; frame < 8; ++frame) {
+      t += 50'000'000;
+      eskf.PropagateTo(t);
+      eskf.UpdateRelativePose(Pose::Identity(), vo_cov);
+    }
+    return LogSO3(before.transpose() * eskf.pose().linear()).norm();
+  };
+  Eskf::Options o;
+  EXPECT_LT(yaw_after_gap(o), 0.2);
+  o.stale_gyro = o.stale_accel = 0.0;
+  EXPECT_GT(yaw_after_gap(o), 0.5);
+}
+
 // The recovery resets only velocity and position. A run of VO motions with
 // a 10 deg turn per frame (a VO glitch; the gyro reads still) must leave the
 // gyro's attitude and the gyro bias alone. (Reopening the biases on recovery

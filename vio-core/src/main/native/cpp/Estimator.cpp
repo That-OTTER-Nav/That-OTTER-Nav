@@ -44,6 +44,8 @@ constexpr double kFastFlow_px = 5.0;
 // Whether a start was in motion is decided from the images this soon after it.
 // Later ones could show a robot that was at rest and has just set off.
 constexpr int64_t kStartCheck_ns = 150'000'000;
+// The tight solve does not go across IMU readings further apart than this
+constexpr int64_t kWindowGap_ns = 60'000'000;
 // After a start in motion, views are remembered once the tilt is this well
 // known (rad), or after this long
 constexpr double kTiltFound = 0.02;
@@ -434,6 +436,8 @@ void Estimator::ApplyVo(const Step& step, EstimatorFrame* out) {
 
 void Estimator::AddWindowImu(const ImuSample& s) {
   if (!s.has_gyro || !s.has_accel) return;
+  imu_gap_ |=
+      has_imu_ && s.timestamp_ns - last_imu_.timestamp_ns > kWindowGap_ns;
   const double dt =
       static_cast<double>(s.timestamp_ns - window_until_ns_) * 1e-9;
   if (has_imu_ && window_until_ns_ > 0 && dt > 0.0) {
@@ -469,6 +473,15 @@ void Estimator::HandOutWindow(int64_t stamp_ns, const VoFrame& vo) {
   if (!running && (vo.first || vo.pnp_failed || check_start_)) return;
   // The IMU up to the image, holding the last reading
   const int64_t taken_ns = eskf_->timestamp_ns();
+  imu_gap_ |= has_imu_ && taken_ns - last_imu_.timestamp_ns > kWindowGap_ns;
+  if (std::exchange(imu_gap_, false) && running) {
+    // The window takes every reading for a good one: leave it to the filter
+    window_->Stop();
+    window_steps_.clear();
+    window_until_ns_ = taken_ns;
+    tight_active_ = false;
+    return;
+  }
   if (has_imu_ && taken_ns > window_until_ns_) {
     if (window_until_ns_ > 0) {
       window_steps_.push_back({last_imu_.gyro, last_imu_.accel,

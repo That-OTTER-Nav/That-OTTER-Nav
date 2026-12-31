@@ -212,6 +212,9 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     imu_options.noise_inflation = options.imu_noise_scale;
     const Eskf::Options& fo = options.fusion;
     imu_options.accel_inflation = fo.accel_inflation;
+    imu_options.stale_after = fo.stale_after;
+    imu_options.stale_gyro = fo.stale_gyro;
+    imu_options.stale_accel = fo.stale_accel;
     imu_options.field_sigma_m = fo.field_sigma_m;
     imu_options.field_sigma_rad = fo.field_sigma_rad;
     imu_options.field_correlation_s = fo.field_correlation_s;
@@ -340,7 +343,8 @@ ReplayResult RunReplay(const EurocDataset& dataset,
       left.setTo(0);
       right.setTo(0);
     }
-    feed_imu(estimator.ImageTime(stamp));
+    feed_imu(estimator.ImageTime(stamp) -
+             static_cast<int64_t>(options.imu_late_ms * 1e6));
     const EstimatorFrame e = estimator.Process(stamp, left, right);
     const VoFrame& r = e.vo;
     rectify_ms += e.rectify_ms;

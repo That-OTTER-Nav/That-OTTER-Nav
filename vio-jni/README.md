@@ -184,7 +184,7 @@ Under `/photonvision/vio/diagnostics`, for logs and dashboards. Robot code does 
 | `timeOffsetMs`, `timeOffsetSigmaMs` | double | between the images' and the IMU's times, and its uncertainty |
 | `disparityOffsetPx`, `disparitySlopePx`, each with `Sigma`; `disparityPairs` | double; integer | what the stereo calibration is off by, as learned while driving, and from how many views |
 | `tightActive`, `tightResults`, `tightRefused` | boolean, integer, integer | the combined solution of images and IMU, only if it is on |
-| `restarts` | integer | how often the estimator failed and started over |
+| `restarts` | integer | how often it started over: no IMU readings for more than 0.5 s, or the estimator failed |
 | `computeMs`, `latencyMs` | double | time spent on the pair; from taking the images to the result |
 
 These come five times a second:
