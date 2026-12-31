@@ -26,6 +26,20 @@ Things that peer reviewers will look for include:
 
 Work as you can to clean up any changes requested. Once all changes are addressed, the contain should get merged, and included in the next release! Horary!
 
+## Adding Your Team's Logo
+
+If your team has contributed, add its logo to the README's [Contributors](https://github.com/That-OTTER-Nav/That-OTTER-Nav#contributors) section:
+
+1. Put the image in the `team-logos` folder, named `frc_<team number>.<file type>`, for example `frc_4967.png`. PNG, JPG, GIF, SVG and WebP work.
+2. In `README.md`, find **Teams** under **Contributors**. Copy the line of another team, and change the file name and the team number in all three places. Keep the list in order of team number, and leave the height at 120:
+
+   ```html
+   <img src="team-logos/frc_4967.png" alt="FRC Team 4967" title="FRC Team 4967" height="120" />
+   ```
+
+   `title` is the text that appears when someone hovers over the logo.
+3. Open a pull request with both changes. You can also include them in the pull request with your contribution.
+
 ## General Developer Interaction
 
 The main guiding principle: remember that we're all volunteers. While promptness is always appreciated (and occasionally required as release deadlines approach), it's important to remember each individual is only contributing when their personal schedule allows. Expect delays, prefer asynchronous communication, and be polite with reminders.
@@ -40,16 +54,12 @@ Finally, be sure to embody the ethos of Gracious Professionalism in all your act
 
 ### AI-Generated Code
 
-Code written with AI tools is welcome here, whether a tool helped with a few lines or wrote the whole change. Much of this project's own code was written that way. The same goes for tests and documentation.
+You don't need to tell us whether you used AI, or which one. We want code that works:
 
-A pull request is judged by what it does, not by how it was written. Whoever submits it is responsible for it, so before you open one:
+* It does what you say it does, and you have tested that.
+* It doesn't break anything that worked before.
 
-* **Understand it.** Read the whole change, and be ready to explain it and answer review questions.
-* **Test it.** Run it, and say in the description what you tested and what you could not. Do not pass on a tool's claim that something works without checking it.
-* **Keep it focused.** AI tools can produce a lot of code quickly. Reviewers still read all of it, so split large work into separate changes.
-* **Check where it comes from.** Do not submit code copied from a project whose license does not allow it here.
-
-You do not have to say that you used AI, but it helps reviewers if a tool wrote most of the change. A `Co-Authored-By` line in the commit message is enough.
+Show the evidence in the pull request, with a test against a benchmark. Run the same test on `main` and on your change, and give both results and the commands you used. For the odometry and AprilTag detection, [devTools/bench](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/README.md) has recordings and earlier results to compare with. Run the existing tests too, and say if there is something you could not test.
 
 ### Violations
 

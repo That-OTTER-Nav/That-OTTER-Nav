@@ -9,7 +9,7 @@
 
 **O**ptical **T**racking and **T**ag-based **E**stimation for **R**eal-time Nav: a robot's position on the field from two cameras, an IMU and AprilTags, for the *FIRST* Robotics Competition. It runs on a coprocessor such as the Orange Pi 5, and you set it up in a web browser.
 
-It is built on [PhotonVision](https://photonvision.org) `v2026.3.4` and does what PhotonVision does. This page shows what is different. It is a separate project, not affiliated with or endorsed by PhotonVision, so please bring problems to [our issues](https://github.com/That-OTTER-Nav/That-OTTER-Nav/issues), not to their team.
+It is built on [PhotonVision](https://photonvision.org) `v2026.3.4` and does what PhotonVision does. This page shows what is different. It is a separate project, not affiliated with or endorsed by PhotonVision, so please report problems in [our issues](https://github.com/That-OTTER-Nav/That-OTTER-Nav/issues) and not to their team.
 
 **Start here:** [install it](docs/source/docs/quick-start/quick-install.md) · [set up the odometry](docs/source/docs/vio/index.md) · [add PhotonLib to robot code](docs/source/docs/programming/photonlib/adding-vendordep.md) · [all documentation](docs/source/index.md)
 
@@ -66,13 +66,13 @@ NAPA is not better at everything. On another recording with tags drawn into the 
 
 VIO works out how the robot moves by watching the scene with two cameras, side by side. An IMU carries the estimate from one image to the next, and AprilTags place it on the field. Wheel slip doesn't affect it.
 
-- **Three ways to run it:** cameras only, cameras and IMU, or either one with AprilTags.
-- **Your robot's IMU:** robot code sends its readings with `PhotonVio`. An IMU wired to the coprocessor works too.
-- **Robot code in Java, C++ and Python:** `PhotonVio` gives the pose, its exact time and its uncertainty, ready for a WPILib pose estimator, and takes a starting pose.
-- **Recognizes places** it has seen before, which removes drift even without tags.
-- **Keeps itself calibrated:** it corrects small errors between the two cameras while driving.
-- **Optional neural features:** XFeat runs on the RK3588's NPU to find lost features again.
-- **Recording and replay:** record a match on the robot, and replay it on a computer with other settings.
+- It runs with cameras only, cameras and IMU, or either one with AprilTags.
+- It can use the robot's own IMU: robot code sends the readings with `PhotonVio`. An IMU wired to the coprocessor works too.
+- In Java, C++ and Python, `PhotonVio` gives robot code the pose, its exact time and its uncertainty, ready for a WPILib pose estimator, and takes a starting pose.
+- It recognizes places it has seen before, which removes drift even without tags.
+- While driving, it corrects small errors between the two cameras.
+- As an option, the XFeat neural network runs on the RK3588's NPU to find lost features again.
+- You can record a match on the robot, and replay it on a computer with other settings.
 
 You need two identical global-shutter cameras that take their images at the same moment, a coprocessor of about the Orange Pi 5's speed, and preferably an IMU with raw gyro and accelerometer readings. [Setting Up VIO](docs/source/docs/vio/setup.md) has the details.
 
@@ -145,9 +145,19 @@ These parts are built from other repositories. Gradle downloads the finished lib
 
 NAPA and RCDL are in this repository, under [vio-core/third_party](vio-core/third_party).
 
-## Contributing
+## Contributors
 
 Pull requests are welcome; the [guidelines](docs/source/docs/contributing/guidelines.md) say what to expect. [Publishing and Releasing](docs/source/docs/contributing/developer-docs/releasing.md) is for maintainers.
+
+### Teams
+
+These teams have contributed to That OTTER Nav:
+
+<p>
+  <img src="team-logos/frc_4967.png" alt="FRC Team 4967" title="FRC Team 4967" height="120" />
+</p>
+
+To add your team, see [Adding Your Team's Logo](docs/source/docs/contributing/guidelines.md#adding-your-teams-logo).
 
 ## Acknowledgments
 
