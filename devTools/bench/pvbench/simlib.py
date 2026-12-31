@@ -50,7 +50,8 @@ from .dataset import Dataset, _csv  # also puts devTools/sim on the path
 from .modes import _chassis_to_body
 
 NOISE_SCALE = 10
-# What PhotonVision has on that vioReplay leaves off: Refine Stereo Calibration and Accelerometer Noise.
+# Our two corrections, on by default on a robot and off in vioReplay: Refine Stereo Calibration, which
+# learns the error between the cameras while driving, and Accelerometer Noise.
 SHIPPED = ["--vo", "disparity_autocal=1", "--fusion", "accel_inflation=10"]
 # Calibration error. PAIR_ERROR_PX is how far the pair is off sideways together, which is what
 # makes every distance too long or too short: mean and 1 sigma of its size, either way. Expected on
@@ -639,12 +640,12 @@ def score_one(src, out):
 
 
 SYSTEMS = {
-    "vio": "Ours (VIO)",
-    "vio_shipped": "Ours (VIO), PhotonVision's settings",
-    "vio_no_map": "Ours (VIO), no place recognition",
-    "vio_tags": "Gyro + tags + VIO: ours (VIO) + AprilTag map",
-    "vio_tags_shipped": "Gyro + tags + VIO, PhotonVision's settings",
-    "vio_tags_drop": "Gyro + tags + VIO, ambiguous lone tags dropped",
+    "vio": "Ours (VIO), both corrections off",
+    "vio_shipped": "Ours (VIO), default settings",
+    "vio_no_map": "Ours (VIO), both corrections and place recognition off",
+    "vio_tags": "Gyro + tags + VIO, both corrections off",
+    "vio_tags_shipped": "Gyro + tags + VIO, default settings",
+    "vio_tags_drop": "Gyro + tags + VIO, both corrections off, ambiguous lone tags dropped",
     "vo": "Ours (VO)",
     "gyro_tags": "Gyro + tags: PhotonVision, position held between fixes",
     "imu_tags": "Gyro + tags, accelerometer between fixes",

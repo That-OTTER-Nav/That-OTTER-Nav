@@ -192,19 +192,21 @@ where it is; the other rows start at the true position with a 1.5 deg (1 sigma) 
 
 | System | Median (m) | 90th percentile (m) | Runs over 1 m | First row better in | Median, 10 hard runs (m) |
 |---|---:|---:|---:|---:|---:|
-| Gyro + tags + VIO, PhotonVision's settings | 0.023 | 0.070 | 0 | | 0.044 |
-| Gyro + tags + VIO | 0.033 | 0.098 | 0 | 87 | 0.100 |
-| Gyro + tags + VIO, ambiguous lone tags dropped | 0.035 | 0.097 | 0 | 86 | 0.097 |
+| Gyro + tags + VIO, default settings | 0.023 | 0.070 | 0 | | 0.044 |
+| Gyro + tags + VIO, both corrections off | 0.033 | 0.098 | 0 | 87 | 0.100 |
+| Gyro + tags + VIO, both corrections off, ambiguous lone tags dropped | 0.035 | 0.097 | 0 | 86 | 0.097 |
 | Gyro + tags, accelerometer between fixes | 0.063 | 0.767 | 9 | 89 | 0.163 |
 | Gyro + tags + wheels, gyro yaw as fallback | 0.155 | 0.646 | 4 | 95 | 0.228 |
 | Gyro + tags + wheels | 0.211 | 0.886 | 8 | 97 | 0.343 |
 | Gyro + tags, position held between fixes | 0.296 | 1.130 | 14 | 100 | 0.360 |
 | Wheels + gyro, no tags | 0.782 | 2.047 | 40 | 97 | 1.705 |
 
-"PhotonVision's settings" are `vioReplay` with the two settings that PhotonVision has on: Refine Stereo
-Calibration (`--vo disparity_autocal=1`) and Accelerometer Noise (`--fusion accel_inflation=10`). They
-were chosen on 18 of these drives. On the others the results are close: 0.023 m and 0.073 m with tags
-(83 runs), 0.043 m and 0.126 m without (94 runs). Every row here has full-size images and all results on
+"Default settings" is our VIO as it runs on a robot, with its two corrections on: Refine Stereo
+Calibration (`--vo disparity_autocal=1`), which learns the error left between the cameras while driving,
+and Accelerometer Noise (`--fusion accel_inflation=10`), which trusts the accelerometer less. `vioReplay`
+leaves both off unless named, so that earlier results can be repeated. They were
+chosen on 18 of these drives. On the others the results are close: 0.023 m and 0.073 m with tags (83
+runs), 0.043 m and 0.126 m without (94 runs). Every row here has full-size images and all results on
 time; how a slower device does is in [ABLATION.md](ABLATION.md).
 
 The first round, of 2026-12-25, exposed a fault in the replay of da5dbc2b: with no tag in the first 5 s, recognizing a
@@ -226,9 +228,9 @@ less than half of it is tracked, and counts as worst in the median and percentil
 
 | System | Median (m) | 90th percentile (m) | Runs lost | Lost, 10 hard runs |
 |---|---:|---:|---:|---:|
-| Ours (VIO), PhotonVision's settings | 0.037 | 0.126 | 1 | 0 |
-| Ours (VIO), no place recognition | 0.075 | 0.258 | 1 | 0 |
-| Ours (VIO) | 0.076 | 0.264 | 1 | 0 |
+| Ours (VIO), default settings | 0.037 | 0.126 | 1 | 0 |
+| Ours (VIO), both corrections and place recognition off | 0.075 | 0.258 | 1 | 0 |
+| Ours (VIO), both corrections off | 0.076 | 0.264 | 1 | 0 |
 | Ours (VO) | 0.099 | 0.649 | 9 | 2 |
 
 **The other systems** have run only on the first round of 2026-12-25, which had larger errors between
@@ -238,7 +240,7 @@ the cameras and the 27 faulty drives. Compare them with our row of that round on
 |---|---:|---:|---:|---:|
 | ORB-SLAM3 (stereo-inertial) | 0.067 | lost | 31 | 4 |
 | BASALT (stereo-inertial) | 0.083 | 0.237 | 0 | 0 |
-| Ours (VIO) | 0.089 | 0.275 | 1 | 0 |
+| Ours (VIO), both corrections off | 0.089 | 0.275 | 1 | 0 |
 | OpenVINS, starting on its own | 0.094 | lost | 25 | 5 |
 | OpenVINS, started at the true state | 0.170 | lost | 35 | 7 |
 

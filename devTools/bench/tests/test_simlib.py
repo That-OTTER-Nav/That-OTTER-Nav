@@ -231,7 +231,7 @@ def test_tables_keep_the_drawn_imu_and_count_lost_runs():
             {**base, "system": "vo", "imu": "none", "coverage": 0.4, "ate_m": 0.1},
             {**base, "system": "vio", "imu": "adxrs450", "drawn_imu": "adxrs450", "coverage": 0.0}]
     a, d = simlib.tables(rows)
-    assert [(r["system"], r["lost"]) for r in a] == [("Ours (VIO)", 0), ("Ours (VO)", 1)]
+    assert [(r["system"], r["lost"]) for r in a] == [("Ours (VIO), both corrections off", 0), ("Ours (VO)", 1)]
     assert [r["lost"] for r in d] == [0, 1, 1]
 
 
