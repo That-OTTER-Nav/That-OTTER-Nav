@@ -261,6 +261,38 @@ the cameras and the 27 faulty drives. Compare them with our row of that round on
   it loses 9 of 10 runs of the 2022 autonomous and 10 of 11 of the 2026 tower. OpenVINS starting on
   its own is scored from when it starts, so its row covers less of each run.
 
+## VECtor: a cart and a scooter, never tuned on
+
+Every other recording here was looked at while our VIO was developed. Five recordings of
+[VECtor](https://star-datasets.github.io/vector/) were not: a cart (dolly) or a scooter carries two cameras, 17 cm
+apart, through long corridors with nearly blank walls and strong glare, at 1 to 5 m/s. Measured on 2026-12-30 with the settings as they
+were. ATE in meters after SE(3) alignment, without tags; one run each:
+
+| System | corridors-dolly, 80 m | school-dolly, 120 m | units-dolly, 238 m | school-scooter, 111 m | units-scooter, 239 m | Median |
+|---|---:|---:|---:|---:|---:|---:|
+| Ours (VIO), default settings | 0.17 | 0.35 | 0.42 | 0.32 | 0.35 | **0.35** |
+| The same, with Tight Camera and IMU Fusion | 0.20 | 0.33 | 0.46 | 0.28 | 0.40 | 0.33 |
+| The same, full-size images | 0.19 | 0.41 | 0.47 | 0.40 | 0.85 | 0.41 |
+| The same, no place recognition | 0.17 | 0.33 | 0.80 | 0.32 | 0.39 | 0.33 |
+| Ours (VIO), only Refine Stereo Calibration | 0.14 | 0.78 | 0.61 | 0.33 | 0.34 | 0.34 |
+| Ours (VIO), only Accelerometer Noise | 0.36 | 1.43 | 2.22 | 1.23 | 4.96 | 1.43 |
+| Ours (VIO), both corrections off | 0.30 | 1.70 | 2.42 | 1.14 | 4.74 | 1.70 |
+| Ours (VO) | 0.70 | 1.70 | 2.22 | 1.84 | 4.97 | 1.84 |
+| BASALT, half-size images | 0.67 | 0.74 | 1.14 | 0.68 | 0.45 | 0.68 |
+| BASALT, full-size images | 0.86 | 0.94 | 1.45 | 1.17 | 0.65 | 0.94 |
+
+- **Refine Stereo Calibration makes the difference.** The published stereo calibration seems to be slightly off: VIO
+  learned a similar correction in all five, and BASALT, which cannot learn one, also misjudged distances, by up to 8%.
+- **Tight fusion, place recognition and image size:** with one run each, no clear difference on most drives. Place recognition halved the
+  error of units-dolly.
+- **The truth is not perfect.** It is the lidar's pose, matched to a scan of the building. In corridors-dolly and
+  school-scooter its clock is 0.11 and 0.14 s off; the gyro shows by how much, and that is corrected. In the
+  other three it jumps in places; those poses are left out, for every system. A few centimeters cannot be judged here.
+- **BASALT** 0f3b2b5 has its EuRoC settings, the same calibration and 10 times the IMU noise, as ours.
+- **Not covered:** impacts, a robot's vibration, AprilTags.
+
+Data: [vector.csv](benchmarks/vector.csv). To repeat it: [vector.py](pvbench/vector.py).
+
 ## What is and isn't like-for-like
 
 - **Alignment: like-for-like.** SE(3) without scale, as ORB-SLAM3 uses for everything except pure
