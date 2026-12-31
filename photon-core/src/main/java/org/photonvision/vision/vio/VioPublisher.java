@@ -77,6 +77,15 @@ class VioPublisher implements AutoCloseable {
         fieldPoseId.set(0);
     }
 
+    /**
+     * A frame without a pose. With its images' time: NetworkTables leaves out what is older than the
+     * last value, which would be the next frames' if this had the time it is now.
+     */
+    void notOnField(long timestampNs) {
+        onField.set(false, timestampNs / 1000);
+        fieldPoseId.set(0);
+    }
+
     void frame(JsonNode f) {
         long micros = f.get("timestampNs").asLong() / 1000;
         var p = f.get("pose");
@@ -101,7 +110,7 @@ class VioPublisher implements AutoCloseable {
         return new Translation3d(v.get(0).asDouble(), v.get(1).asDouble(), v.get(2).asDouble());
     }
 
-    private static double[] list(JsonNode v) {
+    static double[] list(JsonNode v) {
         var out = new double[v.size()];
         for (int i = 0; i < out.length; i++) out[i] = v.get(i).asDouble();
         return out;

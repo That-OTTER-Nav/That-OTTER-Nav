@@ -47,6 +47,7 @@ setup
 imu
 calibration
 robot-code
+combining-odometry
 troubleshooting
 performance
 ```

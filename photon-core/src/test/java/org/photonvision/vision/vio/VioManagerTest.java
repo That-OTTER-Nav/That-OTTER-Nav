@@ -36,6 +36,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
 import org.opencv.core.Core;
 import org.opencv.core.Mat;
@@ -63,10 +64,11 @@ public class VioManagerTest {
     private long sequence = 0;
 
     @BeforeAll
-    static void load() {
+    static void load(@TempDir(cleanup = CleanupMode.NEVER) Path logs) {
         LoadJNI.loadLibraries();
         StereoCalibratorTest.load();
         ConfigManager.getInstance().load();
+        manager.setLogFolder(logs);
         manager.start();
     }
 
@@ -92,7 +94,7 @@ public class VioManagerTest {
         return s;
     }
 
-    private static CameraCalibrationCoefficients calibration(StereoCalibrator.Lens lens) {
+    static CameraCalibrationCoefficients calibration(StereoCalibrator.Lens lens) {
         return new CameraCalibrationCoefficients(
                 StereoCalibratorTest.SIZE,
                 new JsonMatOfDouble(

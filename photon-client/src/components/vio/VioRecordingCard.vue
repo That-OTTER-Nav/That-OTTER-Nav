@@ -119,6 +119,20 @@ watch(
           </tr>
         </tbody>
       </v-table>
+      <v-divider class="my-4" />
+      <div class="pb-3">
+        VIO also logs its results and diagnostics whenever it is on, without images. Open the logs in AdvantageScope.
+      </div>
+      <v-btn
+        block
+        size="small"
+        color="primary"
+        prepend-icon="mdi-download"
+        :variant="theme.global.current.value.dark ? 'outlined' : 'elevated'"
+        :href="`http://${address}/api/vio/logs/download`"
+        data-testid="vio-logs"
+        >Download Logs</v-btn
+      >
     </v-card-text>
     <pv-delete-modal
       v-model="confirming"

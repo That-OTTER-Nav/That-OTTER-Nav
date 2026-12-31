@@ -224,7 +224,8 @@ clean {
                 }
                 .collect { it.name }
                 .each { exampleVendordepFolder ->
-                    delete "${rootDir}/${exampleFolder}/${exampleVendordepFolder}/vendordeps/"
+                    // Not the whole folder: vioadvantagekit has AdvantageKit.json there
+                    delete "${rootDir}/${exampleFolder}/${exampleVendordepFolder}/vendordeps/${photonlibFileOutput.name}"
                 }
     }
 }

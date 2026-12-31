@@ -167,6 +167,46 @@ The results are under `/photonvision/vio`. The values of one estimate have the s
 | `fieldPoseId` | integer | the id of the last `fieldPose` that the poses include, 0 if none |
 | `status` | string | `off`, `starting`, `waitingForImu`, `waitingForTag`, `running`, or `error` |
 
+`VioNetworkTest` in photon-core checks these over a real connection: the estimator in the server on one side, `PhotonVio` on the other.
+
+### Diagnostics
+
+Under `/photonvision/vio/diagnostics`, for logs and dashboards. Robot code does not need them to use the pose. Those of a frame have the timestamp of its `pose`:
+
+| Topic | Type | |
+|---|---|---|
+| `features`, `withDepth`, `inliers` | integer | patches followed, those with a distance, and those that agree on the motion |
+| `voLost` | boolean | too little to see: the cameras could not measure the motion |
+| `stationary` | boolean | taken to stand still |
+| `tagsSeen`, `tagsUsed`, `tagOutcome` | integer, integer, string | AprilTags in the last image searched, and what became of them |
+| `mapViews` | integer | views remembered (**Recognize Places**) |
+| `gyroBias`, `accelBias` | `double[3]` | what the IMU reads too much: rad/s, m/s² |
+| `timeOffsetMs`, `timeOffsetSigmaMs` | double | between the images' and the IMU's times, and its uncertainty |
+| `disparityOffsetPx`, `disparitySlopePx`, each with `Sigma`; `disparityPairs` | double; integer | what the stereo calibration is off by, as learned while driving, and from how many views |
+| `tightActive`, `tightResults`, `tightRefused` | boolean, integer, integer | the combined solution of images and IMU, only if it is on |
+| `restarts` | integer | how often the estimator failed and started over |
+| `computeMs`, `latencyMs` | double | time spent on the pair; from taking the images to the result |
+
+These come five times a second:
+
+| Topic | Type | |
+|---|---|---|
+| `activity` | string | `OFF`, `RUNNING`, or the calibration that is running |
+| `warnings` | `string[]` | what the VIO page warns of |
+| `leftFps`, `rightFps`, `pairFps` | double | images of each camera, and pairs of them |
+| `skewMs` | double | average time between the two images of a pair |
+| `imuHz` | double | IMU readings |
+| `droppedPairs` | integer | pairs left out because the estimator was busy, since VIO started |
+| `clockSynchronized` | boolean | whether the robot's clock is known. Without it, IMU times are less exact and `fieldPose` is ignored |
+
+## Logs on the device
+
+While VIO is on, the server writes the topics above, the IMU readings on its own clock (`vio/imu/gyro`, `vio/imu/accel`), the estimator's configuration (`vio/config`) and the time synchronization to a WPILib data log. The files are in `vio_logs`, beside `photonvision_config`; **Download Logs** on the VIO page gives all of them as a zip file.
+
+- NetworkTables topics have the names that WPILib's `DataLogManager` gives them, such as `NT:/photonvision/vio/pose`.
+- An hour takes about 50 MB, measured with 20 pairs and 200 IMU readings a second. A new file begins at 50 MB and whenever VIO is switched on. The oldest are deleted to stay below 200 MB. Nothing is logged with less than 500 MB free.
+- What was written in the last quarter of a second is lost when the power goes.
+
 ## An IMU connected to the device
 
 Instead of the robot's IMU, VIO can read one wired to the device PhotonVision runs on, over I2C or SPI. Set **IMU Connected To** to **This device** on the VIO page. The kernel stamps the readings, so neither the network nor robot code affects their times.

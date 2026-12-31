@@ -34,6 +34,12 @@ Extends`aimattarget` to add getting in range of the target.
 
 ---
 
+### [**`vioadvantagekit`**](vioadvantagekit)
+
+Logs stereo VIO and its diagnostics with AdvantageKit, and replays the log. It has no drivetrain; its README says what to copy.
+
+---
+
 ### [**`poseest`**](poseest)
 
 

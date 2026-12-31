@@ -45,6 +45,25 @@ The **Stereo pairs** rate and the **Compute time** show how well the coprocessor
 - Give the two VIO cameras a cheap pipeline, such as driver mode. Their own pipelines run as well, and VIO looks for tags by itself.
 - Take other cameras off this coprocessor.
 
+## Reading the Logs
+
+While VIO is on, That OTTER Nav logs its poses and diagnostics by itself. Click **Download Logs** on the VIO page, unpack the zip file, and open the newest `.wpilog` file in [AdvantageScope](https://docs.advantagescope.org). Look under `NT:/photonvision/vio`. The `diagnostics` tell you where to look next:
+
+| What the log shows | What it means |
+|---|---|
+| `warnings` is not empty | The same messages as on the VIO page, {ref}`explained above <docs/vio/troubleshooting:Messages on the VIO Page>` |
+| `imuHz` drops to 0 | Robot code stopped sending, or the network failed. **The pose cannot be trusted from then on, although `status` stays `running`** |
+| `leftFps` or `rightFps` drops | The camera or its cable |
+| `pairFps` is lower than both | The images are not taken together. Compare `skewMs` with the page's limit |
+| `droppedPairs` rises, or `latencyMs` is far above `computeMs` | {ref}`It is too slow <docs/vio/troubleshooting:It Is Too Slow>` |
+| `inliers` falls close to 0, or `voLost` is true | The cameras saw too little at that moment |
+| `tagsSeen` is above 0 but `tagsUsed` stays 0 | `tagOutcome` says why. Often the wrong field layout, tag size or **Left Camera on the Robot** |
+| `gyroBias` or `accelBias` keeps growing | IMU units, axes or calibration. Compare with `vio/imu/gyro` and `vio/imu/accel`, which are the readings as they arrived |
+| `disparityOffsetPx` jumps | A camera was knocked. Repeat the stereo calibration |
+| `restarts` rises | The estimator failed. Record the problem, as below |
+
+The logs hold no images. The oldest are deleted by themselves.
+
 ## Recording a Problem
 
 A recording lets you, or whoever helps you, replay exactly what the robot saw.

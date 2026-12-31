@@ -31,7 +31,7 @@ This is **Use AprilTags** on the VIO page.
 
 This is decided in robot code.
 
-- **Through WPILib's pose estimator (recommended):** the estimator combines VIO with your wheel odometry, and the robot still knows where it is if the coprocessor stops. {ref}`Using VIO in Robot Code <docs/vio/robot-code:Using VIO in Robot Code>` shows how.
+- **Through WPILib's pose estimator (recommended):** the estimator combines VIO with your wheel odometry, and the robot still knows where it is if the coprocessor stops. {ref}`Using VIO in Robot Code <docs/vio/robot-code:Using VIO in Robot Code>` shows how, and {ref}`Combining VIO With Other Odometry <docs/vio/combining-odometry:Combining VIO With Other Odometry>` how to deal with wheel slip and more sources.
 - **Directly:** simpler, and unaffected by wheel slip, but nothing takes over if VIO stops.
 
 ## If You Already Use AprilTags
@@ -43,6 +43,6 @@ What does VIO add to a gyro and tags? In 101 simulated matches, ten of them with
 | Gyro, tags and VIO | 2 cm | 7 cm | 4 cm |
 | Gyro, tags and wheels | 16 cm | 65 cm | 23 cm |
 
-We have not tested VIO, tags and wheels together. Expect the most from VIO where tags are out of view for long or the wheels slip. If your robot sees tags nearly all the time and its position is good enough now, VIO is probably not worth a second camera.
+{ref}`VIO, tags and wheels together <docs/vio/combining-odometry:What We Measured>` are measured separately. Expect the most from VIO where tags are out of view for long or the wheels slip. If your robot sees tags nearly all the time and its position is good enough now, VIO is probably not worth a second camera.
 
 These are simulations, with assumed calibration errors and collisions. {ref}`How Accurate Is VIO? <docs/vio/performance:How Accurate Is VIO?>` has the details.

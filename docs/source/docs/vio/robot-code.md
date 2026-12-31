@@ -77,6 +77,18 @@ VIO's estimates go into WPILib's pose estimator as vision measurements:
 | `RUNNING` | Giving estimates |
 | `ERROR` | Something is wrong. The VIO page says what |
 
+## Logging
+
+That OTTER Nav publishes how VIO is doing next to its poses: frame rates, delays, features, AprilTags, IMU biases and the VIO page's warnings. They are under `/photonvision/vio/diagnostics` and [listed here](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/vio-jni/README.md#diagnostics). Keep them, so that you can find out after a match what went wrong.
+
+- **With WPILib's data logs,** one line logs all of it: `DataLogManager.start()`.
+- **With AdvantageKit,** they have to be inputs, because it does not log other NetworkTables values. The [vioadvantagekit example](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-java-examples/vioadvantagekit) does this in the style of AdvantageKit's vision template. Copy `Vio`, `VioIO` and `VioIOPhotonVio` into your project. You can then replay a log with other limits for accepting poses. This does not run VIO itself again; {ref}`a recording <docs/vio/troubleshooting:Recording a Problem>` does.
+- **Without any robot code,** That OTTER Nav keeps {ref}`logs of its own <docs/vio/troubleshooting:Reading the Logs>`.
+
+:::{note}
+AdvantageKit's `LoggedRobot` has no `addPeriodic`. Send the IMU's readings from a `Notifier` instead, as the example does.
+:::
+
 ## Without PhotonLib
 
 The NetworkTables topics are described in [vio-jni/README.md](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/vio-jni/README.md#the-networktables-topics).

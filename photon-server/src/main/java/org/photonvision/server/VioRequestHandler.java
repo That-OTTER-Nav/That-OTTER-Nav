@@ -172,4 +172,17 @@ public class VioRequestHandler {
                     zip.write(ctx.outputStream());
                 });
     }
+
+    /** The diagnostics kept on this device, all of them. */
+    public static void onLogsDownload(Context ctx) {
+        handle(
+                ctx,
+                null,
+                () -> {
+                    var zip = VioManager.getInstance().zipLogs();
+                    ctx.contentType("application/zip");
+                    ctx.header("Content-Disposition", "attachment; filename=\"vio_logs.zip\"");
+                    zip.write(ctx.outputStream());
+                });
+    }
 }
