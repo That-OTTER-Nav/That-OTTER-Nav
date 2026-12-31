@@ -154,7 +154,7 @@ Pull requests are welcome; the [guidelines](docs/source/docs/contributing/guidel
 These teams have contributed to That OTTER Nav:
 
 <p>
-  <img src="team-logos/frc_4967.png" alt="FRC Team 4967" title="FRC Team 4967" height="120" />
+  <img src="team-logos/frc_4967.png" alt="FRC Team 4967" title="FRC Team 4967" height="100" />
 </p>
 
 To add your team, see [Adding Your Team's Logo](docs/source/docs/contributing/guidelines.md#adding-your-teams-logo).
