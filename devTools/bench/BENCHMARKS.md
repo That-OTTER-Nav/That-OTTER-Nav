@@ -291,6 +291,30 @@ were. ATE in meters after SE(3) alignment, without tags; one run each:
 - **BASALT** 0f3b2b5 has its EuRoC settings, the same calibration and 10 times the IMU noise, as ours.
 - **Not covered:** impacts, a robot's vibration, AprilTags.
 
+### Against the figures in VECtor's paper
+
+**The ATE above cannot be compared with the paper's.** Both are RMS position errors, but we align the whole path, as
+the EuRoC papers do, and the [paper](https://arxiv.org/html/2207.01404v1) aligns only the first N poses, without
+saying how many. A small heading error at the start then grows with distance. Of these five recordings it reports
+only units-dolly. ATE in meters, ours with the first 5 to 30 s aligned:
+
+| System on units-dolly | Sensors | Start aligned | Whole path aligned |
+|---|---|---:|---:|
+| Ours (VIO), default settings | 2 cameras, IMU | 1.08 to 1.52 | 0.42 |
+| BASALT, half-size images (our run) | 2 cameras, IMU | 1.95 to 2.39 | 1.14 |
+| VINS-Fusion (paper) | 2 cameras, IMU | 2.37 | |
+| ORB-SLAM3 (paper) | 2 cameras | 2.86 | |
+| VINS-Mono (paper) | 1 camera, IMU | 8.93 | |
+| LIO-SAM (paper) | lidar, IMU | 0.40 | |
+
+Aligned this way, a result depends heavily on the start. On school-dolly, where the cart hardly moves at first, ours
+is 1.8 to 6.1 m and BASALT's 1.2 to 4.1 m. A robot that starts with a wrong heading has such errors until it sees a tag.
+
+The relative pose error (RPE) is the error of the motion over a short step. On units-dolly it is 0.06 m over 0.1 s
+and 0.12 m over 1 s for ours, 0.04 and 0.08 m for BASALT; the paper's camera systems have 0.08 to 0.27 m, over a
+step it does not state. BASALT is also a little better on units-scooter; on the other three the two are about equal.
+Over 0.1 s much of this is the lidar truth's own jitter.
+
 Data: [vector.csv](benchmarks/vector.csv). To repeat it: [vector.py](pvbench/vector.py).
 
 ## What is and isn't like-for-like
@@ -335,3 +359,4 @@ python -m pvbench run --mode tag_imu tag_imu_gyro --dataset DATASET...  # gyro +
 - Pfrommer et al., "PennCOSYVIO", ICRA 2017, and its
   [benchmarking page](https://daniilidis-group.github.io/penncosyvio/benchmarking).
 - [NAPA](https://github.com/zwatx/NAPA) (napa-vision 1.1.0) by Zachary Wilson.
+- Gao et al., "VECtor", IEEE RA-L 2022 ([arXiv 2207.01404](https://arxiv.org/abs/2207.01404)), Table VI.

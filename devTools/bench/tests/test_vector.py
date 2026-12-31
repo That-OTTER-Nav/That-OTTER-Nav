@@ -61,17 +61,33 @@ def test_only_jumps_of_the_truth_are_left_out():
     assert 199 in bad and 200 in bad and len(bad) <= 4
 
 
+def write(path, t, p, q):
+    path.write_text("#t\n" + "".join(f"{round(a * 1e9)},{b[0]},{b[1]},{b[2]},{c[3]},{c[0]},{c[1]},{c[2]}\n" for a, b, c in zip(t, p, q)))
+
+
 def test_a_turned_and_shifted_copy_scores_zero(tmp_path):
     t, p, q, *_ = drive()
-    gt = (t, p, np.ones(len(t), bool), 0.0)
+    gt = (t, p, q, np.ones(len(t), bool), 0.0)
     R = Rotation.from_euler("z", 0.7)
     for size, error in ((1.0, 0.0), (0.9, 1.0)):
         x = R.apply(p) * size + [3, 4, 5]
         f = tmp_path / "estimate.csv"
-        f.write_text("#t\n" + "".join(f"{round(a * 1e9)},{b[0]},{b[1]},{b[2]},{c[3]},{c[0]},{c[1]},{c[2]}\n" for a, b, c in zip(t, x, q)))
+        write(f, t, x, (R * Rotation.from_quat(q)).as_quat())
         s = vector.score(f, gt)
         assert s["true_size"] == pytest.approx(1 / size, rel=1e-3)
-        assert (s["ate_m"] < 1e-6) == (error == 0.0)
+        for k in ("ate_m", "ate_start_5s_m", "ate_start_30s_m", "rpe_0.1s_m", "rpe_1s_m"):
+            assert (s[k] < 1e-6) == (error == 0.0), k
+
+
+def test_a_bend_costs_more_when_only_the_start_is_aligned(tmp_path):
+    t = np.arange(0, 40, 0.1)
+    p = np.column_stack([2 * t, 0 * t, 0 * t])
+    level = np.tile([0.0, 0, 0, 1], (len(t), 1))
+    bent = p + np.column_stack([0 * t, 0.002 * t**2, 0 * t])
+    write(tmp_path / "estimate.csv", t, bent, level)
+    s = vector.score(tmp_path / "estimate.csv", (t, p, level, np.ones(len(t), bool), 0.0))
+    assert s["ate_start_5s_m"] > s["ate_start_30s_m"] > s["ate_m"]
+    assert s["rpe_1s_m"] == pytest.approx(10 * s["rpe_0.1s_m"], rel=0.05)
 
 
 def test_the_truth_is_moved_from_the_lidar_to_the_imu():
