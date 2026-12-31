@@ -20,7 +20,8 @@ JAR=${2:-$(ls -t "$REPO"/build/linux-tests/arm64/that-otter-nav-*-linuxarm64.jar
 OUT=${3:-$REPO/build/os-images/that-otter-nav_opi5.img.xz}
 [ -f "$BASE" ] || { echo "no base image: $BASE" >&2; exit 2; }
 [ -f "$JAR" ] || { echo "no linuxarm64 jar; build one with devTools/testing/linux/run.sh arm64 smoketest" >&2; exit 2; }
-if ! unzip -l "$JAR" 2> /dev/null | grep -c " web/index.html$" > /dev/null; then
+# A jar lists its files' names uncompressed, so this needs no unzip, which WSL's Ubuntu lacks.
+if ! LC_ALL=C grep -aqF "web/index.html" "$JAR"; then
     echo "$JAR has no web UI. Build it on the host (./gradlew photon-server:buildAndCopyUI), then" >&2
     echo "rebuild the jar (devTools/testing/linux/run.sh arm64 smoketest)." >&2
     exit 2
