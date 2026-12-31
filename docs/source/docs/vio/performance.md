@@ -8,7 +8,7 @@ None of this was measured on a robot. The recordings were processed on a desktop
 
 ## On Real Recordings
 
-These are public test recordings made with a drone or a hand-held camera pair, not with a robot. The error is the usual one for comparing such systems: the typical (RMS) distance from the true path, after the two paths are laid on top of each other as well as possible.
+These are public test recordings made with a drone, a hand-held camera pair, a cart or a scooter, not with a robot. The error is the usual one for comparing such systems: the typical (RMS) distance from the true path, after the two paths are laid on top of each other as well as possible.
 
 | Recordings | Cameras and IMU | Also with AprilTags |
 |---|---:|---:|
@@ -16,11 +16,13 @@ These are public test recordings made with a drone or a hand-held camera pair, n
 | The same, plus a second room with a dark, violent flight (11 flights) | 10.3 cm | |
 | Walking around one room (TUM-VI, 6 recordings) | 2.0 cm | |
 | 150 m walks from outdoors into a glass building (PennCOSYVIO, 4 walks) | 95 cm | 13.9 cm |
+| Cart and scooter in long corridors, 80 to 239 m (VECtor, 5 drives, median) | 35 cm | |
 
 What this means on a robot:
 
 - **In one space, seen again and again,** VIO stays within centimeters, partly because it recognizes places.
 - **Over a long way through new places, errors add up.** There the tags made it about seven times better.
+- **The cart and scooter drives are the fairest test:** we never used them to develop VIO. BASALT, another research system, was at 68 cm there.
 - **Darkness together with violent motion is the weak spot.** One flight had an error of 49 cm.
 
 ORB-SLAM3, a leading research system, is more accurate on these recordings: 3.9 cm on the first row and 1.0 cm on the third. On the simulated matches below it lost track in 31 of 112 runs, where VIO lost one.
@@ -35,7 +37,7 @@ Rendered autonomous and teleoperated runs, with simulated FRC IMUs:
 | VIO without tags | 112 | 3.7 cm | 12.6 cm |
 | Cameras only, without tags | 112 | 9.9 cm | 64.9 cm |
 
-In the ten hardest matches, where opponents ram the robot, VIO with tags had a median error of 4.4 cm. The error with tags is the position on the field. The other two are measured as in the recordings above.
+In the ten hardest matches, where opponents ram the robot, VIO with tags had a median error of 4.4 cm. The error with tags is the position on the field. The other two are measured as in the recordings above. Cameras only ran without **Refine Stereo Calibration**, which is on by default, so it may do better than this; without that and the **Accelerometer Noise** setting, VIO without tags was at 7.6 cm.
 
 ## When the Cameras Are Covered
 
@@ -55,7 +57,18 @@ On an Orange Pi 5 we estimate 22 to 29 ms of computing for each pair of images a
 
 ## Compared With QuestNav
 
-We have not tested a headset. From what has been published, a Quest that performs as reported would be more accurate than VIO without tags. How often each of them fails in a match is not known. The [comparison](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/QUESTNAV.md) lists every source and assumption.
+**A Quest 3 was more accurate than VIO without tags.** We have no headset, but [a study](https://arxiv.org/abs/2508.08642) recorded one next to a stereo camera while a person walked in a room. In the median of 16 runs the Quest 3 was 2.6 cm off and VIO 7.2 cm, or 4.3 cm with the two corrections that are now on by default. That camera's lenses are only 5 cm apart, which costs VIO accuracy.
+
+Nothing like this exists for a driving robot, with its impacts and vibration, and how often each of them fails in a match is not known. The [comparison](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/QUESTNAV.md) lists every source and assumption.
+
+## Where to Find the Other Results
+
+Each page ends with what we measured for the choices on it:
+
+- {ref}`Choosing a mode <docs/vio/choosing-a-mode:Choosing a VIO Mode>`
+- {ref}`Camera placement <docs/vio/setup:What We Measured: Camera Placement>` and {ref}`settings <docs/vio/setup:What We Measured: Settings>`
+- {ref}`IMUs <docs/vio/imu:What We Measured: IMUs>`
+- What the {ref}`stereo <docs/vio/calibration:What We Measured: Stereo Calibration>`, {ref}`IMU <docs/vio/calibration:What We Measured: IMU Calibration>` and {ref}`level <docs/vio/calibration:What We Measured: Level Calibration>` calibrations are worth
 
 ## More Detail
 

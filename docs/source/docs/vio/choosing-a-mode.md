@@ -13,8 +13,9 @@ This is **Sensors** on the VIO page.
 | **Needs** | Two cameras | Also an IMU with raw gyro and accelerometer readings, and robot code that sends them |
 | **Calibration** | The cameras and the pair | Also the IMU |
 | **Blur, blank walls, covered cameras** | Can lose track of the motion | The IMU carries on for a second or two |
-| **112 simulated matches, no tags: median error** | 12 cm | 9 cm |
-| **The same matches: runs lost** (error over 1 m) | 9 | 1 |
+| **112 simulated matches, no tags: median error**, without refining the stereo calibration | 10 cm | 8 cm |
+| **The same with the default settings** | Not measured | 4 cm |
+| **The same matches: runs lost** | 9 | 1 |
 | **Real recordings with tags** (PennCOSYVIO, 150 m walks) | 30 cm | 14 cm |
 
 Start with cameras only if you want something running quickly. You can add the IMU later without repeating the stereo calibration.

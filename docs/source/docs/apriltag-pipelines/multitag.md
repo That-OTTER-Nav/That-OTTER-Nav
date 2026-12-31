@@ -78,3 +78,27 @@ An updated field layout can be uploaded by navigating to the "Device Control" ca
 :::{note}
 Currently, there is no way to update this layout using PhotonLib, although this feature is under consideration.
 :::
+
+## What We Measured: One Tag or Several
+
+**Trust one tag up to about 4 m, and several tags farther.** Error of the camera's position in simulated drives, with a 70° lens at 1280x800:
+
+| Distance | One tag: median | One tag: 1 in 10 is worse than | Several tags: median | Several tags: 1 in 10 is worse than |
+|---|---:|---:|---:|---:|
+| 0 to 2 m | 0.5 cm | 2 cm | 1.0 cm | 2 cm |
+| 2 to 3 m | 2.0 cm | 4 cm | 1.0 cm | 2 cm |
+| 3 to 4 m | 2.7 cm | 5 cm | 0.9 cm | 3 cm |
+| 4 to 6 m | 5.8 cm | **61 cm** | 0.6 cm | 7 cm |
+| 6 to 9 m | too few | too few | 1.8 cm | 11 cm |
+
+**Tags on different walls help more than tags side by side.** In 6,000 random views of the 2026 field, also simulated:
+
+| Tags in view | Median error | 1 in 20 is worse than |
+|---|---:|---:|
+| Two or more, all on one plane | 4.4 cm | 51 cm |
+| Two, on two planes | 2.4 cm | 17 cm |
+| Three or more, on two planes | 1.2 cm | 8 cm |
+
+**Limits:** the tags are exactly where the layout says. On a real field they are not, and that adds to every figure.
+
+How this was measured: [distance](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/placement/README.md#results), [planes](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/PNP.md#accuracy-apriltags)

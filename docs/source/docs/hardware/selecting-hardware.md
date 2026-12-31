@@ -92,6 +92,22 @@ Keeping the target(s) in view of the robot often requires more than one camera. 
 
 Note that cameras are not synchronized together. Frames are captured and processed asynchronously. Robot Code must fuse estimates together. For more information, see {ref}`the programming reference. <docs/programming/index:programming reference>`.
 
+## What We Measured: Hardware for VIO
+
+{ref}`VIO <docs/vio/index:Visual-Inertial Odometry (VIO)>` needs more than a normal pipeline does: two cameras and a fast processor. **We recommend an Orange Pi 5.** Estimated time for each pair of images at 752x480, without looking for AprilTags:
+
+| Coprocessor | Time | |
+|---|---:|---|
+| **Orange Pi 5** | 22 to 29 ms | Its four slower cores are left for tags and the system |
+| **Raspberry Pi 5** | 22 to 29 ms | The same kind of fast cores, but none to spare |
+| **Raspberry Pi 4** | About 50 ms, with fewer features | Not recommended |
+
+These are estimates from desktop timings and general speed scores, not measurements on the boards.
+
+For the cameras, {ref}`about 20 cm apart with lenses of 70 to 100° <docs/vio/setup:What We Measured: Camera Placement>` did best.
+
+[How this was estimated](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/ABLATION.md#hardware)
+
 ## Performance Matrix
 
 ```{raw} html

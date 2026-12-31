@@ -58,3 +58,21 @@ We recommend a value of 0 for the 16h5 and at most 3 for the 36h11 family.
 ### Decision Margin Cutoff
 
 The decision margin cutoff is how much “margin” the detector has left before it rejects a tag; increasing this rejects poorer tags. We recommend you keep this value around a 30.
+
+## What We Measured: Detectors
+
+**Keep NAPA unless it misses tags on your robot.** On a public recording with real tags (PennCOSYVIO), it found more tags, placed them more exactly and was much faster:
+
+| Detector | Tags found | Error in the length of a tag's edge | Time per image, one desktop core |
+|---|---:|---:|---:|
+| **NAPA** (default) | 75 % | 4.9 mm | 0.20 ms |
+| **AprilTag library**, PhotonVision's defaults | 60 % | 6.8 mm | 10.69 ms |
+| The same, **Decimate** at 2 | 38 % | 6.4 mm | 3.01 ms |
+| The same, no **Decision Margin Cutoff** | 68 % | 6.8 mm | 10.69 ms |
+
+- **NAPA is not better everywhere.** On recordings with tags drawn into the images it found 10 % fewer tags than the AprilTag library, with 32 % smaller corner errors.
+- **Decimate at 2** made the AprilTag library 3.6 times as fast, but lost over a third of the tags.
+- **The cutoff** was 35. Without it no tag was reported that was not there, but that may differ with a pattern in view that looks like a tag.
+- **Limits:** "found" is out of the tags that at least one detector found. The times compare the detectors, not coprocessors. We did not test ArUco.
+
+[How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/BENCHMARKS.md#apriltag-detection-photonvision-and-napa)

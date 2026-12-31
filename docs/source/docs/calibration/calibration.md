@@ -70,6 +70,22 @@ Now, we'll capture images of our board from various angles. It's important to ch
 </video>
 ```
 
+## What We Measured: Camera Calibration
+
+**Calibrate, and do it with the ChArUco board.** Median position error of {ref}`VIO <docs/vio/index:Visual-Inertial Odometry (VIO)>` on ten simulated drives, with the lens known in different ways:
+
+| Lens known from | Cameras only | Cameras and IMU | Also with AprilTags |
+|---|---:|---:|---:|
+| The exact values | 5 cm | 5 cm | 4 cm |
+| **A ChArUco calibration**, 25 images | 6 cm | 5 cm | 3 cm |
+| The field of view the seller states | 135 cm | 60 cm | 41 cm |
+
+- **A ChArUco calibration is as good as knowing the lens exactly,** as far as VIO can tell. It was 0.05 to 0.11 pixels off over the whole image, even with a board bent by 1 mm. The seller's figure was 17 to 40 pixels off.
+- **We also tried to learn the lens from driving, without a board.** It often worked, but its worst case was 9 pixels off, against 0.2 with the board. So the board stays.
+- **Limits:** simulated lenses in good light, and only VIO was scored. We have not measured what a calibration is worth to a single camera that looks at tags.
+
+[How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/selfcal/README.md)
+
 ## Accessing Calibration Images
 
 Details about a particular calibration can be viewed by clicking on that resolution in the calibrations tab. This tab allows you to download raw calibration data, upload a previous calibration, and inspect details about calculated camera intrinsic.

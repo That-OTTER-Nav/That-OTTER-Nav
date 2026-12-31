@@ -28,8 +28,8 @@ In our tests, against PhotonVision's default settings:
 | **Robot position with no tag in view** | From the wheels and gyro, in robot code | Tracked by [visual-inertial odometry](#visual-inertial-odometry) |
 | **Object detection** | On the RK3588, QCS6490 and similar NPUs | The same models, speed and accuracy. We changed nothing here |
 | **Calibrating one camera** | Yes | Yes, the same |
-| **Calibrating a stereo pair** | No | Yes: also refines both lenses, drops bad snapshots, and shows which parts of the image are still missing |
-| **Calibrating cameras with an IMU** | No | Yes, from one recording: position, angle and time offset |
+| **Calibrating a stereo pair** | No | Yes: also refines both lenses, drops bad snapshots, and shows which parts of the image are still missing. With one camera turned 0.8° sideways, calibrating cut the VIO error [by about 85 %](devTools/bench/BENCHMARKS.md#what-the-calibrations-are-worth), from over 50 cm to 8 cm. An up-down tilt that small, VIO corrects by itself |
+| **Calibrating cameras with an IMU** | No | Yes, from one recording: position, angle and time offset. With an IMU 1.7° off square, calibrating cut the VIO error [by 41 %](devTools/bench/BENCHMARKS.md#what-the-calibrations-are-worth), from 13 cm to 8 cm |
 | **Reading a camera** | In the pipeline's own loop | On its own thread, so a slow pipeline doesn't hold up the next image |
 | **Orange Pi 5 image** | Runs on the four fast cores | Uses all eight, with the odometry kept on the fast ones; Wi-Fi and Bluetooth drivers blocked |
 | **Robot code** | PhotonLib | The same PhotonLib, with `PhotonVio` added |
@@ -80,7 +80,7 @@ You need two identical global-shutter cameras that take their images at the same
 
 | Test | Error | For comparison |
 |---|---:|---|
-| Simulated matches without tags, 112 runs (median) | 3.7 cm | Cameras only: 9.9 cm. Lost track in 1 run |
+| Simulated matches without tags, 112 runs (median) | 3.7 cm | Lost track in 1 run. Cameras only, without refining the stereo calibration: 9.9 cm, lost in 9 |
 | Drone, 8 flights ([EuRoC](devTools/bench/BENCHMARKS.md)) | 5.5 cm | ORB-SLAM3 3.9 cm, BASALT 5.8 cm |
 | Hand-held in one room (TUM-VI) | 2.0 cm | ORB-SLAM3 1.0 cm, BASALT 8.2 cm |
 | 150 m walks, with AprilTags (PennCOSYVIO) | 13.9 cm | Without tags: 95 cm |
