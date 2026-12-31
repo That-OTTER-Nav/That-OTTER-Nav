@@ -39,6 +39,7 @@ fi
 echo "-- hostname, login, banner"
 check "hostname is thatotternav" grep -qx thatotternav "$ROOT/etc/hostname"
 [ -z "$BOOT" ] || check "cloud-init sets the same hostname at the first start" grep -qx 'hostname: thatotternav' "$BOOT/user-data"
+[ -z "$BOOT" ] || check "cloud-init adds no login at the first start" bash -c "! grep -q 'name: ubuntu' '$BOOT/user-data'"
 check "login otter exists, with a password" grep -qE '^otter:\$6\$' "$ROOT/etc/shadow"
 check "login otter may use sudo" grep -qE '^sudo:.*[:,]otter(,|$)' "$ROOT/etc/group"
 check "home of otter exists" test -d "$ROOT/home/otter"

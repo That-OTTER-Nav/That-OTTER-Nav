@@ -1,0 +1,17 @@
+# The boards test-boards.sh tests: the images build.yml makes, and PhotonVision's SnakeEyes image, which it doesn't.
+# name         base image                       platform          processor    root file system   free MB
+RaspberryPi    photonvision_raspi.img.xz        LINUX_RASPBIAN64  cortex-a53   partition=2        100
+limelight2     photonvision_limelight.img.xz    LINUX_RASPBIAN64  cortex-a53   partition=2        100
+limelight3     photonvision_limelight3.img.xz   LINUX_RASPBIAN64  cortex-a72   partition=2        100
+limelight3G    photonvision_limelight3g.img.xz  LINUX_RASPBIAN64  cortex-a72   partition=2        100
+limelight4     photonvision_limelight4.img.xz   LINUX_RASPBIAN64  cortex-a76   partition=2        100
+luma_p1        photonvision_luma_p1.img.xz      LINUX_RASPBIAN64  cortex-a76   partition=2        100
+snakeyes       photonvision_snakeyes.img.xz     LINUX_RASPBIAN64  cortex-a53   partition=2        100
+orangepi5      photonvision_opi5.img.xz         LINUX_RK3588_64   cortex-a55   partition=2        1024
+orangepi5b     photonvision_opi5b.img.xz        LINUX_RK3588_64   cortex-a55   partition=2        1024
+orangepi5plus  photonvision_opi5plus.img.xz     LINUX_RK3588_64   cortex-a55   partition=2        1024
+orangepi5pro   photonvision_opi5pro.img.xz      LINUX_RK3588_64   cortex-a55   partition=2        1024
+orangepi5max   photonvision_opi5max.img.xz      LINUX_RK3588_64   cortex-a55   partition=2        1024
+rock5c         photonvision_rock5c.img.xz       LINUX_RK3588_64   cortex-a55   partition=2        1024
+orangepi6plus  photonvision_opi6plus.img.xz     LINUX_AARCH64     cortex-a76   partition=2        1024
+rubikpi3       photonvision_rubikpi3.tar.xz     LINUX_QCS6490     cortex-a55   offset=569376768   1024

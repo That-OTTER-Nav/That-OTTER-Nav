@@ -10,6 +10,7 @@
 # - PhotonVision's login "photon" becomes "otter", with its own password (shown in issue.txt)
 # - PhotonVision's second login, "pi" with a well-known password, is removed. Raspberry Pi OS needs it
 #   for its first start, so it stays there
+# - cloud-init no longer adds the login "ubuntu" when an Orange Pi first starts
 # - issue.txt is shown before the login, on a screen and over SSH
 #
 # File changes only, so it needs no arm64 programs. verify-image.sh checks the result.
@@ -39,7 +40,35 @@ rewrite "$ROOT/etc/hosts" -v n="$NAME" '
     { print }
     END { print "127.0.1.1\t" n }'
 if [ -n "$BOOT" ] && [ -f "$BOOT/user-data" ]; then
-    rewrite "$BOOT/user-data" -v n="$NAME" '/^hostname:/ { print "hostname: " n; next } { print }'
+    # It would also add a login "ubuntu", password "ubuntu"
+    rewrite "$BOOT/user-data" -v n="$NAME" '
+        /^[a-z_]+:/ { skip = /^(users|chpasswd):/ }
+        /^users:/ { print "users: []" }
+        /^hostname:/ { print "hostname: " n; next }
+        /^#/ || !skip { print }'
+fi
+
+# Some images, such as the Luma P1's, come with saved settings, and the program would set their hostname
+DB=$ROOT/opt/photonvision/photonvision_config/photon.sqlite
+if [ -f "$DB" ] && grep -aqE '"hostname" *: *"photonvision"' "$DB"; then
+    echo "== hostname in the saved settings"
+    python3 - "$DB" "$NAME" << 'PY'
+import json
+import sqlite3
+import sys
+
+db = sqlite3.connect(sys.argv[1])
+row = db.execute("SELECT contents FROM global WHERE filename = 'networkConfig'").fetchone()
+if row and row[0]:
+    config = json.loads(row[0])
+    if config.get("hostname") == "photonvision":
+        config["hostname"] = sys.argv[2]
+        text = json.dumps(config, indent=2)
+        db.execute("UPDATE global SET contents = ? WHERE filename = 'networkConfig'", (text,))
+        db.commit()
+        db.execute("VACUUM")
+db.close()
+PY
 fi
 
 echo "== login otter instead of photon"

@@ -15,6 +15,12 @@ It is built on [PhotonVision](https://photonvision.org) `v2026.3.4` and does wha
 
 ## Compared With PhotonVision
 
+In our tests, against PhotonVision's default settings:
+
+- **24 % more AprilTag views found** on a recording with real tags, or 48 % more with NAPA's fine search. With tags drawn into images it found 10 % fewer.
+- **53x faster at finding tags:** 0.20 ms per image instead of 10.69 ms, on one desktop core.
+- **85 % smaller position error** in simulated matches: 2.3 cm with our visual-inertial odometry, against 15.5 cm for the usual mix of the same tags, wheels and gyro.
+
 | | PhotonVision v2026.3.4 | That OTTER Nav |
 |---|---|---|
 | **AprilTag detector** | AprilTag 3 or ArUco | [NAPA](https://github.com/zwatx/NAPA) by default; the others can still be chosen |
@@ -31,28 +37,30 @@ It is built on [PhotonVision](https://photonvision.org) `v2026.3.4` and does wha
 
 [FORK_BASE.md](FORK_BASE.md) lists every change to PhotonVision's files, including several bug fixes.
 
-The accuracy and speed figures below come from recordings and simulated matches, processed on a desktop.
+The accuracy and speed figures on this page come from recordings and simulated matches, processed on a desktop.
 
 ### Finding AprilTags
 
 NAPA compared with PhotonVision's default detector, on a public recording with real tags ([PennCOSYVIO](devTools/bench/BENCHMARKS.md)):
 
-| | PhotonVision's default | NAPA |
-|---|---:|---:|
-| Tag views found | 60.4 % | **75.1 %** (89.6 % with its fine search) |
-| Error in the length of a tag's edge | 6.8 mm | **4.9 mm** |
-| Time per image, on a desktop | 10.69 ms | **0.20 ms** |
+| | PhotonVision's default | NAPA | Difference |
+|---|---:|---:|---:|
+| Tag views found | 60.4 % | **75.1 %** | **24 % more** |
+| Tag views found, NAPA's fine search | 60.4 % | **89.6 %** | **48 % more** |
+| Error in the length of a tag's edge | 6.8 mm | **4.9 mm** | **28 % smaller** |
+| Time per image, on one desktop core | 10.69 ms | **0.20 ms** | **53x faster** |
 
-NAPA is not better at everything. On another recording with tags drawn into the images it found fewer (17,038 against 19,011), with more exact corners (0.086 px against 0.127 px). It also has no settings for decimation, blur or threads. [Choosing a detector](docs/source/docs/apriltag-pipelines/2D-tracking-tuning.md#detector) explains when to switch.
+NAPA is not better at everything. On another recording with tags drawn into the images it found 10 % fewer (17,038 against 19,011), with 32 % smaller corner errors (0.086 px against 0.127 px). It also has no settings for decimation, blur or threads. [Choosing a detector](docs/source/docs/apriltag-pipelines/2D-tracking-tuning.md#detector) explains when to switch.
 
 ### Finding the Robot on the Field
 
-101 simulated matches, ten of them with hard collisions:
+101 simulated matches, ten of them with hard collisions. With PhotonVision, robot code usually joins the tags with the wheels and gyro. Both rows use the same tags, found by PhotonVision's detector, so the difference is VIO:
 
 | Position from | Median error | 1 run in 10 is worse than | Median, hard collisions |
 |---|---:|---:|---:|
-| Gyro, tags and VIO | **2.3 cm** | **7.0 cm** | **4.4 cm** |
 | Gyro, tags and wheels | 15.5 cm | 64.6 cm | 22.8 cm |
+| Gyro, tags and VIO | **2.3 cm** | **7.0 cm** | **4.4 cm** |
+| Difference | **85 % smaller** | **89 % smaller** | **81 % smaller** |
 
 ## Visual-Inertial Odometry
 
@@ -77,7 +85,9 @@ You need two identical global-shutter cameras that take their images at the same
 | Hand-held in one room (TUM-VI) | 2.0 cm | ORB-SLAM3 1.0 cm, BASALT 8.2 cm |
 | 150 m walks, with AprilTags (PennCOSYVIO) | 13.9 cm | Without tags: 95 cm |
 
-ORB-SLAM3 is a leading research system, and more accurate on the real recordings. Without tags, errors grow with distance, and darkness together with violent motion is the weak spot. [All results](devTools/bench/BENCHMARKS.md), including those that went badly, are in the repository, and the simulated matches are [on Hugging Face](https://huggingface.co/datasets/jnemecek/FRC-VIO-sim).
+ORB-SLAM3 is a leading research system, and more accurate on the drone and hand-held recordings. It is made for a stronger computer, though: its authors recommend [one like an i7](https://github.com/UZ-SLAMLab/ORB_SLAM3#2-prerequisites), while ours is made for the Orange Pi 5's processor. On 112 simulated matches, with its settings for drones, it lost track in 31, and ours in 1. Neither needs a GPU.
+
+Without tags, errors grow with distance, and darkness together with violent motion is the weak spot. [All results](devTools/bench/BENCHMARKS.md), including those that went badly, are in the repository, and the simulated matches are [on Hugging Face](https://huggingface.co/datasets/jnemecek/FRC-VIO-sim).
 
 ## Building
 
@@ -131,7 +141,7 @@ These parts are built from other repositories. Gradle downloads the finished lib
 | [mrcal-java](https://github.com/PhotonVision/mrcal-java) | Camera calibration with [mrcal](https://mrcal.secretsauce.net/) |
 | [rknn_jni](https://github.com/PhotonVision/rknn_jni) | Object detection on Rockchip NPUs |
 | [rubik_jni](https://github.com/PhotonVision/rubik_jni) | Object detection on the Rubik Pi 3's NPU |
-| [GTSAM](https://github.com/borglab/gtsam) 4.3.0 | Optional, for an experimental part of the odometry that is off. [build_gtsam.sh](vio-core/third_party/build_gtsam.sh) builds it |
+| [GTSAM](https://github.com/borglab/gtsam) 4.3.0 | Not in our releases. Only for experiments with bundle adjustment, which made the odometry [slower and less accurate](devTools/bench/ABLATION.md). [build_gtsam.sh](vio-core/third_party/build_gtsam.sh) builds it |
 
 NAPA and RCDL are in this repository, under [vio-core/third_party](vio-core/third_party).
 
@@ -150,7 +160,6 @@ The odometry is built with:
 - [Stereo_VO](https://github.com/Tim-HW/Stereo_VO) by Timothée Fréville, whose stereo odometry ours started from
 - [XFeat](https://github.com/verlab/accelerated_features) by Potje et al., the optional neural features
 - [RCDL](https://github.com/ruisv/rcdl), which runs XFeat on the NPU
-- [GTSAM](https://github.com/borglab/gtsam), for bundle adjustment
 - [AprilTag](https://github.com/AprilRobotics/apriltag), [WPILib](https://github.com/wpilibsuite/allwpilib) and [its build of OpenCV](https://github.com/wpilibsuite/thirdparty-opencv)
 
 It was measured with the [EuRoC](https://projects.asl.ethz.ch/datasets/doku.php?id=kmavvisualinertialdatasets), [TUM-VI](https://cvg.cit.tum.de/data/datasets/visual-inertial-dataset), [PennCOSYVIO](https://daniilidis-group.github.io/penncosyvio/), [VECtor](https://star-datasets.github.io/vector/) and [KITTI](https://www.cvlibs.net/datasets/kitti/) recordings, against [ORB-SLAM3](https://github.com/UZ-SLAMLab/ORB_SLAM3), [BASALT](https://gitlab.com/VladyslavUsenko/basalt) and [OpenVINS](https://github.com/rpng/open_vins). The simulated matches follow paths that FRC teams published in their robot logs; [their credits](devTools/sim/huggingface/CARD.md) are with the data set.
