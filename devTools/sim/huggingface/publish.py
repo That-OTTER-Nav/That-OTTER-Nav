@@ -2,6 +2,7 @@
 
     python publish.py prepare   # cleaned metadata + per-frame tables into STAGE (videos are not copied)
     python publish.py upload    # one commit per simulation; run again to resume
+    python publish.py replace --only NAME...   # simulations that changed after they were uploaded (prepare them first)
     python publish.py card      # README.md, index, reader and licenses for the simulations uploaded so far
 
 Needs: pip install huggingface_hub pyarrow numpy pyyaml av, and `hf auth login`.
@@ -199,20 +200,24 @@ def uploaded(api) -> set[str]:
     return {f"{s}-{v}" for s, v in found}
 
 
-def upload(only=None):
+def upload(only=None, replace=False, message=None):
+    """New simulations or, with replace, the named ones again: one commit each, and the Hub leaves out
+    files that didn't change."""
     from huggingface_hub import CommitOperationAdd, HfApi
 
     api = HfApi()
     done = uploaded(api)
-    todo = [r for n, r in staged().items() if n not in done and (not only or n in only)]
+    if replace and set(only or ()) - done:
+        raise ValueError(f"not on the Hub yet: {sorted(set(only) - done)}")
+    todo = [r for n, r in staged().items() if (n in done) == replace and (n in only if only else not replace)]
     todo.sort(key=lambda r: (r["variation"], r["scenario"]))  # every scenario early on
-    print(f"{len(done)} on the Hub, {len(todo)} to upload", flush=True)
+    print(f"{len(done)} on the Hub, {len(todo)} to {'replace' if replace else 'upload'}", flush=True)
     for i, r in enumerate(todo, 1):
         ops = [CommitOperationAdd(f"{r['path']}/{k}", str(p)) for k, p in files(r).items()]
         t0 = time.time()
         for attempt in range(6):
             try:
-                api.create_commit(REPO, ops, repo_type="dataset", commit_message=f"Add {r['sim']}")
+                api.create_commit(REPO, ops, repo_type="dataset", commit_message=f"{'Replace' if replace else 'Add'} {r['sim']}{': ' + message if message else ''}")
                 break
             except Exception as e:  # network trouble: a retry sends only the missing chunks
                 print(f"  {r['sim']}: {type(e).__name__}: {str(e)[:300]}", flush=True)
@@ -276,14 +281,19 @@ def card(api=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=("prepare", "upload", "card"))
+    ap.add_argument("cmd", choices=("prepare", "upload", "replace", "card"))
     ap.add_argument("--only", nargs="*", help="simulation names, e.g. spike_2024-v00")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--message", help="replace: what changed, for the commit")
     a = ap.parse_args()
     if a.cmd == "prepare":
         prepare(a.only, a.workers)
     elif a.cmd == "upload":
         upload(a.only)
+    elif a.cmd == "replace":
+        if not a.only:
+            ap.error("replace needs --only")
+        upload(a.only, replace=True, message=a.message)
     else:
         card()
 

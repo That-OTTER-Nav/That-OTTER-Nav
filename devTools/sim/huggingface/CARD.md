@@ -145,6 +145,14 @@ vibration, collisions and wheel slip were partly measured from such logs and par
   tag detection scores low there.
 - Team numbers on the other robots' bumpers are random and don't refer to real teams.
 
+## Changes
+
+- **2026-12-30:** in 27 simulations (all of `auto_2022_rapidreact_tank` and `auto_2023_chargedup_tank`, and
+  `teleop_2023_hard_cable_tank-v00` to `-v02`) the robot's heading jumped by up to 10° in one step at a stop, which the
+  gyro did not show. The robot now turns that angle in place during the 0.3 to 0.4 s stop, and the IMU, odometry, ground
+  truth and images agree. Only the images from the stop to 12 frames after it are new; all others are the same
+  pixels. If you downloaded one of these before, download it again.
+
 ## Credits
 
 - **Simulations:** FRC Team 4967, [That ONE Team](https://www.thatoneteam.org/).
