@@ -14,13 +14,14 @@ Arducam cameras are supported for setups with multiple devices. This is possible
 
 ## Steps to Configure in That OTTER Nav
 
-1. **Open That OTTER Nav Settings**: Navigate to the cameras page in That OTTER Nav.
+1. **Open That OTTER Nav Settings**: Navigate to the Camera page in That OTTER Nav.
 
 2. **Select Camera Model**: Select the proper camera. Use the Arducam model selector to specify the model of each Arducam camera connected to your system.
 
 3. **Save Settings**: Ensure that you save the settings after selecting the appropriate camera model for each device.
 
 ```{image} images/setArducamModel.png
-:alt: The camera model can be selected from the Arducam model selector in the cameras tab
+:alt: The camera model can be selected from the Arducam model selector on the Camera page
 :align: center
+:width: 550
 ```

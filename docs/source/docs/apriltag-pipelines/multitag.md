@@ -7,7 +7,7 @@ MultiTag requires an accurate field layout JSON to be uploaded! Differences betw
 :::
 
 :::{warning}
-For the 2026 Rebuilt Season, there are two different field layouts. The first is the [welded field layout](https://github.com/wpilibsuite/allwpilib/blob/main/apriltag/src/main/native/resources/edu/wpi/first/apriltag/2026-rebuilt-welded.json), which photonvision ships with. The second is the [Andymark field layout](https://github.com/wpilibsuite/allwpilib/blob/main/apriltag/src/main/native/resources/edu/wpi/first/apriltag/2026-rebuilt-andymark.json). It is very important to ensure that you use the correct field layout, both in the [PhotonPoseEstimator](https://docs.photonvision.org/en/latest/docs/programming/photonlib/robot-pose-estimator.html#apriltags-and-photonposeestimator) and on the [coprocessor](https://docs.photonvision.org/en/latest/docs/apriltag-pipelines/multitag.html#updating-the-field-layout).
+For the 2026 Rebuilt Season, there are two different field layouts. The first is the [welded field layout](https://github.com/wpilibsuite/allwpilib/blob/main/apriltag/src/main/native/resources/edu/wpi/first/apriltag/2026-rebuilt-welded.json), which That OTTER Nav ships with. The second is the [Andymark field layout](https://github.com/wpilibsuite/allwpilib/blob/main/apriltag/src/main/native/resources/edu/wpi/first/apriltag/2026-rebuilt-andymark.json). It is very important to ensure that you use the correct field layout, both in the {ref}`PhotonPoseEstimator <docs/programming/photonlib/robot-pose-estimator:AprilTags and PhotonPoseEstimator>` and on the {ref}`coprocessor <docs/apriltag-pipelines/multitag:Updating the Field Layout>`.
 :::
 
 ## Enabling MultiTag
@@ -16,7 +16,6 @@ Ensure that your camera is calibrated and 3D mode is enabled. Navigate to the Ou
 
 ```{image} images/multitag-ui.png
 :alt: Multitarget enabled and running in the OTTER Nav UI
-:width: 600
 ```
 
 :::{note}
@@ -69,7 +68,7 @@ The returned field to camera transform is a transform from the fixed field origi
 That OTTER Nav ships by default with the [2026 welded field layout JSON](https://github.com/wpilibsuite/allwpilib/blob/main/apriltag/src/main/native/resources/edu/wpi/first/apriltag/2026-rebuilt-welded.json). The layout can be inspected by navigating to the settings tab and scrolling down to the "AprilTag Field Layout" card, as shown below.
 
 ```{image} images/field-layout.png
-:alt: The currently saved field layout in the Photon UI
+:alt: The currently saved field layout in the OTTER Nav UI
 :width: 600
 ```
 
@@ -81,7 +80,7 @@ Currently, there is no way to update this layout using PhotonLib, although this 
 
 ## What We Measured: One Tag or Several
 
-**Trust one tag up to about 4 m, and several tags farther.** Error of the camera's position in simulated drives, with a 70° lens at 1280x800:
+Trust one tag up to about 4 m, and several tags farther. Error of the camera's position in simulated drives, with a 70° lens at 1280x800:
 
 | Distance | One tag: median | One tag: 1 in 10 is worse than | Several tags: median | Several tags: 1 in 10 is worse than |
 |---|---:|---:|---:|---:|
@@ -91,7 +90,7 @@ Currently, there is no way to update this layout using PhotonLib, although this 
 | 4 to 6 m | 5.8 cm | **61 cm** | 0.6 cm | 7 cm |
 | 6 to 9 m | too few | too few | 1.8 cm | 11 cm |
 
-**Tags on different walls help more than tags side by side.** In 6,000 random views of the 2026 field, also simulated:
+Tags on different walls help more than tags side by side. In 6,000 random views of the 2026 field, also simulated:
 
 | Tags in view | Median error | 1 in 20 is worse than |
 |---|---:|---:|
@@ -99,6 +98,6 @@ Currently, there is no way to update this layout using PhotonLib, although this 
 | Two, on two planes | 2.4 cm | 17 cm |
 | Three or more, on two planes | 1.2 cm | 8 cm |
 
-**Limits:** the tags are exactly where the layout says. On a real field they are not, and that adds to every figure.
+In the simulation the tags are exactly where the layout says. On a real field they are not, and that adds to every figure.
 
 How this was measured: [distance](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/placement/README.md#results), [planes](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/PNP.md#accuracy-apriltags)

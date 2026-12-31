@@ -16,7 +16,7 @@ The units differ between vendors, and PhotonLib takes **radians per second** and
 | **CTRE Pigeon (first version)** | `getRawGyro()`: °/s | `getBiasedAccelerometer()`: 16384 is 1 g | Check on the VIO page that readings come fast enough |
 | **CTRE Pigeon 3** | As the Pigeon 2 | As the Pigeon 2 | We have not confirmed this |
 
-**These do not work with an IMU mode:**
+These do not work with an IMU mode:
 
 - **ADXRS450** and other gyros with a single axis.
 - **goBILDA Pinpoint**, which gives only a heading and position.
@@ -81,10 +81,10 @@ This table comes from the vendors' documentation and source code, read in Decemb
                 (accelX, accelY, accelZ)))    # m/s^2
 ```
 
-- **Axes:** send the values in the IMU's own axes. Do not turn them into the robot's axes, and do not use values that are "world" or corrected for how the IMU is mounted. The IMU calibration finds out how it sits.
-- **Gravity:** leave it in.
-- **Time:** on the clock of `Timer.getFPGATimestamp()`. If the IMU gives the time of each reading, use that, converted to this clock. The time you read it is good enough to start with, because VIO learns a constant delay.
-- **Several readings at once:** if the IMU stores readings between calls, give `sendImu` all of them, oldest first.
+- Send the values in the IMU's own axes. Do not turn them into the robot's axes, and do not use values that are "world" or corrected for how the IMU is mounted. The IMU calibration finds out how it sits.
+- Leave gravity in.
+- The time is on the clock of `Timer.getFPGATimestamp()`. If the IMU gives the time of each reading, use that, converted to this clock. The time you read it is good enough to start with, because VIO learns a constant delay.
+- If the IMU stores readings between calls, give `sendImu` all of them, oldest first.
 
 ### Example: Pigeon 2
 
@@ -128,10 +128,10 @@ This has not been run on a Pigeon 2. Watch the CAN bus utilization in the Driver
 
 Wrong units and axes are the most likely mistakes, and VIO cannot tell you about them. Print the six values and check them before calibrating:
 
-1. **At rest, robot level:** the axis pointing up reads about **+9.8**, and the other two are near 0. If it reads 1, you are sending g. If it reads -9.8, a sign is wrong. If it reads 0, gravity has been removed.
-2. **At rest:** all three gyro values are close to 0.
-3. **Turn the robot left by hand,** a quarter turn in about a second. The gyro axis pointing up reads about **+1.6** on average. If it reads about 90, you are sending degrees. If it is negative, a sign is wrong.
-4. **On the VIO page,** once VIO is on: **IMU readings** shows 100 per second or more.
+1. With the robot level and at rest, the axis pointing up reads about **+9.8**, and the other two are near 0. If it reads 1, you are sending g. If it reads -9.8, a sign is wrong. If it reads 0, gravity has been removed.
+2. At rest, all three gyro values are close to 0.
+3. Turn the robot left by hand, a quarter turn in about a second. The gyro axis pointing up reads about **+1.6** on average. If it reads about 90, you are sending degrees. If it is negative, a sign is wrong.
+4. Once VIO is on, **IMU readings** on the VIO page shows 100 per second or more.
 
 ## The IMU's Position
 
@@ -141,7 +141,7 @@ Mount the IMU firmly on the same frame as the cameras. If it is on foam, or on a
 
 ## What We Measured: IMUs
 
-**If your robot already has one of these IMUs, use it.** Most came out close together. We simulated each on the same 130 simulated matches, and ran VIO without AprilTags:
+If your robot already has one of these IMUs, use it. Most came out close together. We simulated each on the same 130 simulated matches, and ran VIO without AprilTags:
 
 | IMU | Median error | 1 run in 10 is worse than |
 |---|---:|---:|
@@ -156,10 +156,10 @@ Mount the IMU firmly on the same frame as the cameras. If it is on foam, or on a
 | Pigeon (first version) | 7.9 cm | 30 cm |
 | navX-MXP | 8.5 cm | 31 cm |
 
-- **Read differences of about a centimeter as a tie.** Only the last two stand apart, in their bad runs.
-- **These figures are for comparing IMUs only.** They were made without two corrections that are on by default, {ref}`which about halve the error <docs/vio/setup:What We Measured: Settings>`.
-- **How it is mounted matters more.** An angle VIO does not know about costs more than a lesser IMU: see {ref}`the IMU calibration <docs/vio/calibration:What We Measured: IMU Calibration>`.
-- **A higher rate** does no harm and may help a little: from 100 to 400 readings a second, a Pigeon 2 stayed the same and a Pigeon 3 went from 4.8 to 3.9 cm, on six drives.
-- **Limits:** the IMUs are models made from datasheets and robot logs. We have not run the real ones with VIO.
+- Read differences of about a centimeter as a tie. Only the last two stand apart, in their bad runs.
+- These figures are for comparing IMUs only. They were made without two corrections that are on by default, {ref}`which about halve the error <docs/vio/setup:What We Measured: Settings>`.
+- How the IMU is mounted matters more than which one it is. An angle VIO does not know about costs more than a lesser IMU: see {ref}`the IMU calibration <docs/vio/calibration:What We Measured: IMU Calibration>`.
+- A higher rate does no harm and may help a little: from 100 to 400 readings a second, a Pigeon 2 stayed the same and a Pigeon 3 went from 4.8 to 3.9 cm, on six drives.
+- The IMUs are models made from datasheets and robot logs. We have not run the real ones with VIO.
 
 [How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/BENCHMARKS.md#simulated-frc-matches), and [every IMU's figures](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/benchmarks/simulation_devices.csv)

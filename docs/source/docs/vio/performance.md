@@ -1,6 +1,6 @@
 # How Accurate Is VIO?
 
-In short: a few centimeters in a room or on a simulated field, and about 14 cm on long walks with tags in view now and then. Without tags, the error grows with distance.
+A few centimeters in a room or on a simulated field, and about 14 cm on long walks with tags in view now and then. Without tags, the error grows with distance.
 
 :::{warning}
 None of this was measured on a robot. The recordings were processed on a desktop computer, not on the Orange Pi 5 we also tested on. The robots in the simulated matches, their calibration errors and their collisions are models.
@@ -18,12 +18,9 @@ These are public test recordings made with a drone, a hand-held camera pair, a c
 | 150 m walks from outdoors into a glass building (PennCOSYVIO, 4 walks) | 95 cm | 13.9 cm |
 | Cart and scooter in long corridors, 80 to 239 m (VECtor, 5 drives, median) | 35 cm | |
 
-What this means on a robot:
+In one space, seen again and again, VIO stays within centimeters, partly because it recognizes places. Over a long way through new places, errors add up, and there the tags made it about seven times better. Darkness together with violent motion is the weak spot: one flight had an error of 49 cm.
 
-- **In one space, seen again and again,** VIO stays within centimeters, partly because it recognizes places.
-- **Over a long way through new places, errors add up.** There the tags made it about seven times better.
-- **The cart and scooter drives are the fairest test:** we never used them to develop VIO. BASALT, another research system, was at 68 cm there.
-- **Darkness together with violent motion is the weak spot.** One flight had an error of 49 cm.
+The cart and scooter drives are the fairest test, because we never used them to develop VIO. BASALT, another research system, was at 68 cm there.
 
 ORB-SLAM3, a leading research system, is more accurate on these recordings: 3.9 cm on the first row and 1.0 cm on the third. On the simulated matches below it lost track in 31 of 112 runs, where VIO lost one.
 
@@ -53,11 +50,13 @@ This was with cameras and IMU. The IMU carries the estimate while the cameras se
 
 ## Speed
 
-On an Orange Pi 5 we estimate 22 to 29 ms of computing for each pair of images at about 752x480, without looking for AprilTags. We scaled this from desktop timings; it is not from our benchmarks on the board. Plan for 20 pairs a second.
+On an Orange Pi 5 we estimate 9 to 19 ms of computing for each pair of images at 752x480, depending on the scene. In the hardest of four recordings, the slowest 1 pair in 20 would need 23 to 30 ms or more. That leaves room for 30 pairs a second. With 1280x800 images the estimate is 17 to 28 ms on average, so 30 a second would be tight.
+
+We timed VIO on four cores of a desktop in December 2026, with the default 640-wide tracking images, and multiplied by 3 to 4, the difference in general speed scores. These are not measurements on the board. The search for AprilTags runs beside VIO and is not included. **Compute time** and **Stereo pairs** on the VIO page show what your own device manages.
 
 ## Compared With QuestNav
 
-**A Quest 3 was more accurate than VIO without tags.** We have no headset, but [a study](https://arxiv.org/abs/2508.08642) recorded one next to a stereo camera while a person walked in a room. In the median of 16 runs the Quest 3 was 2.6 cm off and VIO 7.2 cm, or 4.3 cm with the two corrections that are now on by default. That camera's lenses are only 5 cm apart, which costs VIO accuracy.
+A Quest 3 was more accurate than VIO without tags. We have no headset, but [a study](https://arxiv.org/abs/2508.08642) recorded one next to a stereo camera while a person walked in a room. In the median of 16 runs the Quest 3 was 2.6 cm off and VIO 7.2 cm, or 4.3 cm with the two corrections that are now on by default. That camera's lenses are only 5 cm apart, which costs VIO accuracy.
 
 Nothing like this exists for a driving robot, with its impacts and vibration, and how often each of them fails in a match is not known. The [comparison](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/QUESTNAV.md) lists every source and assumption.
 

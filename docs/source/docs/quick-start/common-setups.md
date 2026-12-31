@@ -10,7 +10,7 @@ That OTTER Nav requires dedicated hardware, above and beyond a roboRIO. This pag
   - Supports up to 2 AprilTag streams at 1280x800 (30fps).
 
 :::{note}
-The Orange Pi 5 is the only currently supported device for object detection.
+Object detection is supported on the Orange Pi 5 and the Rubik Pi 3.
 :::
 
 ## SD Cards

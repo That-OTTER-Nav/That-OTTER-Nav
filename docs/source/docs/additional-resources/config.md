@@ -29,13 +29,11 @@ The directory structure is outlined below.
 
 ## Importing and Exporting Settings
 
-The entire settings directory can be exported as a ZIP archive from the settings page.
+The entire settings directory can be exported as a ZIP archive with **Export Settings** on the settings page. **Import Settings** next to it loads one again: choose the type of file first, then the file.
 
-```{raw} html
-<video width="85%" controls>
-    <source src="../../_static/assets/import-export-settings.mp4" type="video/mp4">
-    Your browser does not support the video tag.
-</video>
+```{image} images/device-control.png
+:alt: The buttons of the Device Control card, with Import Settings and Export Settings in the second row
+:width: 500
 ```
 
 A variety of files can be imported back into That OTTER Nav:

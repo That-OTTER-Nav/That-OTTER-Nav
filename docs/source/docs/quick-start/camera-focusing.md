@@ -10,10 +10,10 @@ To ensure that your camera is focused properly, mount it to a secure surface and
 :::{important}
 When you enable Focus Mode, it will assign a *Score* to the current focus, this score depends on your environment and the lighting. This score cannot be compared to a focus score collected from other environments.
 :::
-- In the Cameras tab, turn on Focus Mode.
+- On the Camera page, turn on Focus Mode.
 - Rotate the lens on your camera to try and get the focus score as high as possible.
 - Once you cannot get a higher score, this indicates that your camera is fully focused and can be set in place using glue if desired.
 
 ```{image} images/focusModeExample.png
-:scale: 50%
+:alt: Focus Mode switched on, with the score above the camera image
 ```

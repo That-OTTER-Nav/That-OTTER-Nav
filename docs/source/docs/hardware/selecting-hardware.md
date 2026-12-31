@@ -27,7 +27,7 @@ Note these are bare minimums. Most high-performance vision processing will requi
 
 Vision processing on one camera stream is usually a CPU-bound operation. Some operations are able to be done in parallel, but not all. USB bandwidth and network data transfer also cause a fixed overhead.
 
-Faster CPU's generally result in lower latency, but eventually with diminishing returns. More cores allow for some improvement, especially if multiple camera streams are being processed.
+Faster CPUs generally result in lower latency, but eventually with diminishing returns. More cores allow for some improvement, especially if multiple camera streams are being processed.
 
 That OTTER Nav is most commonly tested around Raspbian (Debian-based) operating systems.
 
@@ -37,7 +37,7 @@ Other coprocessors can be used but may require some extra work / command line us
 
 Coprocessors need a steady, regulated power supply. Under-volting the processor will result in CPU throttling, low performance, unexpected reboots, and sometimes electrical damage. Many coprocessors draw 5-10 amps of current.
 
-Be sure to select a power supply which regulate's the robot's variable battery voltage into something steady that the robot can use.
+Be sure to select a power supply which regulates the robot's variable battery voltage into something steady that the robot can use.
 
 ### Storage Media
 
@@ -94,21 +94,23 @@ Note that cameras are not synchronized together. Frames are captured and process
 
 ## What We Measured: Hardware for VIO
 
-{ref}`VIO <docs/vio/index:Visual-Inertial Odometry (VIO)>` needs more than a normal pipeline does: two cameras and a fast processor. **We recommend an Orange Pi 5.** Estimated time for each pair of images at 752x480, without looking for AprilTags:
+{ref}`VIO <docs/vio/index:Visual-Inertial Odometry (VIO)>` needs more than a normal pipeline does: two cameras and a fast processor. We recommend an Orange Pi 5. Estimated time for each pair of images at 752x480, without looking for AprilTags:
 
 | Coprocessor | Time | |
 |---|---:|---|
-| **Orange Pi 5** | 22 to 29 ms | Its four slower cores are left for tags and the system |
-| **Raspberry Pi 5** | 22 to 29 ms | The same kind of fast cores, but none to spare |
-| **Raspberry Pi 4** | About 50 ms, with fewer features | Not recommended |
+| **Orange Pi 5** | 9 to 19 ms | Its four slower cores are left for tags and the system |
+| **Raspberry Pi 5** | 9 to 19 ms | The same kind of fast cores, but none to spare |
+| **Raspberry Pi 4** | About 50 ms, with fewer features | Not recommended. Estimated with an older, slower version |
 
 These are estimates from desktop timings and general speed scores, not measurements on the boards.
 
 For the cameras, {ref}`about 20 cm apart with lenses of 70 to 100° <docs/vio/setup:What We Measured: Camera Placement>` did best.
 
-[How this was estimated](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/ABLATION.md#hardware)
+[How this was estimated](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/SPEED.md#estimate-for-the-orange-pi-5-2026-12-31)
 
 ## Performance Matrix
+
+This matrix is PhotonVision's, and its figures were measured with PhotonVision.
 
 ```{raw} html
 <embed>

@@ -6,9 +6,9 @@ Contours that make it past thresholding are filtered and grouped so that only li
 
 ### Reflective
 
-Contours can be filtered by area, width/height ratio, "fullness", and "speckle rejection" percentage.
+Contours can be filtered by area, width/height ratio and "speckle rejection" percentage. Colored shape pipelines have "fullness" instead of the ratio.
 
-Area filtering adjusts the percentage of overall image area that contours are allowed to occupy. The area of valid contours is shown in the "target info" card on the right.
+Area filtering adjusts the percentage of overall image area that contours are allowed to occupy. The area of valid contours is shown in the "Targets" tab on the right.
 
 Ratio adjusts the width to height ratio of allowable contours. For example, a width to height filtering range of \[2, 3\] would allow targets that are 250 x 100 pixels in size through.
 
@@ -16,11 +16,8 @@ Fullness is a measurement of the ratio between the contour's area and the area o
 
 Finally, speckle rejection is an algorithm that can discard contours whose area are below a certain percentage of the average area of all visible contours. This might be useful in rejecting stray lights or image noise.
 
-```{raw} html
-<video width="85%" controls>
-    <source src="../../_static/assets/AreaRatioFullness.mp4" type="video/mp4">
-    Your browser does not support the video tag.
-</video>
+```{image} images/contours.png
+:alt: The Contours tab of a reflective pipeline, with the 2019 vision targets paired up
 ```
 
 ### Colored Shape
@@ -33,8 +30,7 @@ The contours tab has new options for specifying the properties of your colored s
 - Polygon - Any number of edges
 
 ```{image} images/triangle.png
-:alt: Dropdown to select the colored shape pipeline type.
-:width: 600
+:alt: The Target Shape dropdown in the Contours tab, with three triangles found
 ```
 
 Only the settings used for the current target shape are available.
@@ -45,9 +41,8 @@ Only the settings used for the current target shape are available.
 - Max Canny Threshold - This sets the amount of change between pixels needed to be considered an edge. The smaller it is, the more false circles may be detected. Circles with more points along their ring having high contrast values will be returned first.
 - Circle Accuracy - This determines how perfect the circle contour must be in order to be considered a circle.  Low values (\<40) are required to detect things that aren't perfect circles.
 
-```{image} images/pumpkin.png
-:alt: Dropdown to select the colored shape pipeline type.
-:width: 600
+```{image} images/circle.png
+:alt: The settings for circles, with two yellow balls found
 ```
 
 ## Contour Grouping and Sorting
@@ -63,10 +58,3 @@ Finally, target sort defines how targets are ranked, from "best" to "worst." The
 - Rightmost (Best target on the right, worst on left)
 - Leftmost
 - Centermost
-
-```{raw} html
-<video width="85%" controls>
-    <source src="../../_static/assets/groupingSorting.mp4" type="video/mp4">
-    Your browser does not support the video tag.
-</video>
-```

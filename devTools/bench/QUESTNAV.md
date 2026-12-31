@@ -225,7 +225,7 @@ python -m pvbench.questnav library D:/frc-sim-library/v3 --out results/questnav
 
 | | Ours | QuestNav |
 |---|---|---|
-| Latency | 9 to 14 ms from capture to result, on a desktop; 22 to 29 ms of computing estimated for an Orange Pi 5 ([ABLATION.md](ABLATION.md)). Not measured on the board | not published |
+| Latency | 9 to 14 ms from capture to result, on a desktop; 9 to 19 ms of computing estimated for an Orange Pi 5 ([SPEED.md](SPEED.md#estimate-for-the-orange-pi-5-2026-12-31)). Not measured on the board | not published |
 | Cost | about $300 by [one forum estimate](https://www.chiefdelphi.com/t/is-it-worth-the-time-price-to-invest-in-questnav/498951): Orange Pi 5 $100, two cameras $100 each. Bare OV9281 modules [cost less](https://www.waveshare.com/product/ov9281-1mp-usb-camera-a.htm) | Quest 3S from [$299 at launch](https://www.androidcentral.com/gaming/virtual-reality/meta-quest-3s), later [$349.99](https://www.meta.com/quest/quest-3s/); plus a network adapter |
 | Weight | cameras about [18 g each](https://www.waveshare.com/product/ov9281-1mp-usb-camera-a.htm); board, case and mount not weighed | [514 g](https://www.androidcentral.com/gaming/virtual-reality/meta-quest-3s) with its strap, before the mount |
 | Power | from the robot. [3.3 W idle, 7.3 W under load](https://shop.zimaspace.com/blogs/zima-campaign-hub/orange-pi-5-review) for the board in one review | own 4,325 mAh battery. The project prefers a USB battery bank to robot power |

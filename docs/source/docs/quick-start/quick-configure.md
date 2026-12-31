@@ -4,7 +4,7 @@
 
 ### Team number
 
-In order for photonvision to connect to the roborio it needs to know your team number.
+In order for That OTTER Nav to connect to the roboRIO it needs to know your team number.
 
 ### Camera Nickname
 
@@ -12,6 +12,8 @@ You **must** nickname your cameras in That OTTER Nav to ensure that every camera
 
 ```{image} images/editCameraName.png
 :align: center
+:alt: The edit button next to the camera name
+:width: 400
 ```
 
 ## Pipeline Settings
@@ -23,7 +25,7 @@ When using an Orange Pi 5 with an Arducam OV9281 teams will usually change the f
 - Resolution:
   - 1280x800
 - Decimate:
-  - 2
+  - 2, if you switch the detector to the AprilTag library. The default detector, NAPA, does not have this setting.
 - Mode:
   - 3D
 - Exposure and Gain:

@@ -26,7 +26,7 @@ Each camera is calibrated in the browser, because even two cameras of the same m
 
 ### PhotonLib
 
-The vendor dependency gives robot code the targets, the poses and their exact times, in Java and C++. It keeps PhotonVision's class names, so code written for PhotonVision works, and adds `PhotonVio`.
+The vendor dependency gives robot code the targets, the poses and their exact times, in Java, C++ and Python. It keeps PhotonVision's class names, so code written for PhotonVision works, and adds `PhotonVio`.
 
 ### Several Cameras
 

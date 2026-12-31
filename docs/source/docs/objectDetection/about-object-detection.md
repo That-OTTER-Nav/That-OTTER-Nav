@@ -8,7 +8,7 @@ That OTTER Nav currently ships with a model trained on the [COCO dataset](https:
 
 ## Tracking Objects
 
-Before you get started with object detection, ensure that you have followed the previous sections on installation, wiring, and networking. Next, open the Web UI, go to the top right card, and switch to the “Object Detection” type. You should see a screen similar to the image above.
+Before you get started with object detection, ensure that you have followed the previous sections on installation, wiring, and networking. Next, open the Web UI, go to the top right card, and switch to the “Object Detection” type.
 
 Models are trained to detect one or more object "classes" (such as cars, stoplights) in an input image. For each detected object, the model outputs a bounding box around where in the image the object is located, what class the object belongs to, and a unitless confidence between 0 and 1.
 
@@ -20,11 +20,9 @@ This model output means that while its fairly easy to say that "this rectangle p
 
 Compared to other pipelines, object detection exposes very few tuning handles. The Confidence slider changes the minimum confidence that the model needs to have in a given detection to consider it valid, as a number between 0 and 1 (with 0 meaning completely uncertain and 1 meaning maximally certain). The Non-Maximum Suppresion (NMS) Threshold slider is used to filter out overlapping detections. Higher values mean more detections are allowed through, but may result in false positives. It's generally recommended that teams leave this set at the default, unless they find they're unable to get usable results with solely the Confidence slider.
 
-```{raw} html
-<video width="85%" controls>
-    <source src="../../_static/assets/objdetectFiltering.mp4" type="video/mp4">
-    Your browser does not support the video tag.
-</video>
+```{image} images/object-detection-tab.png
+:alt: The Object Detection tab, with the model, confidence, NMS threshold and filters
+:width: 500
 ```
 
 The same area, aspect ratio, and target orientation/sort parameters from {ref}`reflective pipelines <docs/reflectiveAndShape/contour-filtering:Reflective>` are also exposed in the object detection card.

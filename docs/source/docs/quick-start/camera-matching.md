@@ -5,19 +5,22 @@
 When you first plug in a camera, it will be detected and added to the list of cameras with the "Unassigned" status, as shown below. You can press the "Activate" button to enable That OTTER Nav to use the camera.
 
 ```{image} images/camera-matching/unassigned-camera.png
-:scale: 50%
+:alt: A camera that has just been plugged in
+:width: 380
 ```
 
 If a camera has been activated in the past, it will be listed as "Deactivated" in the camera list. You can press the "Activate" button to enable That OTTER Nav to use the camera.
 
 ```{image} images/camera-matching/deactivated-camera.png
-:scale: 50%
+:alt: A deactivated camera
+:width: 380
 ```
 
 Once a camera is activated, it will be listed as "Active" in the camera list. You can press the "Deactivate" button to stop That OTTER Nav from using the camera.
 
 ```{image} images/camera-matching/activated-camera.png
-:scale: 50%
+:alt: An active camera with its stream
+:width: 380
 ```
 
 ## Deleting Cameras
@@ -31,7 +34,8 @@ When you plug in a camera, That OTTER Nav will attempt to match it to a previous
 Additionally, pressing on the Details button will show you the details of the camera mismatch, allowing you to compare the current camera with the previously configured camera.
 
 ```{image} images/camera-matching/camera-mismatch-details.png
-:scale: 50%
+:alt: The saved camera next to the one that is plugged in now, with the differences highlighted
+:width: 550
 ```
 
 ```{note}

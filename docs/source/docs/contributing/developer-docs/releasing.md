@@ -26,17 +26,17 @@ If the name is taken and you choose another, change the address in `README.md` a
 
 WPILib downloads a vendor library from a Maven repository, which is only a folder of files on a web server. Ours is a second GitHub repository, published with GitHub Pages. The address is already in `build.gradle` (`releaseMavenURL`).
 
-1. **Create the repository.** On GitHub, create a new **public** repository `that-otter-nav-maven` under the `That-OTTER-Nav` organization, and check **Add a README file** so that it has a `main` branch.
-2. **Turn on Pages.** In the new repository, go to **Settings > Pages**. Under **Source** choose **Deploy from a branch**, then `main` and `/ (root)`, and **Save**.
-3. **Make a key** that lets our build push to it. In a terminal, with an empty passphrase:
+1. Create the repository. On GitHub, create a new **public** repository `that-otter-nav-maven` under the `That-OTTER-Nav` organization, and check **Add a README file** so that it has a `main` branch.
+2. Turn on Pages. In the new repository, go to **Settings > Pages**. Under **Source** choose **Deploy from a branch**, then `main` and `/ (root)`, and **Save**.
+3. Make a key that lets our build push to it. In a terminal, with an empty passphrase:
 
    ```
    ssh-keygen -t ed25519 -f maven_deploy_key -C maven-deploy
    ```
 
-4. **Add the public half to the new repository.** In `that-otter-nav-maven`, go to **Settings > Deploy keys > Add deploy key**. Paste the contents of `maven_deploy_key.pub`, check **Allow write access**, and save.
-5. **Add the private half to this repository.** In `That-OTTER-Nav/That-OTTER-Nav`, go to **Settings > Secrets and variables > Actions > New repository secret**. Name it `MAVEN_DEPLOY_KEY`, and paste all of `maven_deploy_key`, including its first and last line.
-6. **Delete both files** from your computer.
+4. Add the public half to the new repository. In `that-otter-nav-maven`, go to **Settings > Deploy keys > Add deploy key**. Paste the contents of `maven_deploy_key.pub`, check **Allow write access**, and save.
+5. Add the private half to this repository. In `That-OTTER-Nav/That-OTTER-Nav`, go to **Settings > Secrets and variables > Actions > New repository secret**. Name it `MAVEN_DEPLOY_KEY`, and paste all of `maven_deploy_key`, including its first and last line.
+6. Delete both files from your computer.
 
 Teams then install PhotonLib with this address, as {ref}`Installing PhotonLib <docs/programming/photonlib/adding-vendordep:Installing PhotonLib>` describes:
 
@@ -54,8 +54,8 @@ One version is about 120 MB, and GitHub Pages allows 1 GB, so there is room for 
 
 WPILib keeps its own list of vendor dependencies in [vendor-json-repo](https://github.com/wpilibsuite/vendor-json-repo). Our library has its own ID there, so it does not replace PhotonVision's. The workflow `vendor-json-pr.yml` can open the pull request for each release, but it is **disabled for now**. To enable it:
 
-1. **Fork the repository.** Fork `wpilibsuite/vendor-json-repo` to the `That-OTTER-Nav` organization and keep its name.
-2. **Open the first pull request by hand.** The workflow can only add versions of a library that the list already knows. Download `photonlib-VERSION.json` from our release, rename it to `that-otter-nav-photonlib-VERSION.json`, and put it in the folder of its `frcYear`. In the same pull request, add an entry to that year's `_metadata.json`:
+1. Fork the repository. Fork `wpilibsuite/vendor-json-repo` to the `That-OTTER-Nav` organization and keep its name.
+2. Open the first pull request by hand. The workflow can only add versions of a library that the list already knows. Download `photonlib-VERSION.json` from our release, rename it to `that-otter-nav-photonlib-VERSION.json`, and put it in the folder of its `frcYear`. In the same pull request, add an entry to that year's `_metadata.json`:
 
    ```json
    {
@@ -67,10 +67,10 @@ WPILib keeps its own list of vendor dependencies in [vendor-json-repo](https://g
    ```
 
    WPILib decides case by case which libraries it accepts. Every new year has its own metadata file, so check there that our entry is in it.
-3. **Make a token.** On GitHub, go to **Settings > Developer settings > Personal access tokens > Tokens (classic)**, and create one with the scopes `public_repo` and `workflow`. Its owner needs write access to the fork, and the pull requests appear under that name.
-4. **Add the token to this repository.** Go to **Settings > Secrets and variables > Actions > New repository secret**, and name it `PUBLISH_VENDOR_JSON_TOKEN`.
-5. **Allow the action it uses.** WPILib's action uses another one to open the pull request. Go to **Settings > Actions > General**, and add `peter-evans/create-pull-request@*` to the list of allowed actions.
-6. **Turn it on.** Go to **Settings > Secrets and variables > Actions > Variables**, and add the repository variable `VENDOR_JSON_PR_ENABLED` with the value `true`. Delete it to turn the workflow off again.
+3. Make a token. On GitHub, go to **Settings > Developer settings > Personal access tokens > Tokens (classic)**, and create one with the scopes `public_repo` and `workflow`. Its owner needs write access to the fork, and the pull requests appear under that name.
+4. Add the token to this repository. Go to **Settings > Secrets and variables > Actions > New repository secret**, and name it `PUBLISH_VENDOR_JSON_TOKEN`.
+5. Allow the action it uses. WPILib's action uses another one to open the pull request. Go to **Settings > Actions > General**, and add `peter-evans/create-pull-request@*` to the list of allowed actions.
+6. Turn it on. Go to **Settings > Secrets and variables > Actions > Variables**, and add the repository variable `VENDOR_JSON_PR_ENABLED` with the value `true`. Delete it to turn the workflow off again.
 
 After that, publishing a release opens the pull request. Alphas, betas and release candidates are skipped. For a release that is already public, use **Actions > Vendor JSON PR > Run workflow** and enter its tag.
 
