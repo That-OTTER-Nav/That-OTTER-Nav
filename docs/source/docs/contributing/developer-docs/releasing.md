@@ -1,11 +1,12 @@
 # Publishing and Releasing
 
-This page is for the owner of the repository. The first three sections are set up once. After that, a release is one pushed tag.
+This page is for the owner of the repository. The first four sections are set up once. After that, a release is one pushed tag.
 
 | What | Where | Published by |
 |---|---|---|
 | Documentation | [Read the Docs](https://about.readthedocs.com) | Read the Docs, on every push to `main` |
 | PhotonLib, for robot projects | GitHub Pages of `That-OTTER-Nav/that-otter-nav-maven` | `build.yml`, on a version tag |
+| PhotonLib, in WPILib's list | Pull request at `wpilibsuite/vendor-json-repo` | `vendor-json-pr.yml`, when a release is published (disabled for now) |
 | Program and images | GitHub Releases of this repository | `build.yml` on a version tag, as a draft |
 | Website | GitHub Pages of this repository | `website.yml`, by hand |
 
@@ -49,7 +50,28 @@ Betas get their own file, `photonlib-beta.json`, in the same folder.
 One version is about 120 MB, and GitHub Pages allows 1 GB, so there is room for about eight. Delete the oldest versions' folders before that. Robot projects that still use a deleted version stop building on computers that have not downloaded it.
 :::
 
-To get into WPILib's own list of vendor dependencies as well, open a pull request at [vendor-json-repo](https://github.com/wpilibsuite/vendor-json-repo). Our library has its own ID there, so it does not replace PhotonVision's.
+## List of Vendor Dependencies
+
+WPILib keeps its own list of vendor dependencies in [vendor-json-repo](https://github.com/wpilibsuite/vendor-json-repo). Our library has its own ID there, so it does not replace PhotonVision's. The workflow `vendor-json-pr.yml` can open the pull request for each release, but it is **disabled for now**. To enable it:
+
+1. **Fork the repository.** Fork `wpilibsuite/vendor-json-repo` to the `That-OTTER-Nav` organization and keep its name.
+2. **Open the first pull request by hand.** The workflow can only add versions of a library that the list already knows. Download `photonlib-VERSION.json` from our release, rename it to `that-otter-nav-photonlib-VERSION.json`, and put it in the folder of its `frcYear`. In the same pull request, add an entry to that year's `_metadata.json`:
+
+   ```json
+   {
+     "uuid": "81d6826a-603b-479b-905f-f17eac30f178",
+     "name": "PhotonLib (That OTTER Nav)",
+     "description": "PhotonLib for That OTTER Nav, a fork of PhotonVision with visual-inertial odometry",
+     "website": "https://that-otter-nav.readthedocs.io"
+   }
+   ```
+
+   WPILib decides case by case which libraries it accepts. Every new year has its own metadata file, so check there that our entry is in it.
+3. **Make a token.** On GitHub, go to **Settings > Developer settings > Personal access tokens > Tokens (classic)**, and create one with the scopes `public_repo` and `workflow`. Its owner needs write access to the fork, and the pull requests appear under that name.
+4. **Add the token to this repository.** Go to **Settings > Secrets and variables > Actions > New repository secret**, and name it `PUBLISH_VENDOR_JSON_TOKEN`.
+5. **Turn it on.** On the **Variables** tab of the same page, add the repository variable `VENDOR_JSON_PR_ENABLED` with the value `true`. Delete it to turn the workflow off again.
+
+After that, publishing a release opens the pull request. Alphas, betas and release candidates are skipped. For a release that is already public, use **Actions > Vendor JSON PR > Run workflow** and enter its tag.
 
 ## Website
 
@@ -72,7 +94,7 @@ Tags start with the year, without a `v`: `2026-R303`, `2027.1.0`. A tag with `-a
 
 3. The **Build** workflow builds everything, makes a **draft** release with the programs, images and PhotonLib, and publishes PhotonLib to the Maven repository.
 4. Flash an image from the draft and try it on a real device.
-5. On the **Releases** page, open the draft, edit the notes, and choose **Publish release**.
+5. On the **Releases** page, open the draft, edit the notes, and choose **Publish release**. Once it is enabled, this also opens the pull request for {ref}`WPILib's list <docs/contributing/developer-docs/releasing:List of Vendor Dependencies>`.
 
 PhotonLib is public from step 3 on, so set up the Maven repository first. Never move a tag to another commit: computers keep the first copy of a version that they downloaded.
 
