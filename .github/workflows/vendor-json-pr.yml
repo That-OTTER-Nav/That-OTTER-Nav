@@ -1,0 +1,67 @@
+name: Vendor JSON PR
+
+# Opens a pull request that adds a release of PhotonLib to WPILib's list of vendor dependencies,
+# https://github.com/wpilibsuite/vendor-json-repo
+#
+# Disabled for now: the job is skipped until the repository variable VENDOR_JSON_PR_ENABLED is
+# "true". Setup: docs/source/docs/contributing/developer-docs/releasing.md
+
+on:
+  # When the draft release is published by hand, so after it was tried on a real device
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of a published release, such as 2026-R303"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+
+jobs:
+  vendor-json-pr:
+    name: "Open vendor-json-repo pull request"
+    # Betas are left out, so that WPILib's list does not offer them as an update
+    if: >-
+      vars.VENDOR_JSON_PR_ENABLED == 'true'
+      && github.repository == 'That-OTTER-Nav/That-OTTER-Nav'
+      && !contains(inputs.tag || github.event.release.tag_name, '-alpha')
+      && !contains(inputs.tag || github.event.release.tag_name, '-beta')
+      && !contains(inputs.tag || github.event.release.tag_name, '-rc')
+    runs-on: ubuntu-24.04
+    steps:
+      # build.yml attached it to the release. PhotonVision's files in the list are called
+      # photonlib-VERSION.json, so ours needs another name
+      - name: Get the vendor JSON from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download "$TAG" --pattern "photonlib-$TAG.json" \
+            --output "$RUNNER_TEMP/that-otter-nav-photonlib-$TAG.json"
+
+      # The checks on the pull request download PhotonLib from there
+      - name: Wait until our Maven repository serves this version
+        run: |
+          json="$RUNNER_TEMP/that-otter-nav-photonlib-$TAG.json"
+          jq -r '.mavenUrls[0] as $url | .javaDependencies[]
+            | "\($url)/\(.groupId | gsub("\\."; "/"))/\(.artifactId)/\(.version)/\(.artifactId)-\(.version).pom"' \
+            "$json" > poms.txt
+          cat poms.txt
+          while read -r pom; do
+            curl -fsS -o /dev/null --retry 20 --retry-delay 30 --retry-all-errors "$pom"
+          done < poms.txt
+
+      - name: Create the pull request
+        uses: wpilibsuite/vendor-json-repo/.github/actions/add_vendordep@main
+        with:
+          repo: That-OTTER-Nav/vendor-json-repo
+          token: ${{ secrets.PUBLISH_VENDOR_JSON_TOKEN }}
+          vendordep_file: ${{ runner.temp }}/that-otter-nav-photonlib-${{ env.TAG }}.json
+          pr_title: "Add PhotonLib (That OTTER Nav) ${{ env.TAG }} (automated)"
+          pr_branch: "publish_that-otter-nav-photonlib_${{ env.TAG }}"
