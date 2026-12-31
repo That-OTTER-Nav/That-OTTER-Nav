@@ -68,6 +68,8 @@ std::optional<KeyframeMap::Job> KeyframeMap::Plan(int64_t timestamp_ns,
       timestamp_ns - last_ns_ < static_cast<int64_t>(options_.period_s * 1e9)) {
     return std::nullopt;
   }
+  if (ran_) path_m_ += (T_world_cam.translation() - last_at_).norm();
+  last_at_ = T_world_cam.translation();
   ran_ = true;
   last_ns_ = timestamp_ns;
 
@@ -85,6 +87,10 @@ std::optional<KeyframeMap::Job> KeyframeMap::Plan(int64_t timestamp_ns,
         static_cast<int64_t>(options_.min_age_s * 1e9)) {
       continue;
     }
+    if (metres > options_.spacing_m &&
+        path_m_ - k->path_m < options_.min_detour * metres) {
+      continue;
+    }
     if (metres < options_.search_m && degrees < options_.search_deg) {
       candidates.emplace_back(
           metres / options_.search_m + degrees / options_.search_deg, k);
@@ -99,6 +105,7 @@ std::optional<KeyframeMap::Job> KeyframeMap::Plan(int64_t timestamp_ns,
       [](const auto& a, const auto& b) { return a.first < b.first; });
   Job job;
   job.timestamp_ns = timestamp_ns;
+  job.path_m = path_m_;
   for (size_t c = 0; c < tries; ++c) {
     job.candidates.push_back(std::move(candidates[c].second));
   }
@@ -167,7 +174,7 @@ KeyframeMap::Found KeyframeMap::Run(const Job& job, const cv::Mat& left,
     std::vector<cv::Point2f> pixels;
     cv::KeyPoint::convert(corners, pixels);
     const StereoMatches stereo = matcher.Match(left, right, pixels);
-    Keyframe k{job.timestamp_ns, Pose::Identity(), {}, {}, {}};
+    Keyframe k{job.timestamp_ns, Pose::Identity(), job.path_m, {}, {}, {}};
     for (size_t i = 0; i < pixels.size(); ++i) {
       if (!stereo.HasDepth(i)) continue;
       const cv::Point3f& q = stereo.points_cam[i];

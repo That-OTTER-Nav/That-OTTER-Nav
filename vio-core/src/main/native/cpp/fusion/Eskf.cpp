@@ -445,6 +445,15 @@ UpdateResult Eskf::UpdateStationary(const Vec3& mean_gyro) {
   return Update<6>(r, H, Rm, std::numeric_limits<double>::infinity());
 }
 
+void Eskf::UpdateGyroBias(const Vec3& mean_gyro) {
+  const double s2 = options_.rest_gyro_sigma * options_.rest_gyro_sigma;
+  if (s2 <= 0.0 || P_.block<3, 3>(BG, BG).diagonal().maxCoeff() <= s2) return;
+  Eigen::Matrix<double, 3, kN> H = Eigen::Matrix<double, 3, kN>::Zero();
+  H.block<3, 3>(0, BG).setIdentity();
+  Update<3>(mean_gyro - bg_, H, Mat3::Identity() * s2,
+            std::numeric_limits<double>::infinity());
+}
+
 void StationaryDetector::Add(const ImuSample& sample) {
   window_.push_back(sample);
   const int64_t span = static_cast<int64_t>(options_.window_s * 1e9);
