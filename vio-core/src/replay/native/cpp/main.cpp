@@ -139,6 +139,8 @@ void Usage() {
       "  --map-reuse          correct drift against remembered views "
       "(default)\n"
       "  --no-map-reuse       do not\n"
+      "  --min-detour X       only recognize a view if the way here from it\n"
+      "                       was X times the distance to it (default 3; 0: any)\n"
       "  --tracking-width W   track on images at most W pixels wide; tags are\n"
       "                       still looked for in the full image (default 0:\n"
       "                       the camera's size)\n"
@@ -274,6 +276,8 @@ void WriteBench(const std::string& dir, const vio::ReplayResult& r) {
 bool SetFusion(vio::Eskf::Options& o, const std::string& key, double value) {
   if (key == "field_sigma_m") {
     o.field_sigma_m = value;
+  } else if (key == "rest_gyro_sigma") {
+    o.rest_gyro_sigma = value;
   } else if (key == "accel_inflation") {
     o.accel_inflation = value;
   } else if (key == "stale_after") {
@@ -605,6 +609,8 @@ int main(int argc, char** argv) {
       options.map_reuse = true;
     } else if (a == "--no-map-reuse") {
       options.map_reuse = false;
+    } else if (a == "--min-detour") {
+      options.map.min_detour = std::atof(next().c_str());
     } else if (a == "--tracking-width") {
       options.tracking_width = std::atoi(next().c_str());
     } else if (a == "--background") {

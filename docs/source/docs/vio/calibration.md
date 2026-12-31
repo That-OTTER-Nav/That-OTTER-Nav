@@ -13,7 +13,21 @@ The first is the {ref}`normal camera calibration <docs/calibration/calibration:C
 
 ## Stereo Calibration
 
-Choose both cameras on the VIO page and save. Then, on the **Stereo Calibration** card:
+Choose both cameras on the VIO page and save. The **Stereo Calibration** card has two types to choose from:
+
+| | Snapshots | Recording |
+|---|---|---|
+| **Finds how the right camera sits next to the left one** | Yes | Yes |
+| **Refines both lenses for VIO** | Yes | No |
+| **Finds how the left camera is turned against the IMU, and the delay between the two** | No | Yes, with **Cameras and IMU** as the mode |
+| **Measures the distance from the IMU to the left camera** | No | Yes, with **Cameras and IMU** as the mode |
+| **What moves** | The board | The robot, or the plate with the cameras and the IMU |
+| **Board** | Any | ChArUco only |
+| **Takes** | About 20 pictures | About 30 seconds |
+
+**Which one?** Without an IMU, use Snapshots. With one, do the Recording first and Snapshots after it: the Recording replaces the {ref}`IMU calibration <docs/vio/calibration:IMU Calibration>`, and Snapshots replace only its stereo part. The other way round, the Recording drops the refined lenses.
+
+### Snapshots
 
 1. **Describe the board.** Measure **Pattern Spacing** on the print with calipers. It sets the scale of everything VIO measures: if it is 1 % wrong, so is every distance.
 2. Click **Start Calibration**. Both cameras' images appear.
@@ -36,6 +50,17 @@ Then check the result:
 | 0.5 to 1 px | Usable, but worth repeating |
 | Above 1 px | Repeat it |
 
+### Recording
+
+1. If you use an IMU, choose **Cameras and IMU** first, and check that {ref}`its readings <docs/vio/imu:Checking the Readings>` arrive.
+2. Describe the board, as above. It has to be a ChArUco board.
+3. **Fix the board in place,** 0.5 to 1 m from the cameras, and click **Start Recording**.
+4. **Move the robot,** or the plate that holds the cameras and the IMU together. Tilt, turn and shift it, smoothly but briskly, for about 30 seconds. Keep the board in both images.
+5. When all bars are full, click **Finish Recording**. Calculating can take a minute.
+6. Check that the distances fit the robot, then click **Use These Values**. Nothing is saved before that.
+
+A distance the motion did not show is marked as not measured, and keeps the value you entered in the setup.
+
 If you are told that left and right are swapped, exchange the two cameras in the setup.
 
 ### What We Measured: Stereo Calibration
@@ -56,6 +81,8 @@ If you are told that left and right are swapped, exchange the two cameras in the
 [How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/BENCHMARKS.md#what-the-calibrations-are-worth)
 
 ## IMU Calibration
+
+Skip this if you did the {ref}`Recording <docs/vio/calibration:Recording>` with the IMU: it has found the same.
 
 You need the stereo calibration, and robot code that is sending {ref}`readings you have checked <docs/vio/imu:Checking the Readings>`.
 

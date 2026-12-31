@@ -949,6 +949,29 @@ TEST(EskfTest, StationaryUpdatesLearnTheGyroBias) {
   EXPECT_GT(free_drift, 1.0);
 }
 
+// The gyro's bias alone: learned at rest, and never held surer than told, so
+// that it can still change later. Off by default.
+TEST(EskfTest, RestShowsTheGyroBias) {
+  const Vec3 bias(0.02, -0.01, 0.05);
+  for (const double sigma : {0.0, 5e-4}) {
+    Eskf::Options o;
+    o.gyro_initial_bias = 0.1;
+    o.rest_gyro_sigma = sigma;
+    Eskf eskf(o);
+    eskf.Initialize(0, Pose::Identity(), Vec3::Zero(), Mat6::Identity() * 1e-6);
+    for (int i = 0; i < 100; ++i) eskf.UpdateGyroBias(bias);
+    if (sigma == 0.0) {
+      EXPECT_EQ(eskf.gyroBias().norm(), 0.0);
+      continue;
+    }
+    EXPECT_LT((eskf.gyroBias() - bias).norm(), 1e-4);
+    const double s =
+        std::sqrt(eskf.covariance().block<3, 3>(9, 9).diagonal().maxCoeff());
+    EXPECT_LT(s, sigma);
+    EXPECT_GT(s, sigma / 2.0);
+  }
+}
+
 // The detector: quiet readings are still; a vibrating or turning body, or
 // less than a window of data, is not.
 TEST(StationaryDetectorTest, TellsStillFromMoving) {

@@ -119,7 +119,7 @@ Estimator::Estimator(const EurocSensor& cam0, const EurocSensor& cam1,
   };
   if (options_.xfeat_recover) vo_.RecoverWith(open(XFeat::kAllCores));
   if (options_.map_reuse) {
-    map_.emplace(rectifier_.camera(), KeyframeMap::Options{},
+    map_.emplace(rectifier_.camera(), options_.map,
                  options_.xfeat_places ? open(1) : nullptr);
   }
   if (!vio() && (tags_ || map_)) pose_filter_.emplace();
@@ -405,6 +405,12 @@ Estimator::Step Estimator::MakeStep(int64_t stamp_ns, const VoFrame& r) {
   if (vo_blind && step.at_rest) {
     step.still_gyro = still_.meanGyro();
   }
+  // Both have to say so: slow flight past distant features hardly moves them,
+  // and a steady drive is as quiet as rest
+  if (options_.imu.rest_gyro_sigma > 0.0 && image_still &&
+      still_.IsStationary()) {
+    step.rest_gyro = still_.meanGyro();
+  }
   return step;
 }
 
@@ -432,6 +438,7 @@ void Estimator::ApplyVo(const Step& step, EstimatorFrame* out) {
     }
   }
   if (step.still_gyro) eskf_->UpdateStationary(*step.still_gyro);
+  if (step.rest_gyro) eskf_->UpdateGyroBias(*step.rest_gyro);
   if (!out) return;
   out->vo_update = result;
   out->stationary = step.still_gyro.has_value();

@@ -170,6 +170,10 @@ class Eskf {
     // zero with these 1-sigma values
     double stationary_velocity_sigma = 0.01;  // m/s
     double stationary_rate_sigma = 2e-3;      // rad/s
+    // Whenever the body stands still, blind or not: how well the mean gyro
+    // reading then gives the gyro's bias, 1 sigma (rad/s). 0: off, and VO's
+    // motion alone shows the bias.
+    double rest_gyro_sigma = 0.0;
     // Tag poses: errors the corner noise does not cover (tag map, camera
     // mounting, lens calibration), 1 sigma, added to every field pose
     double field_sigma_m = 0.0;
@@ -282,6 +286,9 @@ class Eskf {
   // (StationaryDetector). Corrects velocity and gyro bias, and through the
   // velocity, accelerometer bias and tilt.
   UpdateResult UpdateStationary(const Vec3& mean_gyro);
+  // The gyro's bias alone, at rest (Options::rest_gyro_sigma). However long
+  // the rest, the bias gets no surer than that sigma.
+  void UpdateGyroBias(const Vec3& mean_gyro);
   // Clone the current pose without an update (first frame)
   void ClonePose();
 

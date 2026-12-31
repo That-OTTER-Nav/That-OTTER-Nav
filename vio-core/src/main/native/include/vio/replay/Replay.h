@@ -125,6 +125,7 @@ struct ReplayOptions {
   // Correct drift against remembered views (KeyframeMap), in both modes.
   // KITTI replays ignore it.
   bool map_reuse = true;
+  KeyframeMap::Options map;
   // EstimatorOptions
   bool xfeat_recover = false;
   bool xfeat_places = false;

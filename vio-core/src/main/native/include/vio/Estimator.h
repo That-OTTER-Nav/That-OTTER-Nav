@@ -53,6 +53,7 @@ struct EstimatorOptions {
   Eskf::Options imu;  // kVio: noise from the IMU's preset, and filter settings
   // Correct drift against remembered views (KeyframeMap)
   bool map_reuse = true;
+  KeyframeMap::Options map;
   // kVio with tags: a lone tag with an ambiguous pose, or a frame whose tags
   // give the yaw worse than this (1 sigma, deg), corrects only the position,
   // with the rotation from the filter (so from the gyro). 180: ambiguous tags
@@ -244,6 +245,7 @@ class Estimator {
     std::optional<Pose> motion;
     Mat6 covariance = Mat6::Zero();
     std::optional<Vec3> still_gyro;  // kVio, at rest: the mean gyro reading
+    std::optional<Vec3> rest_gyro;   // the same, with VO at work
     // kVio: this frame showed that the start was in motion
     bool moving_start = false;
     bool at_rest = false;  // kVio: see EstimatorFrame
