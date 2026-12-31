@@ -50,13 +50,16 @@ public class VioIOPhotonVio implements VioIO {
     private final StringSubscriber tagOutcome;
     private final DoubleArraySubscriber gyroBias, accelBias;
 
-    public VioIOPhotonVio() {
-        this(NetworkTableInstance.getDefault());
+    /**
+     * @param hostname the coprocessor's, as in its network settings
+     */
+    public VioIOPhotonVio(String hostname) {
+        this(NetworkTableInstance.getDefault(), hostname);
     }
 
-    public VioIOPhotonVio(NetworkTableInstance nt) {
-        vio = new PhotonVio(nt, PhotonVio.kDefaultImuTopic);
-        var table = nt.getTable("/photonvision/vio/diagnostics");
+    public VioIOPhotonVio(NetworkTableInstance nt, String hostname) {
+        vio = new PhotonVio(nt, hostname);
+        var table = nt.getTable("/photonvision/vio/" + hostname + "/diagnostics");
         warnings = table.getStringArrayTopic("warnings").subscribe(new String[0]);
         leftFps = table.getDoubleTopic("leftFps").subscribe(0);
         rightFps = table.getDoubleTopic("rightFps").subscribe(0);

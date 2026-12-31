@@ -30,6 +30,8 @@ import edu.wpi.first.math.geometry.Pose3d;
 import edu.wpi.first.math.geometry.Translation3d;
 import edu.wpi.first.math.numbers.N1;
 import edu.wpi.first.math.numbers.N3;
+import edu.wpi.first.math.numbers.N4;
+import edu.wpi.first.math.numbers.N6;
 import edu.wpi.first.networktables.BooleanSubscriber;
 import edu.wpi.first.networktables.DoubleArrayPublisher;
 import edu.wpi.first.networktables.DoubleArraySubscriber;
@@ -51,8 +53,14 @@ import org.photonvision.timesync.TimeSyncSingleton;
 /**
  * Visual-inertial odometry running in PhotonVision: sends it the robot's IMU readings and receives
  * its estimates. Set it up on the VIO page of the web UI.
+ *
+ * <p>With VIO on several coprocessors, create one for each, by its hostname. Send the IMU's
+ * readings through only one of them: all coprocessors get them.
  */
 public class PhotonVio implements AutoCloseable {
+    /** The hostname of a coprocessor that was not renamed. */
+    public static final String kDefaultHostname = "thatotternav";
+
     /** The topic PhotonVision reads IMU readings from, unless changed on the VIO page. */
     public static final String kDefaultImuTopic = "/photonvision/vio/imu";
 
@@ -132,6 +140,9 @@ public class PhotonVio implements AutoCloseable {
      * @param timestampSeconds When the images were taken, on the clock WPILib's pose estimators use
      * @param stdDevs Standard deviations of x (meters), y (meters) and heading (radians), as WPILib's
      *     pose estimators take them
+     * @param stdDevs3d For robot code that uses the whole pose: standard deviations of x, y and z
+     *     (meters), roll, pitch and yaw (radians). Roll and pitch are about the robot's forward and
+     *     left directions, taken level.
      * @param velocity The robot's velocity in the pose's frame, in meters per second
      * @param onField Whether the pose is on the field: true once an AprilTag was seen or a pose from
      *     setFieldPose was applied. Never give a pose to a field-relative pose estimator when this is
@@ -141,8 +152,24 @@ public class PhotonVio implements AutoCloseable {
             Pose3d estimatedPose,
             double timestampSeconds,
             Matrix<N3, N1> stdDevs,
+            Matrix<N6, N1> stdDevs3d,
             Translation3d velocity,
-            boolean onField) {}
+            boolean onField) {
+        /**
+         * The standard deviations as WPILib's 3D pose estimators take them, such as {@link
+         * edu.wpi.first.math.estimator.SwerveDrivePoseEstimator3d}.
+         *
+         * @return x, y and z (meters), and one angle (radians) for roll, pitch and yaw: the largest of
+         *     the three
+         */
+        public Matrix<N4, N1> poseEstimator3dStdDevs() {
+            return VecBuilder.fill(
+                    stdDevs3d.get(0, 0),
+                    stdDevs3d.get(1, 0),
+                    stdDevs3d.get(2, 0),
+                    Math.max(stdDevs3d.get(3, 0), Math.max(stdDevs3d.get(4, 0), stdDevs3d.get(5, 0))));
+        }
+    }
 
     private record Timed<T>(long timestamp, T value) {}
 
@@ -150,6 +177,7 @@ public class PhotonVio implements AutoCloseable {
     private final RawPublisher imuPublisher;
     private final StructSubscriber<Pose3d> poseSubscriber;
     private final DoubleArraySubscriber stdDevsSubscriber;
+    private final DoubleArraySubscriber stdDevs3dSubscriber;
     private final StructSubscriber<Translation3d> velocitySubscriber;
     private final BooleanSubscriber onFieldSubscriber;
     private final StringSubscriber statusSubscriber;
@@ -158,6 +186,7 @@ public class PhotonVio implements AutoCloseable {
 
     // Received, but the pose they belong to has not been
     private final ArrayDeque<Timed<double[]>> stdDevs = new ArrayDeque<>();
+    private final ArrayDeque<Timed<double[]>> stdDevs3d = new ArrayDeque<>();
     private final ArrayDeque<Timed<Translation3d>> velocities = new ArrayDeque<>();
     private final ArrayDeque<Timed<Boolean>> onFields = new ArrayDeque<>();
 
@@ -167,9 +196,18 @@ public class PhotonVio implements AutoCloseable {
     private long fieldPoseId = 0;
     private double[] fieldPose = {};
 
-    /** Constructs a PhotonVio on the default NetworkTables instance and IMU topic. */
+    /** Constructs a PhotonVio for a coprocessor that still has the default hostname. */
     public PhotonVio() {
-        this(NetworkTableInstance.getDefault(), kDefaultImuTopic);
+        this(kDefaultHostname);
+    }
+
+    /**
+     * Constructs a PhotonVio.
+     *
+     * @param hostname The coprocessor's hostname, as in its network settings
+     */
+    public PhotonVio(String hostname) {
+        this(NetworkTableInstance.getDefault(), hostname);
     }
 
     /**
@@ -177,9 +215,21 @@ public class PhotonVio implements AutoCloseable {
      *
      * @param instance The NetworkTableInstance to use. This can be a custom instance in simulation,
      *     but should *usually* be the default NTInstance from NetworkTableInstance::getDefault
+     * @param hostname The coprocessor's hostname, as in its network settings
+     */
+    public PhotonVio(NetworkTableInstance instance, String hostname) {
+        this(instance, hostname, kDefaultImuTopic);
+    }
+
+    /**
+     * Constructs a PhotonVio.
+     *
+     * @param instance The NetworkTableInstance to use. This can be a custom instance in simulation,
+     *     but should *usually* be the default NTInstance from NetworkTableInstance::getDefault
+     * @param hostname The coprocessor's hostname, as in its network settings
      * @param imuTopic The topic for the IMU readings, as set on the VIO page
      */
-    public PhotonVio(NetworkTableInstance instance, String imuTopic) {
+    public PhotonVio(NetworkTableInstance instance, String hostname, String imuTopic) {
         this.instance = instance;
         PubSubOption[] everyValue = {
             PubSubOption.sendAll(true),
@@ -191,10 +241,12 @@ public class PhotonVio implements AutoCloseable {
                 instance
                         .getRawTopic(imuTopic)
                         .publish("raw", PubSubOption.sendAll(true), PubSubOption.keepDuplicates(true));
-        var table = instance.getTable(PhotonCamera.kTableName).getSubTable("vio");
+        var table = instance.getTable(PhotonCamera.kTableName).getSubTable("vio").getSubTable(hostname);
         poseSubscriber =
                 table.getStructTopic("pose", Pose3d.struct).subscribe(new Pose3d(), everyValue);
         stdDevsSubscriber = table.getDoubleArrayTopic("stdDevs").subscribe(new double[0], everyValue);
+        stdDevs3dSubscriber =
+                table.getDoubleArrayTopic("stdDevs3d").subscribe(new double[0], everyValue);
         velocitySubscriber =
                 table
                         .getStructTopic("velocity", Translation3d.struct)
@@ -316,24 +368,29 @@ public class PhotonVio implements AutoCloseable {
         // The pose is sent after the values that belong to it, so read it before them
         var poses = poseSubscriber.readQueue();
         for (var v : stdDevsSubscriber.readQueue()) stdDevs.add(new Timed<>(v.timestamp, v.value));
+        for (var v : stdDevs3dSubscriber.readQueue()) stdDevs3d.add(new Timed<>(v.timestamp, v.value));
         for (var v : velocitySubscriber.readQueue()) velocities.add(new Timed<>(v.timestamp, v.value));
         for (var v : onFieldSubscriber.readQueue()) onFields.add(new Timed<>(v.timestamp, v.value));
 
         var out = new ArrayList<VioEstimate>(poses.length);
         for (var pose : poses) {
             var s = take(stdDevs, pose.timestamp);
+            var all = take(stdDevs3d, pose.timestamp);
             var velocity = take(velocities, pose.timestamp);
             var onField = take(onFields, pose.timestamp);
-            if (s == null || s.length != 3 || velocity == null) continue;
+            if (s == null || s.length != 3 || all == null || all.length != 6 || velocity == null)
+                continue;
             out.add(
                     new VioEstimate(
                             pose.value,
                             pose.timestamp * 1e-6,
                             VecBuilder.fill(s[0], s[1], s[2]),
+                            VecBuilder.fill(all[0], all[1], all[2], all[3], all[4], all[5]),
                             velocity,
                             onField != null && onField));
         }
         trim(stdDevs);
+        trim(stdDevs3d);
         trim(velocities);
         trim(onFields);
         return out;
@@ -366,6 +423,7 @@ public class PhotonVio implements AutoCloseable {
         imuPublisher.close();
         poseSubscriber.close();
         stdDevsSubscriber.close();
+        stdDevs3dSubscriber.close();
         velocitySubscriber.close();
         onFieldSubscriber.close();
         statusSubscriber.close();

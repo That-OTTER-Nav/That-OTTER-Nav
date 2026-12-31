@@ -95,7 +95,7 @@ for (var m : all) {
 }
 ```
 
-This sorts within one loop. If one source is always much later than the other, its measurements still erase some newer ones. That does little harm while the faster source keeps coming.
+This sorts within one loop. If one source is always later than the other, its measurements still erase newer ones. The {ref}`code for two coprocessors <docs/vio/combining-odometry:Two Coprocessors With VIO>` adds those again.
 
 For every source, check that:
 
@@ -108,6 +108,44 @@ For every source, check that:
 :::{note}
 Phoenix's generated swerve code has a pose estimator of its own, which takes the module positions itself, so the compensator cannot go in between. Run a second `SwerveDrivePoseEstimator` on the `ModulePositions` and `RawHeading` from `getState()`. We have not tested this.
 :::
+
+## Two Coprocessors With VIO
+
+A second coprocessor with VIO, whose cameras look out of the other side of the robot, is worth it for safety. While both work, the pose is hardly better than with one. When one stops or loses its place, the other keeps the pose right.
+
+{ref}`Set up both <docs/vio/robot-code:VIO on Two Coprocessors>`, then give both to the same estimator:
+
+```java
+record Measurement(Pose2d pose, double time, Matrix<N3, N1> stdDevs) {}
+
+private static final double MAX_STD_DEV = 0.1; // m
+private final List<PhotonVio> vios = List.of(new PhotonVio("otter-front"), new PhotonVio("otter-rear"));
+private final List<Measurement> recent = new ArrayList<>();
+
+private void addVio() {
+  double oldest = Double.POSITIVE_INFINITY;
+  for (var vio : vios) {
+    for (var e : vio.getAllUnreadEstimates()) {
+      var std = e.stdDevs();
+      if (!e.onField() || Math.max(std.get(0, 0), std.get(1, 0)) > MAX_STD_DEV) continue;
+      recent.add(new Measurement(e.estimatedPose().toPose2d(), e.timestampSeconds(), std));
+      oldest = Math.min(oldest, e.timestampSeconds());
+    }
+  }
+  recent.removeIf(m -> m.time() < Timer.getFPGATimestamp() - 1);
+  recent.sort(Comparator.comparingDouble(Measurement::time));
+  for (var m : recent) {
+    // Also the newer ones from earlier loops, which a late one erases
+    if (m.time() >= oldest) {
+      poseEstimator.addVisionMeasurement(m.pose(), m.time(), slip.adjustStdDevs(m.stdDevs()));
+    }
+  }
+}
+```
+
+- **Leave out the poses VIO is unsure of,** as `MAX_STD_DEV` does. WPILib's estimator follows them more than it should, so a coprocessor that is lost would drag the good one along. Do this only with AprilTags on: without them, VIO grows less sure all the time, and in the end all its poses would be left out.
+- **Clear `recent` when you reset the pose.** Otherwise the old poses pull it back.
+- **A VIO that is wrong but sure still does harm.** If the two disagree by more than half a meter, show it on your dashboard.
 
 ## What We Measured
 
@@ -133,5 +171,15 @@ This is one robot, and it spins its wheels a lot. Expect less from it on a robot
 
 - **While VIO works, the wheels matter little.** They carry the pose over VIO's delay, for which we assumed 50 ms. That is still worth having: used directly, VIO's pose was 11 cm behind the moving robot.
 - **The compensator is for when VIO fails.** If your robot slips only half as much, it gains nothing while VIO works, and about 2.5 cm of 15 cm when VIO drops out.
+
+**Two coprocessors, on 10 simulated swerve drives** with a second pair of cameras facing backward. All with the compensator, median error and the worst 1 drive in 10:
+
+| | One coprocessor | Both, simply added | Both, as in the code above |
+|---|---:|---:|---:|
+| Both work | 4 to 6 cm (28 to 47) | 4.1 cm (38) | 4.1 cm (8) |
+| One stops after 3 seconds | 50 to 61 cm (73 to 76) | 4.8 cm (38) | 5.6 cm (19) |
+| Each is out for 2 of every 5 seconds, in turn | 14 to 19 cm (37 to 45) | 4.4 cm (35) | 5.1 cm (14) |
+
+If the second coprocessor's poses arrive 50 ms later than the first's, simply adding them is worse than using one coprocessor alone. Ten drives are few, so take these numbers as a rough guide. [More about this test](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/TWOVIO.md)
 
 No recording has both wheels and VIO, so the wheels here are a model: true motion with the slip from the real matches added. [The write-up](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/SKID.md) has the details.

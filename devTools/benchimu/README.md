@@ -44,6 +44,6 @@ java -cp that-otter-nav-winx64.jar BenchImu.java still --up z
 
 ## What it shows
 
-Every two seconds: whether PhotonVision is connected, how many readings were sent, what VIO is doing and how many poses came back.
+Once a coprocessor has VIO on, every two seconds: whether PhotonVision is connected, how many readings were sent, what VIO is doing and how many poses came back.
 
 Checked with EuRoC V1_01, this program on Linux and PhotonVision on Windows, over a virtual network and with unrelated clocks: all readings arrived, in step with the images to 0.005 ms, and VIO gave a pose for every pair. The arm64 build also works with it, under emulation. Not yet checked on an Orange Pi 5 or over a real network.

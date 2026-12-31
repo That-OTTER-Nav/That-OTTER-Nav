@@ -101,7 +101,8 @@ struct ReplayOptions {
   // before it have not come in yet, as over a slow network
   double imu_late_ms = 0.0;
   // Filter settings for mode b on top of the IMU's noise (only the field_*,
-  // consistent_relocalize, relocalize_after_rejections and time_offset_*,
+  // consistent_relocalize, recovery_check, relocalize_after_rejections and
+  // time_offset_*,
   // stale_* fields are used)
   Eskf::Options fusion;
   std::function<void(int frame, int frames)> progress;
@@ -118,6 +119,7 @@ struct ReplayOptions {
   // only; a weak yaw still counts, with its covariance. 0: off, ambiguous
   // tags are dropped. Mode a ignores it.
   double tag_gyro_yaw_deg = 180.0;
+  int tag_rounds = 3;  // EstimatorOptions::tag_rounds
   // Optional per-detection CSV: time, tags, PnP result against the truth
   std::string tag_trace_path;
   // Correct drift against remembered views (KeyframeMap), in both modes.

@@ -43,8 +43,8 @@
 //                       ("vio" only),
 //    "imu_preset": one entry of imu-presets.json ("vio" only),
 //    "imu_noise_scale": default 10, "accel_noise_scale": the accelerometer's,
-//                       on top of it, default 1, "time_offset_s", "time_offset_sigma_s":
-//                       the camera's, if calibrated,
+//                       on top of it, default 1, "time_offset_s",
+//                       "time_offset_sigma_s": the camera's, if calibrated,
 //    "level_up": [x, y, z], optional: the direction in the IMU's axes that
 //                points up when the robot stands level (LevelCalibration.h).
 //                Default: as the left camera is mounted, unless that is left
@@ -105,7 +105,8 @@ class LiveVio {
   // Grayscale, raw images taken together. Returns the frame's status:
   //   {"status": "waitingForImu" | "waitingForTag" | "running",
   //    "timestampNs", "pose": [x, y, z, qw, qx, qy, qz],
-  //    "stdDevs": [x, y, heading], "velocity": [x, y, z],
+  //    "stdDevs": [x, y, heading],
+  //    "stdDevs3d": [x, y, z, roll, pitch, yaw], "velocity": [x, y, z],
   //    "features", "withDepth", "inliers", "voLost", "stationary",
   //    "tagsSeen", "tagsUsed", "tagOutcome", "mapViews",
   //    "disparityOffsetPx", "disparityOffsetSigmaPx", "disparitySlopePx",

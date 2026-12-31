@@ -152,6 +152,20 @@ class Eskf {
     // on the next one. VO motions: rejected this many times in a row, the
     // filter recovers (UpdateRelativePose).
     int relocalize_after_rejections = 5;
+    // VO motions, rejected over and over: is the filter's speed wrong, or do
+    // the cameras follow something that moves, such as another robot? A wrong
+    // speed leaves VO's rotation equal to the gyro's (to within this per
+    // motion, rad), and stays wrong by the same amount: to within
+    // recovery_speed (m/s) plus what the IMU may add, recovery_accel (m/s^2).
+    // Only such motions count. If they differ from the filter's speed by more
+    // than the IMU can have added since VO last agreed, it takes four times as
+    // many: a robot passing by is out of view by then. After ten times as many
+    // rejections of any kind it recovers whatever they look like. Off: any
+    // relocalize_after_rejections in a row.
+    bool recovery_check = true;
+    double recovery_rotation = 0.01;
+    double recovery_speed = 0.5;
+    double recovery_accel = 1.0;
     // Stationary updates (UpdateStationary): velocity and turn rate held at
     // zero with these 1-sigma values
     double stationary_velocity_sigma = 0.01;  // m/s
@@ -253,7 +267,8 @@ class Eskf {
   // lost track of its velocity, attitude or biases (it was coasting on the
   // IMU with nothing to correct them), and every later motion would be
   // rejected too. It recovers instead: velocity and position from this
-  // motion's translation, without the gate. Biases and attitude are kept:
+  // motion's translation, without the gate, unless the motions look like
+  // those of another robot (recovery_check). Biases and attitude are kept:
   // they do not drift while the filter coasts, only the velocity does.
   // Returns kRelocalized then.
   UpdateResult UpdateRelativePose(const Pose& motion, const Mat6& cov);
@@ -315,7 +330,16 @@ class Eskf {
   bool localized_ = false;
   int rejections_ = 0;
   double last_nis_ = 0.0;
+  // Whether to believe the motion just rejected over the filter's own speed.
+  // `speed_error`: VO's minus the filter's, in the world (m/s);
+  // `rotation_error`: between VO's rotation and the gyro's (rad)
+  bool ShouldRecover(const Vec3& speed_error, double rotation_error);
   int relative_rejections_ = 0;
+  // Those of them that agree with each other, and the first of these
+  int consistent_rejections_ = 0;
+  Vec3 first_speed_error_ = Vec3::Zero();
+  int64_t first_rejected_ns_ = 0;
+  int64_t speed_known_ns_ = 0;  // when VO last agreed with the filter
   int64_t clone_timestamp_ns_ = 0;
   int64_t timestamp_ns_ = 0;
   ImuSample last_sample_;

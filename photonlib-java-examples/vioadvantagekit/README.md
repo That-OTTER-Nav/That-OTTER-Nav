@@ -9,7 +9,7 @@ Logs what That OTTER Nav's VIO says, and how it is doing, with [AdvantageKit](ht
 | `Vio` | Logs the inputs, and gives the usable poses to a pose estimator |
 | `Robot` | Sets up the logging. It has no drivetrain: its pose estimator stands still |
 
-Copy the first three into your robot project, and pass your drivetrain's `addVisionMeasurement` to `Vio`. Replace the ADIS16470 in `Robot` with your IMU; the [guide](../../docs/source/docs/vio/imu.md) has the units.
+Copy the first three into your robot project, and pass your drivetrain's `addVisionMeasurement` to `Vio`. Set `kCoprocessor` in `Robot` to the coprocessor's hostname if you renamed it. Replace the ADIS16470 in `Robot` with your IMU; the [guide](../../docs/source/docs/vio/imu.md) has the units.
 
 ## What is logged
 
@@ -25,7 +25,7 @@ Build PhotonLib and copy its vendor file here first ([how](../../docs/source/doc
 ./gradlew vioadvantagekit:simulateJava
 ```
 
-It runs the NetworkTables server, so enter this computer's address as the team number on the coprocessor. In simulation it sends no IMU readings: use cameras only, or [a recording](../../vio-jni/README.md#trying-it-without-hardware).
+It runs the NetworkTables server, so enter this computer's address as the team number on the coprocessor. If the coprocessor is a computer too, `kCoprocessor` is that computer's name. In simulation it sends no IMU readings: use cameras only, or [a recording](../../vio-jni/README.md#trying-it-without-hardware).
 
 To replay a log, set `AKIT_LOG_PATH` to its path and run the same command. The poses are then accepted or rejected again by the code as it is now, and go to `ReplayOutputs` in a new log ending in `_sim`.
 

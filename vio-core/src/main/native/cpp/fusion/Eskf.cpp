@@ -110,7 +110,7 @@ void Eskf::InitializeFromGravity(int64_t timestamp_ns, const Vec3& mean_accel,
 
 void Eskf::Initialize(int64_t timestamp_ns, const Pose& T_world_body,
                       const Vec3& velocity, const Mat6& pose_covariance) {
-  timestamp_ns_ = timestamp_ns;
+  timestamp_ns_ = speed_known_ns_ = timestamp_ns;
   R_ = ClosestRotation(T_world_body.linear());
   p_ = T_world_body.translation();
   v_ = velocity;
@@ -418,9 +418,12 @@ UpdateResult Eskf::UpdateRelativePose(const Pose& motion, const Mat6& cov) {
   }
   UpdateResult result = Update<6>(r, H, cov, kChi2Gate6);
   if (result != UpdateResult::kRejected) {
-    relative_rejections_ = 0;
-  } else if (++relative_rejections_ >= options_.relocalize_after_rejections &&
-             timestamp_ns_ > clone_timestamp_ns_) {
+    relative_rejections_ = consistent_rejections_ = 0;
+    speed_known_ns_ = timestamp_ns_;
+  } else if (timestamp_ns_ > clone_timestamp_ns_ &&
+             ShouldRecover(R_clone_ * (motion.translation() - zt) /
+                               ((timestamp_ns_ - clone_timestamp_ns_) * 1e-9),
+                           r.head<3>().norm())) {
     // A wrong camera time offset looks just like this: every motion disagrees
     // with the IMU. Take it as unknown again and learn it anew.
     if (options_.time_offset_sigma > 0.0) {
@@ -450,15 +453,44 @@ UpdateResult Eskf::UpdateRelativePose(const Pose& motion, const Mat6& cov) {
     P_.block<kN, 3>(0, P) = P_.block<kN, 3>(0, PC);
     P_.block<3, 3>(P, P) +=
         R_clone_ * cov.bottomRightCorner<3, 3>() * R_clone_.transpose();
-    relative_rejections_ = 0;
+    relative_rejections_ = consistent_rejections_ = 0;
+    speed_known_ns_ = timestamp_ns_;
     result = UpdateResult::kRelocalized;
   }
   ClonePose();
   return result;
 }
 
+bool Eskf::ShouldRecover(const Vec3& speed_error, double rotation_error) {
+  const int needed = options_.relocalize_after_rejections;
+  ++relative_rejections_;
+  if (!options_.recovery_check) return relative_rejections_ >= needed;
+  // Whatever it is, coasting for good is worse
+  if (relative_rejections_ >= 10 * needed) return true;
+  if (rotation_error > options_.recovery_rotation) {
+    consistent_rejections_ = 0;
+    return false;
+  }
+  // As far as the IMU's own errors may have changed the speed since then
+  auto drift = [&](int64_t since_ns) {
+    return options_.recovery_speed +
+           options_.recovery_accel * (timestamp_ns_ - since_ns) * 1e-9;
+  };
+  if (consistent_rejections_ > 0 &&
+      (speed_error - first_speed_error_).norm() > drift(first_rejected_ns_)) {
+    consistent_rejections_ = 0;
+  }
+  if (consistent_rejections_++ == 0) {
+    first_speed_error_ = speed_error;
+    first_rejected_ns_ = timestamp_ns_;
+  }
+  const bool plausible = speed_error.norm() < drift(speed_known_ns_);
+  return consistent_rejections_ >= (plausible ? needed : 4 * needed);
+}
+
 UpdateResult Eskf::UpdateStationary(const Vec3& mean_gyro) {
   // r = [0 - v; 0 - (mean_gyro - bg)]
+  speed_known_ns_ = timestamp_ns_;
   Eigen::Matrix<double, 6, 1> r;
   r.head<3>() = -v_;
   r.tail<3>() = -(mean_gyro - bg_);

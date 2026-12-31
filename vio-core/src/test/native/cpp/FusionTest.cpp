@@ -696,7 +696,7 @@ TEST(EskfTest, DegradesGracefullyWhenTagsAreOccluded) {
   EXPECT_LT(worst_after, 0.15);  // and recovers
 }
 
-// The filter believes it is moving at 2 m/s, confidently, while VO says it is
+// The filter believes it is moving at 0.6 m/s, confidently, while VO says it is
 // still. Each VO motion fails the gate; after relocalize_after_rejections of
 // them the filter recovers its velocity from VO and accepts motions again.
 // (It used to keep rejecting them for good, coasting on the IMU: EuRoC
@@ -704,7 +704,7 @@ TEST(EskfTest, DegradesGracefullyWhenTagsAreOccluded) {
 TEST(EskfTest, RecoversWhenVoKeepsFailingTheGate) {
   Eskf::Options o;
   Eskf eskf(o);
-  eskf.Initialize(0, Pose::Identity(), Vec3(2.0, 0.0, 0.0),
+  eskf.Initialize(0, Pose::Identity(), Vec3(0.6, 0.0, 0.0),
                   Mat6::Identity() * 1e-6);
   const Mat6 vo_cov = Diag6(1e-3, 2e-3);
   std::vector<UpdateResult> results;
@@ -726,9 +726,72 @@ TEST(EskfTest, RecoversWhenVoKeepsFailingTheGate) {
     EXPECT_EQ(results[i], UpdateResult::kApplied) << "frame " << i + 1;
   }
   EXPECT_LT(eskf.velocity().norm(), 0.02);
-  // The position kept what the bad velocity had already done (0.5 s at
-  // 2 m/s) but stopped growing
-  EXPECT_LT(eskf.pose().translation().norm(), 1.2);
+  // The position kept what the bad velocity had already done (0.25 s at
+  // 0.6 m/s) but stopped growing
+  EXPECT_LT(eskf.pose().translation().norm(), 0.25);
+}
+
+// VO motions of a robot at rest that sees something else move by: `seen(i)`
+// is what VO makes of frame i. Returns the filter afterwards, and counts the
+// recoveries.
+Eskf WatchPassingRobot(int frames, const std::function<Pose(int)>& seen,
+                       int* recoveries, const Eskf::Options& o = {}) {
+  Eskf eskf(o);
+  eskf.Initialize(0, Pose::Identity(), Vec3::Zero(), Mat6::Identity() * 1e-6);
+  const Mat6 vo_cov = Diag6(1e-3, 2e-3);
+  *recoveries = 0;
+  int64_t t = 0;
+  for (int frame = -20; frame < frames; ++frame) {
+    for (int i = 0; i < 10; ++i) {  // 200 Hz IMU, 20 Hz frames
+      t += 5'000'000;
+      eskf.Propagate(StillSample(t, Mat3::Identity(), Vec3::Zero()));
+    }
+    eskf.PropagateTo(t);
+    const Pose motion = frame < 0 ? Pose::Identity() : seen(frame);
+    if (eskf.UpdateRelativePose(motion, vo_cov) == UpdateResult::kRelocalized) {
+      ++*recoveries;
+    }
+  }
+  return eskf;
+}
+
+// Another robot fills the view: first turning, then driving straight on at
+// 2 m/s. Neither may become this robot's speed.
+TEST(EskfTest, DoesNotFollowAnotherRobot) {
+  const auto turning = [](int i) {
+    Pose m = Pose::Identity();
+    m.linear() = ExpSO3(Vec3(0.0, 0.0, 0.03));
+    m.translation() = Vec3(0.1, 0.0, 0.0) * std::cos(0.2 * i);
+    return m;
+  };
+  const auto braking = [](int i) {
+    Pose m = Pose::Identity();
+    m.translation() = Vec3(0.0, 0.15 - 0.02 * i, 0.0);  // 8 m/s^2
+    return m;
+  };
+  const auto straight = [](int) {
+    Pose m = Pose::Identity();
+    m.translation() = Vec3(0.1, 0.0, 0.0);
+    return m;
+  };
+  int recoveries = 0;
+  for (const auto& seen :
+       std::vector<std::function<Pose(int)>>{turning, braking, straight}) {
+    const Eskf eskf = WatchPassingRobot(12, seen, &recoveries);
+    EXPECT_EQ(recoveries, 0);
+    // Braking, it is nearly still for a frame, which passes the gate
+    EXPECT_LT(eskf.velocity().norm(), 0.1);
+    EXPECT_LT(eskf.pose().translation().norm(), 0.05);
+  }
+  // What it did before
+  Eskf::Options old;
+  old.recovery_check = false;
+  WatchPassingRobot(12, straight, &recoveries, old);
+  EXPECT_GE(recoveries, 1);
+  // Not forever: in the end the cameras are right
+  const Eskf eskf = WatchPassingRobot(30, straight, &recoveries);
+  EXPECT_EQ(recoveries, 1);
+  EXPECT_NEAR(eskf.velocity().x(), 2.0, 0.1);
 }
 
 // The readings stop while the robot turns, and so does the robot. VO sees it
@@ -780,7 +843,7 @@ TEST(EskfTest, RecoveryKeepsAttitudeAndBiases) {
   glitch.linear() = ExpSO3(Vec3(0.0, 0.0, 0.1745));
   int recoveries = 0;
   int64_t t = 0;
-  for (int frame = 1; frame <= 20; ++frame) {
+  for (int frame = 1; frame <= 60; ++frame) {
     for (int i = 0; i < 10; ++i) {
       t += 5'000'000;
       eskf.Propagate(StillSample(t, Mat3::Identity(), Vec3::Zero()));

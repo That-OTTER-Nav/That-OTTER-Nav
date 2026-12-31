@@ -306,8 +306,7 @@ LiveVio::LiveVio(const std::string& config_json)
   m.options.xfeat_places = j.value("xfeat_places", false);
   m.options.xfeat_model = j.value("xfeat_model", "");
   m.options.background.on = j.value("background", true);
-  m.options.background.cpus =
-      j.value("background_cpus", std::vector<int>{});
+  m.options.background.cpus = j.value("background_cpus", std::vector<int>{});
   if (j.contains("disparity") && !j.at("disparity").is_null()) {
     const wpi::json& d = j.at("disparity");
     VoConfig& vo = m.options.vo;
@@ -506,6 +505,8 @@ std::string LiveVio::Process(int64_t stamp_ns, const cv::Mat& left,
       std::vector<double>{p.x(), p.y(), p.z(), q.w(), q.x(), q.y(), q.z()};
   out["stdDevs"] =
       std::vector<double>(flat.std_devs.begin(), flat.std_devs.end());
+  out["stdDevs3d"] =
+      std::vector<double>(flat.std_devs_3d.begin(), flat.std_devs_3d.end());
   out["velocity"] = List(velocity);
   out["features"] = e.vo.features;
   out["withDepth"] = e.vo.with_depth;
@@ -658,24 +659,23 @@ std::string LiveRigCalibration::Solve() const {
     }
     // Sigmas have no sign, and each optical axis lies along a WPILib one
     const Mat3 axes = CameraFromOptical().cwiseAbs();
-    out["stereo"] = {{"leftFromRight", m},
-                     {"rmsPixels", s->rms_px},
-                     {"views", s->views},
-                     {"positionSigma", List(axes * s->position_sigma)},
-                     {"rotationSigmaDeg",
-                      List(axes * s->rotation_sigma * kDeg)}};
+    out["stereo"] = {
+        {"leftFromRight", m},
+        {"rmsPixels", s->rms_px},
+        {"views", s->views},
+        {"positionSigma", List(axes * s->position_sigma)},
+        {"rotationSigmaDeg", List(axes * s->rotation_sigma * kDeg)}};
   }
   if (const auto i = impl_->calibrator.SolveImu()) {
     const Eigen::Quaterniond q(
         Mat3(i->T_imu_left.linear() * CameraFromOptical().transpose()));
-    out["imu"] = {
-        {"position", List(i->T_imu_left.translation())},
-        {"rotation", std::vector<double>{q.w(), q.x(), q.y(), q.z()}},
-        {"positionSigma", List(i->position_sigma)},
-        {"rotationSigmaDeg", List(i->rotation_sigma * kDeg)},
-        {"timeOffsetMs", i->time_offset_s * 1e3},
-        {"timeOffsetSigmaMs", i->time_offset_sigma_s * 1e3},
-        {"views", i->views}};
+    out["imu"] = {{"position", List(i->T_imu_left.translation())},
+                  {"rotation", std::vector<double>{q.w(), q.x(), q.y(), q.z()}},
+                  {"positionSigma", List(i->position_sigma)},
+                  {"rotationSigmaDeg", List(i->rotation_sigma * kDeg)},
+                  {"timeOffsetMs", i->time_offset_s * 1e3},
+                  {"timeOffsetSigmaMs", i->time_offset_sigma_s * 1e3},
+                  {"views", i->views}};
   }
   return out.dump();
 }

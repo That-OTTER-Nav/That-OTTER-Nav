@@ -42,6 +42,7 @@ import java.util.function.LongSupplier;
  * </pre>
  */
 public class ImuTopic implements ImuInput {
+    // Not in a coprocessor's own table: the robot sends its IMU's readings once, for all of them
     public static final String DEFAULT_NAME = "/photonvision/vio/imu";
     static final int SAMPLE_BYTES = 44;
     static final int VERSION = 1;

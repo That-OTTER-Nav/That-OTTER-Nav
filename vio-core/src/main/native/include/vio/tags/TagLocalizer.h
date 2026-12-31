@@ -120,7 +120,8 @@ class TagLocalizer {
     // 1-sigma yaw (about the field's vertical) the corners give, with a
     // measurement (rad)
     double yaw_sigma = 0.0;
-    std::string rejected;  // why no measurement, when known > 0
+    double sigma_px = 0.0;  // the corner noise taken for its covariance
+    std::string rejected;   // why no measurement, when known > 0
   };
 
   // The body's field pose from the tags in one image (camera = this
@@ -136,11 +137,26 @@ class TagLocalizer {
       int64_t timestamp_ns, const std::vector<TagDetection>& detections,
       const Mat3& R_world_body) const;
 
+  // What the corners say about a pose already known roughly: the pose that
+  // explains them best, by their slope at T_world_body. Far tags barely fix
+  // the rotation, so a pose found from them alone, as Localize does, lands
+  // meters away, mostly to one side, and averaging many keeps that error. A
+  // filter that takes this one instead weighs the corners against all it
+  // knows, its tilt first. Nothing when a tag would be behind the camera.
+  std::optional<PoseMeasurement> LocalizeNear(
+      int64_t timestamp_ns, const std::vector<TagDetection>& detections,
+      const Pose& T_world_body, double sigma_px) const;
+
   // The four corners of a tag in the field frame, detector order
   std::array<Vec3, 4> Corners(int id) const;
   const std::map<int, Pose>& tags() const { return tags_; }
 
  private:
+  // The least-squares step (right perturbation) from T_wb towards what the
+  // corners show, and its covariance. False when they don't fix the pose.
+  bool Solve(const Pose& T_wb, const std::vector<Vec3>& world,
+             const std::vector<cv::Point2d>& obs, const std::vector<int>& ids,
+             double sigma_px, Vec6* step, Mat6* cov) const;
   std::vector<cv::Point2d> Normalize(const std::vector<cv::Point2d>& px) const;
   // Field corners and pixels of the tags in the layout; returns their ids
   View Describe(const Pose& T_world_cam,

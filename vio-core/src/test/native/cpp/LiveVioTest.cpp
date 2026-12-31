@@ -283,6 +283,10 @@ TEST(LiveVioTest, APoseFromRobotCodePlacesItOnTheField) {
       const auto sigma = j.at("stdDevs").get<std::vector<double>>();
       EXPECT_GT(sigma[0], 0.015);
       EXPECT_LT(sigma[0], 0.08);
+      const auto all = j.at("stdDevs3d").get<std::vector<double>>();
+      ASSERT_EQ(all.size(), 6u);
+      EXPECT_EQ(all[0], sigma[0]);
+      EXPECT_EQ(all[5], sigma[2]);
     }
   }
 }
@@ -290,8 +294,7 @@ TEST(LiveVioTest, APoseFromRobotCodePlacesItOnTheField) {
 TEST(LiveVioTest, StartsOverWhenTheImuWasGone) {
   Drive d("vio");
   auto error = [&](const wpi::json& j) {
-    return (PoseOf(j).translation() -
-            d.robot.path.At(d.Time()).translation())
+    return (PoseOf(j).translation() - d.robot.path.At(d.Time()).translation())
         .norm();
   };
   d.Run(10);
@@ -451,8 +454,7 @@ TEST(LiveVioTest, LearnsWhatTheCalibrationIsOffByAndStartsFromIt) {
   const wpi::json shrunk = run(config, 240);
   const double error = shrunk.at("disparityOffsetPx").get<double>() - 0.5;
   EXPECT_LT(std::abs(error), 0.25);
-  EXPECT_LT(std::abs(error),
-            shrunk.at("disparityOffsetSigmaPx").get<double>());
+  EXPECT_LT(std::abs(error), shrunk.at("disparityOffsetSigmaPx").get<double>());
 }
 
 // Learned standing still, then used by one that starts while it drives

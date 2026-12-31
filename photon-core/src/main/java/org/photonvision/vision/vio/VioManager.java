@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.wpi.first.apriltag.AprilTagDetection;
 import edu.wpi.first.math.geometry.Quaternion;
 import edu.wpi.first.math.geometry.Rotation3d;
+import edu.wpi.first.networktables.NetworkTable;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Path;
@@ -42,6 +43,7 @@ import org.opencv.imgproc.Imgproc;
 import org.photonvision.common.LoadJNI;
 import org.photonvision.common.LoadJNI.JNITypes;
 import org.photonvision.common.configuration.ConfigManager;
+import org.photonvision.common.configuration.NetworkConfig;
 import org.photonvision.common.dataflow.DataChangeService;
 import org.photonvision.common.dataflow.events.OutgoingUIEvent;
 import org.photonvision.common.dataflow.networktables.NetworkTablesManager;
@@ -152,6 +154,7 @@ public class VioManager {
     private ImuInput imuInput;
     private FieldPoseTopic fieldPoses;
     private FieldPose fieldPose; // for the next pair
+    private NetworkTable feed; // where the next three publish to, and fieldPoses listens
     private VioPublisher publisher;
     private VioDiagnostics diagnostics; // since there is a publisher
     private volatile VioLog log; // while running or calibrating
@@ -757,16 +760,15 @@ public class VioManager {
         leftCamera = s.leftCamera;
         rightCamera = s.rightCamera;
         var nt = NetworkTablesManager.getInstance();
-        if (next == Activity.RUNNING && publisher == null) {
-            var table = nt.kRootTable.getSubTable("vio");
-            publisher = new VioPublisher(table);
-            diagnostics = new VioDiagnostics(table);
-        }
-        if (next == Activity.RUNNING && log == null) {
-            log = new VioLog(logFolder, nt.kRootTable.getSubTable("vio"));
-        }
         if (next == Activity.RUNNING) {
-            fieldPoses = new FieldPoseTopic(nt.kRootTable.getSubTable("vio"), VioManager::timeSyncOffset);
+            if (publisher != null && hostnameChanged()) closeFeed();
+            if (publisher == null) {
+                feed = feed();
+                publisher = new VioPublisher(feed);
+                diagnostics = new VioDiagnostics(feed);
+            }
+            if (log == null) log = new VioLog(logFolder, feed);
+            fieldPoses = new FieldPoseTopic(feed, VioManager::timeSyncOffset);
         }
         if (publisher != null) {
             publisher.notOnField();
@@ -791,6 +793,29 @@ public class VioManager {
             log = null;
             ended.close();
         }
+    }
+
+    /** This device's table: each coprocessor that runs VIO has its own, named after its hostname. */
+    static NetworkTable feed() {
+        var vio = NetworkTablesManager.getInstance().kRootTable.getSubTable("vio");
+        var hostname = NetworkTablesManager.getHostname();
+        // Nameless, it would look like none of them
+        boolean named = hostname != null && !hostname.isBlank();
+        return vio.getSubTable(named ? hostname : new NetworkConfig().hostname);
+    }
+
+    private boolean hostnameChanged() {
+        return !feed().getPath().equals(feed.getPath());
+    }
+
+    private void closeFeed() {
+        publisher.status("off");
+        publisher.close();
+        publisher = null;
+        diagnostics.close();
+        diagnostics = null;
+        if (log != null) log.close();
+        log = null;
     }
 
     /** Saves what the estimator learned about the stereo calibration, if that is still in use. */
@@ -1032,6 +1057,12 @@ public class VioManager {
 
     private void publishStatusIfActive() {
         if (activity == Activity.OFF) return;
+        synchronized (lock) {
+            if (activity == Activity.RUNNING && hostnameChanged()) {
+                logger.info("The hostname changed: VIO starts over under " + feed().getPath());
+                setActivity(Activity.RUNNING);
+            }
+        }
         publishStatus();
         var l = log;
         if (l != null) l.rotate();

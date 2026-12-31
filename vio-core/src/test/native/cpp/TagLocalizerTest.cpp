@@ -31,6 +31,8 @@
 #include <opencv2/imgproc.hpp>
 #include <opencv2/objdetect/aruco_dictionary.hpp>
 
+#include "vio/Frames.h"
+
 using namespace vio;
 
 namespace {
@@ -175,6 +177,74 @@ TEST(TagLocalizerTest, CovarianceMatchesCornerNoise) {
   ASSERT_GT(n, 390);
   EXPECT_GT(nees / n, 4.5);
   EXPECT_LT(nees / n, 8.0);
+}
+
+// Two tags 13 m away on one wall, as at the start of a match. Poses found from
+// their corners alone land meters off, mostly turned to one side. Solved near
+// the filter's pose, with its tilt, they do not lean to either side.
+TEST(TagLocalizerTest, FarTagsSolvedNearTheFilterDoNotLeanToOneSide) {
+  const EurocSensor cam = Camera("radial-tangential");
+  TagLocalizer loc(
+      {{1, WallTag(13.0, -0.3, 1.4)}, {2, WallTag(13.0, 0.3, 1.4)}}, kSize, cam,
+      CornerNoiseOnly());
+  const Pose T_wc = CameraAt(Vec3(0.0, 1.0, 0.5), 6.0);
+  const Pose truth = T_wc * cam.T_BS.inverse();
+  const auto clean = Project(loc, T_wc, cam, {1, 2});
+  Mat6 prior = Mat6::Zero();  // as gravity and a first fix give it
+  prior.diagonal() << 1e-4, 1e-4, 0.03, 1.0, 1.0, 0.01;
+  // The tilt is about the world's axes
+  prior.topLeftCorner<3, 3>() =
+      truth.linear().transpose() * prior.topLeftCorner<3, 3>() * truth.linear();
+  cv::RNG rng(3);
+  double free_sum = 0.0, near_sum = 0.0, nees = 0.0;
+  int n = 0;
+  for (int k = 0; k < 400; ++k) {
+    auto dets = clean;
+    for (auto& d : dets) {
+      for (auto& c : d.corners) {
+        c.x += rng.gaussian(0.3);
+        c.y += rng.gaussian(0.3);
+      }
+    }
+    const auto r = loc.Localize(5, dets);
+    if (!r.measurement) continue;
+    const auto m = loc.LocalizeNear(5, dets, truth, 0.3);
+    ASSERT_TRUE(m);
+    const Vec6 e = LogSE3(truth.inverse() * m->T_world_body);
+    // What a filter at the true pose makes of it
+    const Mat6 K = prior * (prior + m->covariance).inverse();
+    const Pose fused = truth * ExpSE3(K * e);
+    const auto off = [&](const Pose& T) {
+      return Yaw(truth.linear().transpose() * T.linear());
+    };
+    free_sum += off(r.measurement->T_world_body);
+    near_sum += off(fused);
+    nees += e.dot(m->covariance.ldlt().solve(e));
+    ++n;
+  }
+  ASSERT_GT(n, 300);
+  EXPECT_LT(std::abs(near_sum / n), 0.01);
+  EXPECT_GT(std::abs(free_sum / n), 3.0 * std::abs(near_sum / n));
+  EXPECT_NEAR(nees / n, 6.0, 1.0);
+}
+
+TEST(TagLocalizerTest, SolvedNearIsNothingBehindTheCamera) {
+  const EurocSensor cam = Camera("radial-tangential");
+  TagLocalizer loc(Wall(), kSize, cam);
+  const Pose T_wc = CameraAt(Vec3(0.2, 0.1, 1.1), 8.0);
+  const auto dets = Project(loc, T_wc, cam, {1, 2, 3});
+  const Pose away = CameraAt(Vec3(0.2, 0.1, 1.1), 188.0);
+  EXPECT_FALSE(loc.LocalizeNear(5, dets, away * cam.T_BS.inverse(), 0.5));
+  // From half a meter off, a few rounds end where the corners say
+  const Pose truth = T_wc * cam.T_BS.inverse();
+  Pose T = truth;
+  T.translation() += Vec3(0.3, -0.3, 0.2);
+  for (int i = 0; i < 5; ++i) {
+    const auto m = loc.LocalizeNear(5, dets, T, 0.5);
+    ASSERT_TRUE(m);
+    T = m->T_world_body;
+  }
+  ExpectPose(T, truth, 1e-4, 1e-4);
 }
 
 TEST(TagLocalizerTest, SingleTagUsesTheRightSquareFrame) {
@@ -372,8 +442,8 @@ TEST(NapaDetectorTest, ReadsPartOfALargerImageAndManyTags) {
   for (int id = 0; id < 100; ++id) {
     cv::Mat marker;
     dict.generateImageMarker(id, 40, marker, 1);
-    marker.copyTo(img(cv::Rect(15 + 64 * (id % 10), 15 + 64 * (id / 10), 40,
-                               40)));
+    marker.copyTo(
+        img(cv::Rect(15 + 64 * (id % 10), 15 + 64 * (id / 10), 40, 40)));
   }
   NapaDetector napa("tag36h11");
   std::vector<bool> seen(100, false);

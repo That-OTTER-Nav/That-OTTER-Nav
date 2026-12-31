@@ -87,16 +87,21 @@ static void Trim(std::deque<T>& values) {
 
 namespace photon {
 
-PhotonVio::PhotonVio(nt::NetworkTableInstance instance,
+PhotonVio::PhotonVio(std::string_view hostname,
+                     nt::NetworkTableInstance instance,
                      std::string_view imuTopic)
     : m_instance(instance),
       m_imuPublisher(instance.GetRawTopic(imuTopic).Publish(
           "raw", {.sendAll = true, .keepDuplicates = true})) {
-  auto table = instance.GetTable("photonvision")->GetSubTable("vio");
+  auto table = instance.GetTable("photonvision")
+                   ->GetSubTable("vio")
+                   ->GetSubTable(hostname);
   m_poseSubscriber =
       table->GetStructTopic<frc::Pose3d>("pose").Subscribe({}, EVERY_VALUE);
   m_stdDevsSubscriber =
       table->GetDoubleArrayTopic("stdDevs").Subscribe({}, EVERY_VALUE);
+  m_stdDevs3dSubscriber =
+      table->GetDoubleArrayTopic("stdDevs3d").Subscribe({}, EVERY_VALUE);
   m_velocitySubscriber = table->GetStructTopic<frc::Translation3d>("velocity")
                              .Subscribe({}, EVERY_VALUE);
   m_onFieldSubscriber =
@@ -175,6 +180,7 @@ std::vector<VioEstimate> PhotonVio::GetAllUnreadEstimates() {
   // The pose is sent after the values that belong to it, so read it before them
   const auto poses = m_poseSubscriber.ReadQueue();
   AddAll(m_stdDevs, m_stdDevsSubscriber.ReadQueue());
+  AddAll(m_stdDevs3d, m_stdDevs3dSubscriber.ReadQueue());
   AddAll(m_velocities, m_velocitySubscriber.ReadQueue());
   AddAll(m_onFields, m_onFieldSubscriber.ReadQueue());
 
@@ -182,15 +188,18 @@ std::vector<VioEstimate> PhotonVio::GetAllUnreadEstimates() {
   out.reserve(poses.size());
   for (const auto& pose : poses) {
     const auto s = Take(m_stdDevs, pose.time);
+    const auto all = Take(m_stdDevs3d, pose.time);
     const auto v = Take(m_velocities, pose.time);
     const auto onField = Take(m_onFields, pose.time);
-    if (!s || s->size() != 3 || !v) {
+    if (!s || s->size() != 3 || !all || all->size() != 6 || !v) {
       continue;
     }
     out.push_back(
         {.estimatedPose = pose.value,
          .timestamp = units::microsecond_t{static_cast<double>(pose.time)},
          .stdDevs = {(*s)[0], (*s)[1], (*s)[2]},
+         .stdDevs3d = {(*all)[0], (*all)[1], (*all)[2], (*all)[3], (*all)[4],
+                       (*all)[5]},
          // Sent as a translation, meaning meters per second
          .velocity = {units::meters_per_second_t{v->X().value()},
                       units::meters_per_second_t{v->Y().value()},
@@ -198,6 +207,7 @@ std::vector<VioEstimate> PhotonVio::GetAllUnreadEstimates() {
          .onField = onField.value_or(false)});
   }
   Trim(m_stdDevs);
+  Trim(m_stdDevs3d);
   Trim(m_velocities);
   Trim(m_onFields);
   return out;

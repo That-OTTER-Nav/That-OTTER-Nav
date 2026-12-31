@@ -69,16 +69,17 @@ class VioTest {
     void aReplayGetsWhatTheRobotGot() {
         var nt = NetworkTableInstance.create();
         PubSubOption[] all = {PubSubOption.sendAll(true), PubSubOption.keepDuplicates(true)};
-        var table = nt.getTable("/photonvision/vio");
+        var table = nt.getTable("/photonvision/vio/rear");
         try (var pose = table.getStructTopic("pose", Pose3d.struct).publish(all);
                 var stdDevs = table.getDoubleArrayTopic("stdDevs").publish(all);
+                var stdDevs3d = table.getDoubleArrayTopic("stdDevs3d").publish(all);
                 var velocity = table.getStructTopic("velocity", Translation3d.struct).publish(all);
                 var onField = table.getBooleanTopic("onField").publish(all);
                 var status = table.getStringTopic("status").publish();
                 var features = table.getIntegerTopic("diagnostics/features").publish();
                 var gyroBias = table.getDoubleArrayTopic("diagnostics/gyroBias").publish();
                 var warnings = table.getStringArrayTopic("diagnostics/warnings").publish()) {
-            var io = new VioIOPhotonVio(nt);
+            var io = new VioIOPhotonVio(nt, "rear");
             var inputs = new VioIOInputsAutoLogged();
             io.updateInputs(inputs);
             assertFalse(inputs.connected);
@@ -89,6 +90,7 @@ class VioTest {
             warnings.set(new String[] {"careful"});
             for (int i = 1; i <= 2; i++) {
                 stdDevs.set(new double[] {0.1, 0.2, 0.03}, i * 1_000_000);
+                stdDevs3d.set(new double[] {0.1, 0.2, 0.3, 0.01, 0.01, 0.03}, i * 1_000_000);
                 velocity.set(new Translation3d(i, 0, 0), i * 1_000_000);
                 onField.set(true, i * 1_000_000);
                 pose.set(new Pose3d(i, 2, 0, new Rotation3d()), i * 1_000_000);

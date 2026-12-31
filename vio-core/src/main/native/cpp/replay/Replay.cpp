@@ -31,6 +31,7 @@
 
 #include "vio/Estimator.h"
 #include "vio/fusion/Fusion.h"
+#include "vio/fusion/VisionMeasurement.h"
 #include "vio/imu/Imu.h"
 
 namespace vio {
@@ -203,6 +204,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
   estimator_options.tracking_width = options.tracking_width;
   estimator_options.background = options.background;
   estimator_options.tag_gyro_yaw_deg = options.tag_gyro_yaw_deg;
+  estimator_options.tag_rounds = options.tag_rounds;
   if (vio) {
     if (imu.empty()) throw std::runtime_error("mode b needs imu0 data");
     estimator_options.mode = EstimatorOptions::Mode::kVio;
@@ -220,6 +222,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
     imu_options.field_correlation_s = fo.field_correlation_s;
     imu_options.field_soft_gate = fo.field_soft_gate;
     imu_options.consistent_relocalize = fo.consistent_relocalize;
+    imu_options.recovery_check = fo.recovery_check;
     imu_options.relocalize_after_rejections = fo.relocalize_after_rejections;
     imu_options.time_offset_sigma = fo.time_offset_sigma;
     imu_options.time_offset_initial = fo.time_offset_initial;
@@ -299,7 +302,7 @@ ReplayResult RunReplay(const EurocDataset& dataset,
         << "t_s,pnp_failed,result,nis,vo_step_m,speed,gt_speed,pos_err_m,"
            "bg_x,bg_y,bg_z,ba_x,ba_y,ba_z,tracked,with_depth,inliers,features,"
            "flow_px,time_offset_ms,time_offset_sigma_ms,tilt_sigma_deg,at_"
-           "rest\n";
+           "rest,placed,sigma_x_m,sigma_y_m,sigma_yaw_rad\n";
   }
   const int64_t delay_ns =
       static_cast<int64_t>(std::llround(options.camera_delay_ms * 1e6));
@@ -384,7 +387,12 @@ ReplayResult RunReplay(const EurocDataset& dataset,
               << ',' << r.features << ',' << r.median_flow_px << ','
               << a.time_offset_s * 1e3 << ',' << a.time_offset_sigma_s * 1e3
               << ',' << e.tilt_sigma * 180.0 / std::numbers::pi << ','
-              << e.at_rest << '\n';
+              << e.at_rest << ',' << e.placed;
+        // As the server publishes them (LiveVio)
+        const VisionMeasurement flat = ToVisionMeasurement(
+            f.timestamp_ns * 1e-9, e.T_world_body, e.covariance);
+        for (const double sigma : flat.std_devs) trace << ',' << sigma;
+        trace << '\n';
       }
     }
     if (e.tags) {

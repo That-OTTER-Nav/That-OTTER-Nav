@@ -91,8 +91,10 @@ public class VioNetworkTest {
         }
         robot = NetworkTableInstance.create();
         robot.startServer("", "127.0.0.1", 0, port);
-        table = robot.getTable("/photonvision/vio");
-        vio = new PhotonVio(robot, PhotonVio.kDefaultImuTopic); // Answers the time synchronization too
+        table = robot.getTable(VioManager.feed().getPath());
+        assertEquals("/photonvision/vio/" + NetworkTablesManager.getHostname(), table.getPath());
+        // Answers the time synchronization too
+        vio = new PhotonVio(robot, NetworkTablesManager.getHostname());
         var nt = NetworkTablesManager.getInstance().getNTInst();
         nt.stopLocal(); // Another test may have left it so, and then nothing connects
         nt.startClient4("photonvision");
@@ -365,6 +367,33 @@ public class VioNetworkTest {
     }
 
     @Test
+    void aNewHostnameGetsAFeedOfItsOwn() throws Exception {
+        start(settings(), true);
+        driveUntil("estimates", true, () -> estimates.size() >= 5);
+        var network = ConfigManager.getInstance().getConfig().getNetworkConfig();
+        boolean managed = network.shouldManage;
+        var hostname = network.hostname;
+        try (var renamed = new PhotonVio(robot, "rear")) {
+            assertEquals(VioStatus.UNAVAILABLE, renamed.getStatus());
+            network.shouldManage = true;
+            network.hostname = "rear";
+            var received = new ArrayList<VioEstimate>();
+            driveUntil(
+                    "estimates under the new name",
+                    true,
+                    () -> {
+                        received.addAll(renamed.getAllUnreadEstimates());
+                        return received.size() >= 5;
+                    });
+            assertEquals(VioStatus.RUNNING, renamed.getStatus());
+            assertEquals(VioStatus.UNAVAILABLE, vio.getStatus());
+        } finally {
+            network.shouldManage = managed;
+            network.hostname = hostname;
+        }
+    }
+
+    @Test
     void theDeviceKeepsALog() throws Exception {
         int before = VioLog.files(logs).size();
         var s = settings();
@@ -377,14 +406,14 @@ public class VioNetworkTest {
         var files = VioLog.files(logs);
         assertEquals(before + 1, files.size());
         var log = read(files.get(files.size() - 1));
-        var pose = log.get("NT:/photonvision/vio/pose");
+        var pose = log.get("NT:" + table.getPath() + "/pose");
         assertEquals("struct:Pose3d", pose.type);
         assertTrue(pose.times.size() >= 20);
         assertTrue(log.containsKey("NT:/.schema/struct:Pose3d"), "nothing could read the poses");
         assertTrue(log.containsKey("NTConnection"));
         for (var name :
                 List.of("features", "computeMs", "latencyMs", "gyroBias", "warnings", "imuHz")) {
-            var d = log.get("NT:/photonvision/vio/diagnostics/" + name);
+            var d = log.get("NT:" + table.getPath() + "/diagnostics/" + name);
             assertTrue(d != null && !d.times.isEmpty(), name);
         }
         // The IMU as the estimator got it, on the images' clock

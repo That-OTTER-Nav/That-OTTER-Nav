@@ -24,16 +24,18 @@ class Server:
     """PhotonVision's side"""
 
     def __init__(self, nt: ntcore.NetworkTableInstance) -> None:
-        table = nt.getTable("/photonvision/vio")
+        table = nt.getTable("/photonvision/vio/thatotternav")
         every = ntcore.PubSubOptions(sendAll=True, keepDuplicates=True)
         self.pose = table.getStructTopic("pose", Pose3d).publish(every)
         self.stdDevs = table.getDoubleArrayTopic("stdDevs").publish(every)
+        self.stdDevs3d = table.getDoubleArrayTopic("stdDevs3d").publish(every)
         self.velocity = table.getStructTopic("velocity", Translation3d).publish(every)
         self.onField = table.getBooleanTopic("onField").publish(every)
         self.status = table.getStringTopic("status").publish()
 
     def sendRest(self, micros: int, x: float, onField: bool) -> None:
         self.stdDevs.set([0.1 * x, 0.2, 0.03], micros)
+        self.stdDevs3d.set([0.1 * x, 0.2, 0.3, 0.01, 0.05, 0.03], micros)
         self.velocity.set(Translation3d(x, 0, -1), micros)
         self.onField.set(onField, micros)
 
@@ -50,7 +52,7 @@ def nt():
 
 @pytest.fixture
 def vio(nt) -> PhotonVio:
-    return PhotonVio(nt)
+    return PhotonVio(instance=nt)
 
 
 @pytest.fixture
@@ -84,6 +86,8 @@ def test_putsEachEstimateTogether(vio, server) -> None:
         assert e.estimatedPose.translation() == Translation3d(i, 2, 0.5)
         assert e.estimatedPose.rotation().Z() == pytest.approx(1)
         assert e.stdDevs == pytest.approx((0.1 * i, 0.2, 0.03))
+        assert e.stdDevs3d == pytest.approx((0.1 * i, 0.2, 0.3, 0.01, 0.05, 0.03))
+        assert e.poseEstimator3dStdDevs() == pytest.approx((0.1 * i, 0.2, 0.3, 0.05))
         assert e.velocity == Translation3d(i, 0, -1)
         assert e.onField == (i != 2)
     assert vio.getAllUnreadEstimates() == []
@@ -106,6 +110,7 @@ def test_neverUsesValuesOfAnotherPose(vio, server) -> None:
     assert len(vio.getAllUnreadEstimates()) == 1
     # Not on the field unless said for this very pose
     server.stdDevs.set([1, 1, 1], 1_060_000)
+    server.stdDevs3d.set([1, 1, 1, 1, 1, 1], 1_060_000)
     server.velocity.set(Translation3d(), 1_060_000)
     server.sendPose(1_060_000, 3)
     got = vio.getAllUnreadEstimates()
@@ -139,8 +144,19 @@ def test_movesAWpilibPoseEstimator(vio, server) -> None:
     assert 0.01 < estimator.getEstimatedPosition().X() < 1
 
 
+def test_coprocessorsAreToldApartByHostname(nt, vio, server) -> None:
+    rear = PhotonVio("rear", nt)
+    server.status.set("running")
+    assert vio.getStatus() == VioStatus.kRunning
+    assert rear.getStatus() == VioStatus.kUnavailable
+    server.sendRest(1_000_000, 1, True)
+    server.sendPose(1_000_000, 1)
+    assert rear.getAllUnreadEstimates() == []
+    assert len(vio.getAllUnreadEstimates()) == 1
+
+
 def test_tellsVioWhereTheRobotIs(nt, vio) -> None:
-    table = nt.getTable("/photonvision/vio")
+    table = nt.getTable("/photonvision/vio/thatotternav")
     received = table.getDoubleArrayTopic("fieldPose").subscribe([])
     robot = Pose3d(1.5, -2.25, 0.125, Rotation3d(Quaternion(0.5, 0.5, -0.5, 0.5)))
     assert not vio.isFieldPoseApplied()

@@ -32,18 +32,21 @@ VisionMeasurement ToVisionMeasurement(double timestamp_s,
   const Mat3 R = T_field_body.linear();
   // Position: world = R * body perturbation
   const Mat3 Ptt = R * covariance.bottomRightCorner<3, 3>() * R.transpose();
-  // Yaw: a body rotation dtheta turns the field heading by (R dtheta).z
-  const Eigen::RowVector3d J = R.row(2);
-  const double yaw_var =
-      (J * covariance.topLeftCorner<3, 3>() * J.transpose())(0, 0);
+  // Rotation: about the field's vertical, a body rotation dtheta turns the
+  // heading by (R dtheta).z, and about the robot's directions without its tilt
+  const Mat3 J =
+      Eigen::AngleAxisd(-Yaw(R), Vec3::UnitZ()).toRotationMatrix() * R;
+  const Mat3 Prr = J * covariance.topLeftCorner<3, 3>() * J.transpose();
   VisionMeasurement m;
   m.timestamp_s = timestamp_s;
   m.pose = frc::Pose2d(units::meter_t{T_field_body.translation().x()},
                        units::meter_t{T_field_body.translation().y()},
                        units::radian_t{Yaw(R)});
-  m.std_devs = {std::sqrt(std::fmax(Ptt(0, 0), 0.0)),
-                std::sqrt(std::fmax(Ptt(1, 1), 0.0)),
-                std::sqrt(std::fmax(yaw_var, 0.0))};
+  for (int i = 0; i < 3; ++i) {
+    m.std_devs_3d[i] = std::sqrt(std::fmax(Ptt(i, i), 0.0));
+    m.std_devs_3d[3 + i] = std::sqrt(std::fmax(Prr(i, i), 0.0));
+  }
+  m.std_devs = {m.std_devs_3d[0], m.std_devs_3d[1], m.std_devs_3d[5]};
   return m;
 }
 

@@ -67,6 +67,7 @@ class PhotonVioTest {
     // PhotonVision's side
     private StructPublisher<Pose3d> pose;
     private DoubleArrayPublisher stdDevs;
+    private DoubleArrayPublisher stdDevs3d;
     private StructPublisher<Translation3d> velocity;
     private BooleanPublisher onField;
     private StringPublisher status;
@@ -79,12 +80,13 @@ class PhotonVioTest {
     @BeforeEach
     void start() {
         nt = NetworkTableInstance.create();
-        vio = new PhotonVio(nt, PhotonVio.kDefaultImuTopic);
-        var table = nt.getTable("/photonvision/vio");
+        vio = new PhotonVio(nt, PhotonVio.kDefaultHostname);
+        var table = nt.getTable("/photonvision/vio/thatotternav");
         var all = PubSubOption.sendAll(true);
         var same = PubSubOption.keepDuplicates(true);
         pose = table.getStructTopic("pose", Pose3d.struct).publish(all, same);
         stdDevs = table.getDoubleArrayTopic("stdDevs").publish(all, same);
+        stdDevs3d = table.getDoubleArrayTopic("stdDevs3d").publish(all, same);
         velocity = table.getStructTopic("velocity", Translation3d.struct).publish(all, same);
         onField = table.getBooleanTopic("onField").publish(all, same);
         status = table.getStringTopic("status").publish();
@@ -98,6 +100,7 @@ class PhotonVioTest {
 
     private void sendRest(long micros, double x, boolean isOnField) {
         stdDevs.set(new double[] {0.1 * x, 0.2, 0.03}, micros);
+        stdDevs3d.set(new double[] {0.1 * x, 0.2, 0.3, 0.01, 0.05, 0.03}, micros);
         velocity.set(new Translation3d(x, 0, -1), micros);
         onField.set(isOnField, micros);
     }
@@ -138,6 +141,10 @@ class PhotonVioTest {
             assertEquals(0.1 * i, e.stdDevs().get(0, 0), 1e-12);
             assertEquals(0.2, e.stdDevs().get(1, 0));
             assertEquals(0.03, e.stdDevs().get(2, 0));
+            assertEquals(0.3, e.stdDevs3d().get(2, 0));
+            assertEquals(0.05, e.stdDevs3d().get(4, 0));
+            assertEquals(0.1 * i, e.poseEstimator3dStdDevs().get(0, 0), 1e-12);
+            assertEquals(0.05, e.poseEstimator3dStdDevs().get(3, 0));
             assertEquals(new Translation3d(i, 0, -1), e.velocity());
             assertEquals(i != 2, e.onField());
         }
@@ -163,6 +170,7 @@ class PhotonVioTest {
         assertEquals(1, vio.getAllUnreadEstimates().size());
         // Not on the field unless said for this very pose
         stdDevs.set(new double[] {1, 1, 1}, 1_060_000);
+        stdDevs3d.set(new double[] {1, 1, 1, 1, 1, 1}, 1_060_000);
         velocity.set(new Translation3d(), 1_060_000);
         sendPose(1_060_000, 3);
         var got = vio.getAllUnreadEstimates();
@@ -203,8 +211,27 @@ class PhotonVioTest {
     }
 
     @Test
+    void coprocessorsAreToldApartByHostname() {
+        var rearTable = nt.getTable("/photonvision/vio/rear");
+        try (var rear = new PhotonVio(nt, "rear");
+                var rearStatus = rearTable.getStringTopic("status").publish()) {
+            status.set("running");
+            assertEquals(VioStatus.RUNNING, vio.getStatus());
+            assertEquals(VioStatus.UNAVAILABLE, rear.getStatus());
+            rearStatus.set("off");
+            assertEquals(VioStatus.RUNNING, vio.getStatus());
+            assertEquals(VioStatus.OFF, rear.getStatus());
+
+            sendRest(1_000_000, 1, true);
+            sendPose(1_000_000, 1);
+            assertEquals(0, rear.getAllUnreadEstimates().size());
+            assertEquals(1, vio.getAllUnreadEstimates().size());
+        }
+    }
+
+    @Test
     void tellsVioWhereTheRobotIs() {
-        var table = nt.getTable("/photonvision/vio");
+        var table = nt.getTable("/photonvision/vio/thatotternav");
         try (var received = table.getDoubleArrayTopic("fieldPose").subscribe(new double[0])) {
             var robot =
                     new Pose3d(1.5, -2.25, 0.125, new Rotation3d(new Quaternion(0.5, 0.5, -0.5, 0.5)));

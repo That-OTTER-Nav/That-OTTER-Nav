@@ -61,7 +61,14 @@ class VioLog implements AutoCloseable {
 
     // Not the raw IMU topic, whose bytes nothing displays
     private static final String[] TOPICS = {
-        "pose", "stdDevs", "velocity", "onField", "fieldPose", "status", VioDiagnostics.TABLE + "/"
+        "pose",
+        "stdDevs",
+        "stdDevs3d",
+        "velocity",
+        "onField",
+        "fieldPose",
+        "status",
+        VioDiagnostics.TABLE + "/"
     };
 
     private final Path root;
@@ -79,7 +86,7 @@ class VioLog implements AutoCloseable {
     /**
      * Starts a log. Failing to is not an error for the caller: VIO runs without.
      *
-     * @param vio the table of the results, /photonvision/vio
+     * @param vio the table of the results, {@link VioManager#feed}
      */
     VioLog(Path root, NetworkTable vio) {
         this(root, vio, MAX_FILE_BYTES, MAX_TOTAL_BYTES);

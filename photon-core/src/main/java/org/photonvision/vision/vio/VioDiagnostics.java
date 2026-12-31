@@ -31,8 +31,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * How VIO is doing, for logs and dashboards, under /photonvision/vio/diagnostics. Robot code does
- * not need any of it to use the pose. The topics are listed in vio-jni/README.md.
+ * How VIO is doing, for logs and dashboards, in the table of the results. Robot code does not need
+ * any of it to use the pose. The topics are listed in vio-jni/README.md.
  *
  * <p>What belongs to a frame has the time of its images, as the pose does, so that a log shows them
  * together. The rest is sent with the web UI's status, five times a second.
@@ -81,7 +81,7 @@ class VioDiagnostics implements AutoCloseable {
     private final StringArrayPublisher warnings;
 
     /**
-     * @param vio the table of the results, /photonvision/vio
+     * @param vio the table of the results, {@link VioManager#feed}
      */
     VioDiagnostics(NetworkTable vio) {
         var table = vio.getSubTable(TABLE);

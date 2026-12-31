@@ -1,6 +1,24 @@
 # Using VIO in Robot Code
 
-PhotonLib's `PhotonVio` class receives VIO's poses, and {ref}`sends the IMU's readings <docs/vio/imu:Sending IMU Readings>`. Create one per robot.
+PhotonLib's `PhotonVio` class receives VIO's poses, and {ref}`sends the IMU's readings <docs/vio/imu:Sending IMU Readings>`. Create one for each coprocessor that runs VIO, with the coprocessor's hostname:
+
+```{eval-rst}
+.. tab-set-code::
+
+    .. code-block:: java
+
+        private final PhotonVio vio = new PhotonVio("thatotternav");
+
+    .. code-block:: c++
+
+        photon::PhotonVio vio{"thatotternav"};
+
+    .. code-block:: python
+
+        self.vio = PhotonVio("thatotternav")
+```
+
+`thatotternav` is the default, and you can leave it out. If you renamed the coprocessor, give its new name, spelled exactly as under **Settings → Network**. If That OTTER Nav does not manage the network there, or runs on your own computer, it is the operating system's name for the device. A device updated from PhotonVision may still be called `photonvision`.
 
 :::{note}
 `PhotonVio` is only in this project's own build of PhotonLib, which has no release yet. Build it yourself as described in {ref}`Using PhotonLib Builds <docs/contributing/building-photon:Using PhotonLib Builds>`.
@@ -60,8 +78,39 @@ VIO's estimates go into WPILib's pose estimator as vision measurements:
 | `estimatedPose()` | The robot's `Pose3d` |
 | `timestampSeconds()` | When the images were taken, on the clock that WPILib's pose estimators use |
 | `stdDevs()` | Expected error of x (m), y (m) and heading (rad) |
+| `stdDevs3d()` | Expected error of x, y and z (m), roll, pitch and yaw (rad) |
+| `poseEstimator3dStdDevs()` | Expected error of x, y and z (m), and one angle (rad), for WPILib's 3D pose estimators |
 | `velocity()` | Speed in m/s, along the pose's axes |
 | `onField()` | Whether the pose is on the field |
+
+## Using the Pose in 3D
+
+If your robot drives over bumps or climbs, use one of WPILib's 3D pose estimators, such as `SwerveDrivePoseEstimator3d`. Give it the whole pose:
+
+```java
+for (var e : vio.getAllUnreadEstimates()) {
+  if (e.onField()) {
+    poseEstimator.addVisionMeasurement(
+        e.estimatedPose(), e.timestampSeconds(), e.poseEstimator3dStdDevs());
+  }
+}
+```
+
+WPILib takes one standard deviation for all rotation, so `poseEstimator3dStdDevs()` gives it the largest of roll, pitch and yaw, usually yaw. Use `stdDevs3d()` if your code can use all six. In C++ they are `PoseEstimator3dStdDevs()` and `stdDevs3d`, in Python `poseEstimator3dStdDevs()` and `stdDevs3d`.
+
+## VIO on Two Coprocessors
+
+Give each its own hostname under **Settings → Network**, such as `otter-front` and `otter-rear`. Each publishes under its own name, `/photonvision/vio/<hostname>`:
+
+```java
+private final PhotonVio front = new PhotonVio("otter-front");
+private final PhotonVio rear = new PhotonVio("otter-rear");
+```
+
+- **Send the IMU's readings through one of them only.** Both coprocessors listen to the same topic, so sending them through both would give every reading twice.
+- **Call `setFieldPose` and `getStatus` on each.** The two run on their own.
+- **To combine their poses,** see {ref}`Two Coprocessors With VIO <docs/vio/combining-odometry:Two Coprocessors With VIO>`.
+- **Two coprocessors with the same hostname** overwrite each other's poses. That OTTER Nav shows an alert when it notices this.
 
 ## Watching the Status
 
@@ -69,7 +118,7 @@ VIO's estimates go into WPILib's pose estimator as vision measurements:
 
 | Status | Meaning |
 |---|---|
-| `UNAVAILABLE` | That OTTER Nav is not connected, or VIO has not been on since it started |
+| `UNAVAILABLE` | That OTTER Nav is not connected, VIO has not been on since it started, or the coprocessor has another hostname |
 | `OFF` | Switched off, or calibrating |
 | `STARTING` | Waiting for the first images |
 | `WAITING_FOR_IMU` | No usable IMU readings yet, or they stopped |
@@ -86,7 +135,7 @@ VIO bridges short gaps with the cameras. After half a second without readings, f
 
 ## Logging
 
-That OTTER Nav publishes how VIO is doing next to its poses: frame rates, delays, features, AprilTags, IMU biases and the VIO page's warnings. They are under `/photonvision/vio/diagnostics` and [listed here](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/vio-jni/README.md#diagnostics). Keep them, so that you can find out after a match what went wrong.
+That OTTER Nav publishes how VIO is doing next to its poses: frame rates, delays, features, AprilTags, IMU biases and the VIO page's warnings. They are under `/photonvision/vio/<hostname>/diagnostics` and [listed here](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/vio-jni/README.md#diagnostics). Keep them, so that you can find out after a match what went wrong.
 
 - **With WPILib's data logs,** one line logs all of it: `DataLogManager.start()`.
 - **With AdvantageKit,** they have to be inputs, because it does not log other NetworkTables values. The [vioadvantagekit example](https://github.com/That-OTTER-Nav/That-OTTER-Nav/tree/main/photonlib-java-examples/vioadvantagekit) does this in the style of AdvantageKit's vision template. Copy `Vio`, `VioIO` and `VioIOPhotonVio` into your project. You can then replay a log with other limits for accepting poses. This does not run VIO itself again; {ref}`a recording <docs/vio/troubleshooting:Recording a Problem>` does.

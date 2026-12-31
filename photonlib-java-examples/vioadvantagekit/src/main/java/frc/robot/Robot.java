@@ -42,12 +42,16 @@ import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.networktables.NT4Publisher;
 import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.littletonrobotics.junction.wpilog.WPILOGWriter;
+import org.photonvision.PhotonVio;
 import org.photonvision.PhotonVio.ImuReading;
 
 /** Logs VIO with AdvantageKit. See README.md. */
 public class Robot extends LoggedRobot {
     /** On a computer: replay the log this names, instead of connecting to a coprocessor. */
     private static final boolean REPLAY = System.getenv("AKIT_LOG_PATH") != null;
+
+    /** The coprocessor's hostname, as in its network settings. */
+    private static final String kCoprocessor = PhotonVio.kDefaultHostname;
 
     private static final Pose3d START = new Pose3d(2, 4, 0, new Rotation3d());
 
@@ -66,13 +70,13 @@ public class Robot extends LoggedRobot {
         if (isReal()) {
             Logger.addDataReceiver(new WPILOGWriter()); // To a USB stick
             Logger.addDataReceiver(new NT4Publisher());
-            var photonVio = new VioIOPhotonVio();
+            var photonVio = new VioIOPhotonVio(kCoprocessor);
             startSendingImu(photonVio);
             io = photonVio;
         } else if (!REPLAY) {
             Logger.addDataReceiver(new WPILOGWriter());
             Logger.addDataReceiver(new NT4Publisher());
-            io = new VioIOPhotonVio();
+            io = new VioIOPhotonVio(kCoprocessor);
         } else {
             setUseTiming(false); // As fast as possible
             String log = LogFileUtil.findReplayLog();

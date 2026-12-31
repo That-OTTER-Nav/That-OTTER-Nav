@@ -45,6 +45,7 @@ public class VioPublisherTest {
         var all = PubSubOption.keepDuplicates(true);
         try (var pose = table.getStructTopic("pose", Pose3d.struct).subscribe(new Pose3d(), all);
                 var stdDevs = table.getDoubleArrayTopic("stdDevs").subscribe(new double[0], all);
+                var stdDevs3d = table.getDoubleArrayTopic("stdDevs3d").subscribe(new double[0], all);
                 var velocity =
                         table
                                 .getStructTopic("velocity", Translation3d.struct)
@@ -63,7 +64,7 @@ public class VioPublisherTest {
                             + h
                             + ", 0, 0, "
                             + h
-                            + "], \"onField\": true, \"fieldPoseId\": 123, \"stdDevs\": [0.1, 0.2, 0.03], \"velocity\": [1, 0, -1]}";
+                            + "], \"onField\": true, \"fieldPoseId\": 123, \"stdDevs\": [0.1, 0.2, 0.03], \"stdDevs3d\": [0.1, 0.2, 0.3, 0.01, 0.02, 0.03], \"velocity\": [1, 0, -1]}";
             publisher.frame(VioConfigJson.read(json));
 
             var got = pose.getAtomic();
@@ -71,6 +72,7 @@ public class VioPublisherTest {
             assertEquals(new Translation3d(1, 2, 0.5), got.value.getTranslation());
             assertEquals(Math.PI / 2, got.value.getRotation().getZ(), 1e-9);
             assertArrayEquals(new double[] {0.1, 0.2, 0.03}, stdDevs.get());
+            assertArrayEquals(new double[] {0.1, 0.2, 0.3, 0.01, 0.02, 0.03}, stdDevs3d.get());
             assertEquals(new Translation3d(1, 0, -1), velocity.get());
             assertTrue(onField.get());
             assertEquals(123, fieldPoseId.get());
@@ -81,6 +83,7 @@ public class VioPublisherTest {
             // photon-lib needs every value with the pose's timestamp, also when nothing changed
             pose.readQueue();
             stdDevs.readQueue();
+            stdDevs3d.readQueue();
             velocity.readQueue();
             onField.readQueue();
             // Not older than what notOnField sent, or NetworkTables leaves it out
@@ -88,6 +91,7 @@ public class VioPublisherTest {
             publisher.frame(VioConfigJson.read(json.replace("" + micros, "" + later)));
             assertEquals(later, pose.readQueue()[0].timestamp);
             assertEquals(later, stdDevs.readQueue()[0].timestamp);
+            assertEquals(later, stdDevs3d.readQueue()[0].timestamp);
             assertEquals(later, velocity.readQueue()[0].timestamp);
             assertEquals(later, onField.readQueue()[0].timestamp);
         } finally {

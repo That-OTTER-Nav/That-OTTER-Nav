@@ -26,6 +26,7 @@ Where VIO spends its time, and what to speed up: [SPEED.md](SPEED.md).
 QuestNav against our VIO, with a real Quest 3 on others' recordings and modeled on ours: [QUESTNAV.md](QUESTNAV.md).
 
 Skid compensation for swerve odometry, with tags and VIO in WPILib's pose estimator: [SKID.md](SKID.md).
+Two coprocessors with VIO, facing opposite ways: [TWOVIO.md](TWOVIO.md).
 
 ## Modes
 

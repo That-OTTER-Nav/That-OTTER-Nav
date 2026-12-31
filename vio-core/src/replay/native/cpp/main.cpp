@@ -100,7 +100,8 @@ void Usage() {
       "  --fusion KEY=VALUE   set one filter field (field_sigma_m, "
       "time_offset_sigma\n"
       "                       ...)\n"
-      "  --xfeat MODEL        XFeat's network for the NPU (models/xfeat.rnpu),\n"
+      "  --xfeat MODEL        XFeat's network for the NPU "
+      "(models/xfeat.rnpu),\n"
       "                       or a file of its results (devTools/xfeat); for:\n"
       "  --xfeat-recover      ... finding features that the tracker lost\n"
       "  --xfeat-places       ... knowing remembered views again (not ORB)\n"
@@ -120,6 +121,11 @@ void Usage() {
       "                       only the position, with the gyro's yaw (default "
       "180:\n"
       "                       ambiguous tags only; 0: off)\n"
+      "  --tag-rounds N       mode vio with --tags: solve the corners together "
+      "with\n"
+      "                       what the filter knows, in up to N rounds "
+      "(default 3;\n"
+      "                       0: the tags' own pose)\n"
       "  --tag-trace PATH     per-detection CSV of the tag poses\n"
       "  --tag-sigma M,DEG    how far each tag may be off its place on the "
       "map\n"
@@ -284,6 +290,8 @@ bool SetFusion(vio::Eskf::Options& o, const std::string& key, double value) {
     o.field_soft_gate = value;
   } else if (key == "consistent_relocalize") {
     o.consistent_relocalize = value != 0.0;
+  } else if (key == "recovery_check") {
+    o.recovery_check = value != 0.0;
   } else if (key == "relocalize_after_rejections") {
     o.relocalize_after_rejections = static_cast<int>(value);
   } else if (key == "time_offset_sigma") {
@@ -568,6 +576,8 @@ int main(int argc, char** argv) {
       options.tags = true;
     } else if (a == "--tag-gyro-yaw") {
       options.tag_gyro_yaw_deg = std::atof(next().c_str());
+    } else if (a == "--tag-rounds") {
+      options.tag_rounds = std::atoi(next().c_str());
     } else if (a == "--tag-trace") {
       options.tag_trace_path = next();
     } else if (a == "--tag-sigma") {

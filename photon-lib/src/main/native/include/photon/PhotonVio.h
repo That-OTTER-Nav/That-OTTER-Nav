@@ -26,6 +26,7 @@
 
 #include <stdint.h>
 
+#include <algorithm>
 #include <array>
 #include <deque>
 #include <optional>
@@ -108,19 +109,37 @@ struct VioEstimate {
   /** Standard deviations of x (meters), y (meters) and heading (radians), as
    * WPILib's pose estimators take them. */
   wpi::array<double, 3> stdDevs;
+  /** For robot code that uses the whole pose: standard deviations of x, y and z
+   * (meters), roll, pitch and yaw (radians). Roll and pitch are about the
+   * robot's forward and left directions, taken level. */
+  wpi::array<double, 6> stdDevs3d;
   VioVelocity velocity;
   /** Whether the pose is on the field: true once an AprilTag was seen or a pose
    * from SetFieldPose was applied. Never give a pose to a field-relative pose
    * estimator when this is false. */
   bool onField;
+
+  /** The standard deviations as WPILib's 3D pose estimators take them, such as
+   * frc::SwerveDrivePoseEstimator3d: x, y and z (meters), and one angle
+   * (radians) for roll, pitch and yaw: the largest of the three. */
+  wpi::array<double, 4> PoseEstimator3dStdDevs() const {
+    return {stdDevs3d[0], stdDevs3d[1], stdDevs3d[2],
+            std::max({stdDevs3d[3], stdDevs3d[4], stdDevs3d[5]})};
+  }
 };
 
 /**
  * Visual-inertial odometry running in PhotonVision: sends it the robot's IMU
  * readings and receives its estimates. Set it up on the VIO page of the web UI.
+ *
+ * With VIO on several coprocessors, create one for each, by its hostname. Send
+ * the IMU's readings through only one of them: all coprocessors get them.
  */
 class PhotonVio {
  public:
+  /** The hostname of a coprocessor that was not renamed. */
+  static constexpr std::string_view kDefaultHostname = "thatotternav";
+
   /** The topic PhotonVision reads IMU readings from, unless changed on the VIO
    * page. */
   static constexpr std::string_view kDefaultImuTopic = "/photonvision/vio/imu";
@@ -128,12 +147,14 @@ class PhotonVio {
   /**
    * Constructs a PhotonVio.
    *
+   * @param hostname The coprocessor's hostname, as in its network settings
    * @param instance The NetworkTableInstance to use. This can be a custom
    * instance in simulation, but should *usually* be the default NTInstance from
    * {@link NetworkTableInstance::getDefault}
    * @param imuTopic The topic for the IMU readings, as set on the VIO page
    */
-  explicit PhotonVio(nt::NetworkTableInstance instance =
+  explicit PhotonVio(std::string_view hostname = kDefaultHostname,
+                     nt::NetworkTableInstance instance =
                          nt::NetworkTableInstance::GetDefault(),
                      std::string_view imuTopic = kDefaultImuTopic);
 
@@ -210,6 +231,7 @@ class PhotonVio {
   nt::RawPublisher m_imuPublisher;
   nt::StructSubscriber<frc::Pose3d> m_poseSubscriber;
   nt::DoubleArraySubscriber m_stdDevsSubscriber;
+  nt::DoubleArraySubscriber m_stdDevs3dSubscriber;
   nt::StructSubscriber<frc::Translation3d> m_velocitySubscriber;
   nt::BooleanSubscriber m_onFieldSubscriber;
   nt::StringSubscriber m_statusSubscriber;
@@ -218,6 +240,7 @@ class PhotonVio {
 
   // Received, but the pose they belong to has not been
   std::deque<nt::TimestampedDoubleArray> m_stdDevs;
+  std::deque<nt::TimestampedDoubleArray> m_stdDevs3d;
   std::deque<nt::Timestamped<frc::Translation3d>> m_velocities;
   std::deque<nt::TimestampedBoolean> m_onFields;
 

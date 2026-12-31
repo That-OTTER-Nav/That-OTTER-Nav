@@ -23,6 +23,10 @@ Look at the VIO page first. It shows what is wrong as a warning, and the rates b
 - **Waiting for the IMU:** no usable readings have arrived. The messages above say why.
 - **Waiting for an AprilTag:** no tag has been accepted yet. Point the left camera at one: VIO looks for tags in its image only. Check the field layout, the tag size, and that the tag is of the 36h11 family. To test without tags, switch **Use AprilTags** off.
 
+## Robot Code Gets Nothing
+
+If the VIO page shows a pose but `getStatus()` stays `UNAVAILABLE`, robot code is listening for another hostname. Compare the one you gave to `PhotonVio` with **Settings → Network**, or look in AdvantageScope which names are under `/photonvision/vio`. {ref}`More about the hostname <docs/vio/robot-code:Using VIO in Robot Code>`
+
 ## The Pose Is Wrong
 
 | What you see | Likely cause |
@@ -47,7 +51,7 @@ The **Stereo pairs** rate and the **Compute time** show how well the coprocessor
 
 ## Reading the Logs
 
-While VIO is on, That OTTER Nav logs its poses and diagnostics by itself. Click **Download Logs** on the VIO page, unpack the zip file, and open the newest `.wpilog` file in [AdvantageScope](https://docs.advantagescope.org). Look under `NT:/photonvision/vio`. The `diagnostics` tell you where to look next:
+While VIO is on, That OTTER Nav logs its poses and diagnostics by itself. Click **Download Logs** on the VIO page, unpack the zip file, and open the newest `.wpilog` file in [AdvantageScope](https://docs.advantagescope.org). Look under `NT:/photonvision/vio/<hostname>`. The `diagnostics` tell you where to look next:
 
 | What the log shows | What it means |
 |---|---|

@@ -635,6 +635,33 @@ Estimator::Step::Tags Estimator::FindTags(int64_t stamp_ns,
   return t;
 }
 
+PoseMeasurement Estimator::RefineTags(const Step& step) const {
+  const TagLocalizer::Result& tr = step.tags->result;
+  PoseMeasurement m = *tr.measurement;
+  // Not placed yet: the first round starts from the tags' own pose
+  bool near = false;
+  if (eskf_->localized() && options_.tag_rounds > 0) {
+    const auto n = tags_->LocalizeNear(step.stamp_ns, step.tags->detections,
+                                       eskf_->pose(), tr.sigma_px);
+    if (!n) return m;
+    m = *n;
+    near = true;
+  }
+  for (int i = near ? 1 : 0; i < options_.tag_rounds; ++i) {
+    // Where the filter would be with this one, and what the corners say there
+    Eskf trial = *eskf_;
+    const UpdateResult result = trial.UpdateFieldPose(m);
+    // The filter and the tags disagree: whether to believe them is judged by
+    // their own pose
+    if (result == UpdateResult::kRejected) return *tr.measurement;
+    const auto n = tags_->LocalizeNear(step.stamp_ns, step.tags->detections,
+                                       trial.pose(), tr.sigma_px);
+    if (!n) return *tr.measurement;
+    m = *n;
+  }
+  return m;
+}
+
 void Estimator::ApplyTags(Step* step, EstimatorFrame* out) {
   Step::Tags& t = *step->tags;
   TagUpdate u;
@@ -671,7 +698,7 @@ void Estimator::ApplyTags(Step* step, EstimatorFrame* out) {
     }
   } else if (tr.measurement) {
     u.kind = TagUpdate::Kind::kPose;
-    u.update = vio() ? eskf_->UpdateFieldPose(*tr.measurement)
+    u.update = vio() ? eskf_->UpdateFieldPose(RefineTags(*step))
                      : pose_filter_->UpdateFieldPose(*tr.measurement);
     u.outcome = u.update == UpdateResult::kApplied    ? "applied"
                 : u.update == UpdateResult::kRejected ? "rejected"
