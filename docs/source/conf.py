@@ -106,6 +106,10 @@ source_suffix = [".rst", ".md"]
 
 
 def setup(app):
+    # Read the Docs builds with "-j auto". ghcontributors and remoteliteralinclude don't support
+    # parallel builds, and Sphinx's warnings about that would fail the build
+    app.parallel = 1
+
     app.add_css_file("css/v4-font-face.min.css")
     app.add_css_file("css/pv-icons.css")
 
