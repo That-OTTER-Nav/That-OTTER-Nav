@@ -186,7 +186,7 @@ fewer pixels keep more detail. ATE is the mean; "lost" counts frames without a m
 - The 1280x816 images are EuRoC's enlarged, not real ones. They have the right number of pixels but
   less fine detail, so a real camera may give more corners.
 - The tags in the EuRoC recordings are drawn in. The accuracy table uses whole recordings.
-- vio-core at `171f5bbf`, with timers added in a scratch copy that is not in the repository. The
+- vio-core at `47efe39c`, with timers added in a scratch copy that is not in the repository. The
   copy gave exactly the same poses as the normal build, at the same speed.
 - The runs of 2026-12-27: `vioReplay --background 0,0` (beside VIO) against without. The accuracy runs give
   the delay in image time instead (`--background 130,50`), so that they repeat exactly.

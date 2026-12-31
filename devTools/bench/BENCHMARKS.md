@@ -209,7 +209,7 @@ chosen on 18 of these drives. On the others the results are close: 0.023 m and 0
 runs), 0.043 m and 0.126 m without (94 runs). Every row here has full-size images and all results on
 time; how a slower device does is in [ABLATION.md](ABLATION.md).
 
-The first round, of 2026-12-25, exposed a fault in the replay of da5dbc2b: with no tag in the first 5 s, recognizing a
+The first round, of 2026-12-25, exposed a fault in the replay of 2ba81977: with no tag in the first 5 s, recognizing a
 familiar view marked the filter as placed on the field, up to 16 m from its true position. As shipped,
 that lost 3 runs and gave a 90th percentile of 0.175 m, with the same median. Only a tag now places the
 filter (`ReplayTest.OnlyATagPlacesTheRobotOnTheField`). The run then still over 1 m, `auto_trace_2024/v00` (0.35 m now),

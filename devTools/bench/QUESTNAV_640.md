@@ -4,7 +4,7 @@
 all 16 runs: 2.6 cm against 8.8 cm in the median. Tracking at 640 pixels wide, our new default, helps on
 the drone recordings but not enough to change that.
 
-This repeats the QuestNav comparison of 2026-12-28 with the VIO on `main` at c8243509. It uses that
+This repeats the QuestNav comparison of 2026-12-28 with the VIO on `main` at 5cfeee2b. It uses that
 comparison's scoring and its model of a headset, from the branch `that-otter-nav`, and belongs in
 `QUESTNAV.md` once that branch is merged. The simulated matches with impacts were not run again.
 
