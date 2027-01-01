@@ -9,7 +9,8 @@
 # Results go to build/linux-tests/<platform>/ (summary.txt, per-suite logs, JUnit XML, coverage).
 # Environment: JAVA_TASKS replaces the Gradle tasks of the java suite; SMOKE_PLATFORM sets the
 # smoketest's --platform (default LINUX_RK3588_64 on arm64, auto-detect on amd64); QEMU_CPU sets
-# the emulated CPU on arm64 (default cortex-a76, the Orange Pi 5's big cores).
+# the emulated CPU on arm64 (default cortex-a76, the Orange Pi 5's big cores). GRADLE_HOME_MOUNT is
+# a folder to use as Gradle's home instead of the Docker volume.
 set -euo pipefail
 
 PLATFORM=${1:-amd64}
@@ -41,7 +42,7 @@ docker run --rm --platform "linux/$PLATFORM" \
     -v "$REPO_MOUNT:/src:ro" \
     -v "$OUT_MOUNT:/out" \
     -v "photonvision-vio-work-$PLATFORM:/work" \
-    -v "photonvision-vio-gradle-$PLATFORM:/root/.gradle" \
+    -v "${GRADLE_HOME_MOUNT:-photonvision-vio-gradle-$PLATFORM}:/root/.gradle" \
     ${CPU_ARGS[@]+"${CPU_ARGS[@]}"} \
     ${SMOKE_PLATFORM+-e SMOKE_PLATFORM="$SMOKE_PLATFORM"} \
     ${JAVA_TASKS+-e JAVA_TASKS="$JAVA_TASKS"} \
