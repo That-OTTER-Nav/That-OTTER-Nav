@@ -37,15 +37,15 @@ const images = import.meta.env.BASE_URL + "images/";
         height="970"
         alt="An otter looking up out of the water"
       />
+      <Wordmark stacked />
       <div class="intro">
-        <Wordmark stacked />
-        <p class="tagline">Play the water game with us</p>
         <h1>Visual-inertial odometry for FRC robots</h1>
         <p>
           Two cameras and an IMU measure how your robot moves, and AprilTags
           place it on the field. Visual-inertial odometry (VIO) keeps the
           position while no tag is in view, and wheel slip doesn't affect it.
         </p>
+        <p class="tagline">Play the water game with us!</p>
         <p class="actions">
           <a class="button" :href="docs + 'docs/quick-start/quick-install.html'"
             >Install it</a
