@@ -124,8 +124,14 @@ to 0.5 m/s, which the filter did not know of. This is fixed (below); the tables 
 | Change of the difference in speed, over 5 images | 0.2 m/s, at most 0.6 | 1.9 m/s |
 
   So only motions that turn as the gyro does and differ from VIO's speed by the same amount count towards the 5. If they differ by more than the
-  IMU can have drifted since the cameras last agreed, it takes 20 (1 s): that is for a robot which passes straight on at a steady
-  speed, and looks the same otherwise. After 50 it recovers in any case. `--fusion recovery_check=0` is the old way.
+  IMU can have drifted since the cameras last agreed, they must go on for 1 s: that is for a robot which passes straight on at a steady
+  speed, and looks the same otherwise. After 2.5 s it recovers in any case. `--fusion recovery_check=0` is the old way.
+  Until 2026-12-31 these two were 20 and 50 images, which is the same at 20 pairs a second. At 60, a third of a second was enough, and in two
+  simulated matches without other robots (`spike_2024/v07` and `v09`) VIO took over a wrong speed from the cameras. With tags they were
+  off by 56.4 and 62.4 cm, and are now by 1.8 and 0.7 cm.
+  Waiting longer costs something when VIO's own speed is the wrong one: of the ten hard matches, each with and without tags, 17 of 20 runs stayed
+  the same, and without tags `teleop_2026_hard_bumps/v03` went from 21.5 to 62.3 cm, `v02` from 44.0 to 22.9 cm and
+  `teleop_2024_hard_trace/v00` from 43.6 to 45.6 cm. On EuRoC, TUM-VI and PennCOSYVIO nothing changed (21 recordings, two settings).
 
 Eight drives at 20 pairs a second, five hard and three ordinary. RMSE of the position from the second image on the field, with the largest error in parentheses:
 

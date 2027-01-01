@@ -732,17 +732,18 @@ TEST(EskfTest, RecoversWhenVoKeepsFailingTheGate) {
 }
 
 // VO motions of a robot at rest that sees something else move by: `seen(i)`
-// is what VO makes of frame i. Returns the filter afterwards, and counts the
-// recoveries.
+// is what VO makes of frame i, `readings` (200 Hz) after the one before.
+// Returns the filter afterwards, and counts the recoveries.
 Eskf WatchPassingRobot(int frames, const std::function<Pose(int)>& seen,
-                       int* recoveries, const Eskf::Options& o = {}) {
+                       int* recoveries, const Eskf::Options& o = {},
+                       int readings = 10) {
   Eskf eskf(o);
   eskf.Initialize(0, Pose::Identity(), Vec3::Zero(), Mat6::Identity() * 1e-6);
   const Mat6 vo_cov = Diag6(1e-3, 2e-3);
   *recoveries = 0;
   int64_t t = 0;
   for (int frame = -20; frame < frames; ++frame) {
-    for (int i = 0; i < 10; ++i) {  // 200 Hz IMU, 20 Hz frames
+    for (int i = 0; i < readings; ++i) {
       t += 5'000'000;
       eskf.Propagate(StillSample(t, Mat3::Identity(), Vec3::Zero()));
     }
@@ -792,6 +793,46 @@ TEST(EskfTest, DoesNotFollowAnotherRobot) {
   const Eskf eskf = WatchPassingRobot(30, straight, &recoveries);
   EXPECT_EQ(recoveries, 1);
   EXPECT_NEAR(eskf.velocity().x(), 2.0, 0.1);
+}
+
+// How long the cameras must disagree before the filter believes them is a time,
+// whatever their frame rate. (It was a number of frames, chosen at 20 a second:
+// at 60, a third of a second of wrong motion became the robot's speed.)
+TEST(EskfTest, RecoveryTakesAsLongAtAnyFrameRate) {
+  const Vec3 wrong(2.0, 0.0, 0.0);
+  const auto straight = [&](double dt) {
+    return [&wrong, dt](int) {
+      Pose m = Pose::Identity();
+      m.translation() = wrong * dt;
+      return m;
+    };
+  };
+  // Wrong in the rotation too: nothing about it looks like a lost speed
+  const auto turning = [&](double dt) {
+    return [&wrong, dt](int i) {
+      Pose m = Pose::Identity();
+      m.linear() = ExpSO3(Vec3(0.0, 0.0, 0.03));
+      m.translation() = wrong * dt * std::cos(0.2 * i);
+      return m;
+    };
+  };
+  for (const int readings : {10, 4, 2}) {  // 20, 50 and 100 frames a second
+    const double dt = readings * 0.005;
+    const auto frames = [&](double s) {
+      return static_cast<int>(std::lround(s / dt));
+    };
+    int recoveries = 0;
+    const Eskf eskf =
+        WatchPassingRobot(frames(0.9), straight(dt), &recoveries, {}, readings);
+    EXPECT_EQ(recoveries, 0) << dt;
+    EXPECT_LT(eskf.velocity().norm(), 0.1) << dt;
+    WatchPassingRobot(frames(1.1), straight(dt), &recoveries, {}, readings);
+    EXPECT_EQ(recoveries, 1) << dt;
+    WatchPassingRobot(frames(2.3), turning(dt), &recoveries, {}, readings);
+    EXPECT_EQ(recoveries, 0) << dt;
+    WatchPassingRobot(frames(2.6), turning(dt), &recoveries, {}, readings);
+    EXPECT_GE(recoveries, 1) << dt;
+  }
 }
 
 // The readings stop while the robot turns, and so does the robot. VO sees it
