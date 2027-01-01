@@ -257,6 +257,11 @@ less than half of it is tracked, and counts as worst in the median and percentil
 
 "Ours (VO)" ran without Refine Stereo Calibration, so compare it with the rows with both corrections off.
 
+**How fast it drifts without tags:** 4 cm after 5 s (median of the 93 runs that long), 6 cm after 10 s (62 runs) and 9 cm after 20 s (19 runs).
+Reaching 11 cm takes 17.5 s in the median run, and 3.5 s in one of ten. This is the horizontal error since the start of a window, with the position
+and heading true at its start, and the median over a run's windows. Runs that end sooner count until they end (Kaplan-Meier); only 14 runs are
+17.5 s or longer and still under 11 cm by then, so that time is rough. `python -m pvbench.drift LIBRARY RESULTS`
+
 **With wheel odometry**, 67 swerve drives. WPILib's pose estimator gets VIO with default settings and the
 tag map, 50 ms late, and the wheels. Error of the position the robot has at each moment, as robot code sees it. The wheels are modeled from the
 logs of one team, because no recording has wheels and VIO together ([SKID.md](SKID.md)):
