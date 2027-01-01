@@ -122,3 +122,10 @@ jobs:
             echo $folder
             ./run.sh $folder
           done
+
+      - name: Test the pose estimation example
+        working-directory: photonlib-python-examples/poseest
+        shell: bash
+        run: |
+          pip install pytest
+          python -m pytest -o pythonpath=. tests/vio_test.py

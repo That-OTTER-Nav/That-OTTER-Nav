@@ -137,9 +137,15 @@ class Drivetrain:
         )
 
     def addVisionPoseEstimate(
-        self, pose: wpimath.geometry.Pose3d, timestamp: float
+        self,
+        pose: wpimath.geometry.Pose3d,
+        timestamp: float,
+        stdDevs: tuple[float, float, float],
     ) -> None:
-        self.poseEst.addVisionMeasurement(pose, timestamp)
+        self.poseEst.addVisionMeasurement(pose.toPose2d(), timestamp, stdDevs)
+
+    def getPose(self) -> wpimath.geometry.Pose2d:
+        return self.poseEst.getEstimatedPosition()
 
     def resetPose(self) -> None:
         self.poseEst.resetPosition(

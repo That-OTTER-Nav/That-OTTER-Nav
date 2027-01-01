@@ -28,7 +28,7 @@ The API documentation can be found in here: [Java](https://github.wpilib.org/all
 
    .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
     :language: python
-    :lines: 46
+    :lines: 50
 ```
 
 ## Defining the Robot to Camera `Transform3d`
@@ -47,7 +47,7 @@ Another necessary argument for creating a `PhotonPoseEstimator` is the `Transfor
 
     .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
      :language: python
-     :lines: 33-36
+     :lines: 35-38
 ```
 
 ## Creating a `PhotonPoseEstimator`
@@ -66,7 +66,7 @@ The PhotonPoseEstimator has a constructor that takes an `AprilTagFieldLayout` (s
 
    .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
     :language: python
-    :lines: 45-48
+    :lines: 49-52
 ```
 
 ## Using a `PhotonPoseEstimator`
@@ -85,7 +85,7 @@ To use your `PhotonPoseEstimator`, you must create a `PhotonCamera` and feed the
 
     .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
      :language: python
-     :lines: 44
+     :lines: 48
 ```
 
 When taking in a result from a `PhotonCamera`, PhotonPoseEstimator offers nine possible "strategies" for calculating a pose from a pipeline result in the form of methods that you can call, following the pattern `estimate<strategy name>Pose`:
@@ -128,7 +128,7 @@ Calling one of the `estimate<strategy>Pose()` methods on your `PhotonPoseEstimat
 
    .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
      :language: python
-     :lines: 52-54
+     :lines: 82-84
 ```
 
 For Constrained SolvePnP, it's recommended to do the previously mentioned steps, and then feed the pose (if it exists) into `estimateConstrainedSolvepnpPose`, and if the Constrained SolvePnP result is empty, simply feed the seed pose into your drivetrain pose estimator.
@@ -147,7 +147,7 @@ Once you have the `Optional<EstimatedRobotPose>`, you can check to see if there'
 
    .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
      :language: python
-     :lines: 56-58
+     :lines: 95-96
 ```
 
 ```{eval-rst}
@@ -162,7 +162,7 @@ Once you have the `Optional<EstimatedRobotPose>`, you can check to see if there'
 
    .. literalinclude:: ../../../../../photonlib-python-examples/poseest/robot.py
      :language: python
-     :lines: 51-54
+     :lines: 81-92
 ```
 
 ## What We Measured: Heading From the Gyro or the Tags

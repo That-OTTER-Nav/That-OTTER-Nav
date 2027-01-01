@@ -36,9 +36,9 @@ We use the current game's AprilTag Locations:
 
    .. literalinclude:: ../../../../photonlib-python-examples/poseest/robot.py
       :language: python
-      :lines: 46
+      :lines: 50
       :linenos:
-      :lineno-start: 46
+      :lineno-start: 50
 
 ```
 
@@ -63,12 +63,12 @@ To incorporate That OTTER Nav, we need to create a {code}`PhotonCamera`:
 
    .. literalinclude:: ../../../../photonlib-python-examples/poseest/robot.py
       :language: python
-      :lines: 44
+      :lines: 48
       :linenos:
-      :lineno-start: 44
+      :lineno-start: 48
 ```
 
-During periodic execution, we read back camera results. If we see AprilTags in the image, we calculate the camera-measured pose of the robot and pass it to the {code}`Drivetrain`.
+During periodic execution, we read back camera results. If we see AprilTags in the image, we calculate the camera-measured pose of the robot and pass it to the {code}`Drivetrain`. The Python example also takes the pose from {ref}`VIO <docs/vio/robot-code:Using VIO in Robot Code>`, which goes on while no tag is in view.
 
 ```{eval-rst}
 .. tab-set-code::
@@ -86,9 +86,9 @@ During periodic execution, we read back camera results. If we see AprilTags in t
 
    .. literalinclude:: ../../../../photonlib-python-examples/poseest/robot.py
       :language: python
-      :lines: 51-58
+      :lines: 67-98
       :linenos:
-      :lineno-start: 51
+      :lineno-start: 67
 
 ```
 
