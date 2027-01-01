@@ -158,14 +158,20 @@ class Eskf {
     // motion, rad), and stays wrong by the same amount: to within
     // recovery_speed (m/s) plus what the IMU may add, recovery_accel (m/s^2).
     // Only such motions count. If they differ from the filter's speed by more
-    // than the IMU can have added since VO last agreed, it takes four times as
-    // many: a robot passing by is out of view by then. After ten times as many
-    // rejections of any kind it recovers whatever they look like. Off: any
+    // than the IMU can have added since VO last agreed, they must also go on
+    // for recovery_after (s): a robot passing by is out of view by then. After
+    // recovery_at_last (s) of rejections of any kind it recovers whatever they
+    // look like. These are times, not frames, as what misleads the cameras
+    // stays in view as long at any frame rate. Off: any
     // relocalize_after_rejections in a row.
     bool recovery_check = true;
     double recovery_rotation = 0.01;
     double recovery_speed = 0.5;
     double recovery_accel = 1.0;
+    // Half a frame under 1 and 2.5 s at 20 frames a second, so that jitter in
+    // the stamps does not add a frame
+    double recovery_after = 0.975;
+    double recovery_at_last = 2.475;
     // Stationary updates (UpdateStationary): velocity and turn rate held at
     // zero with these 1-sigma values
     double stationary_velocity_sigma = 0.01;  // m/s
@@ -350,10 +356,12 @@ class Eskf {
   // `rotation_error`: between VO's rotation and the gyro's (rad)
   bool ShouldRecover(const Vec3& speed_error, double rotation_error);
   int relative_rejections_ = 0;
+  int64_t rejected_since_ns_ = 0;
   // Those of them that agree with each other, and the first of these
   int consistent_rejections_ = 0;
   Vec3 first_speed_error_ = Vec3::Zero();
   int64_t first_rejected_ns_ = 0;
+  int64_t consistent_since_ns_ = 0;
   int64_t speed_known_ns_ = 0;  // when VO last agreed with the filter
   int64_t clone_timestamp_ns_ = 0;
   int64_t timestamp_ns_ = 0;

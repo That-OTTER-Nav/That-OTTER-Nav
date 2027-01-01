@@ -1,5 +1,7 @@
 # Bias-eliminated PnP against our pose solvers (2026-12-25)
 
+Measured with the VIO of that day, whose commit was not recorded, and not measured again: compare figures within a table only.
+
 Should vio-core use the pose solver from Zeng et al., *Bias-Eliminated PnP for Stereo Visual Odometry*
 ([workshop paper](https://visual-slam-lab.github.io/unifying-visual-slam/assets/proceedings/Bias-Elim-Pnp.pdf),
 [journal version, arXiv 2504.17410](https://arxiv.org/abs/2504.17410))?

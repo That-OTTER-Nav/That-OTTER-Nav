@@ -98,7 +98,7 @@ Note that cameras are not synchronized together. Frames are captured and process
 
 | Coprocessor | Time | |
 |---|---:|---|
-| **Orange Pi 5** | 10 to 15 ms, measured | Its four slower cores are left for tags and the system |
+| **Orange Pi 5** | 10 to 15 ms, measured with commit [`2bfd3094`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/2bfd3094) (2026-12-31) | Its four slower cores are left for tags and the system |
 | **Raspberry Pi 5** | About the same, estimated | The same kind of fast cores, but none to spare |
 | **Raspberry Pi 4** | About 50 ms, estimated, with fewer features | Not recommended. From an older, slower version |
 

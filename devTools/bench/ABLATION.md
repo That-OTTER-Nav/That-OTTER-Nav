@@ -1,4 +1,8 @@
-# Ablation study: accuracy against cost (2026-12-23)
+# Ablation study: accuracy against cost
+
+**Which build:** the study of 2026-12-23 and the tables of 2026-12-29 and 30 come from builds whose commits were not recorded. They were not
+measured again, so compare figures within a table and not with other pages. Two parts were, and say so: tight fusion, and image width with
+IMU noise. Current accuracy: [BENCHMARKS.md](BENCHMARKS.md).
 
 Which ideas from ORB-SLAM3 (Campos et al., 2021) and Basalt (Usenko et al., 2020,
 [arXiv 1904.06504](https://arxiv.org/abs/1904.06504)) help vio-core, what each costs, and what board
@@ -37,7 +41,7 @@ from one core (0.47 for four cores, as measured on the baseline and stacks, then
 |---|---|---|---|---|---|---|---|---|
 | baseline | | 1.00 | 1.00 | | 20.8 | 34 | Orange Pi 5 / Pi 5 | |
 | `stereo_autocal`: learn the right camera's pitch and roll | ours | 0.80 | 0.92 | 5 / 6 | 20.1 | 33 | Orange Pi 5 / Pi 5 | **Yes.** Large only where the calibration is off (V2: 2.29 to 0.68 m) |
-| `--map-reuse`: recognise places seen before | ORB-SLAM3 | **0.41** | 0.46 | 19 / 0 | 21.0 | 35 | Orange Pi 5 / Pi 5 | **Yes.** Largest gain, almost free. Assumes the scene stays put |
+| `--map-reuse`: recognize places seen before | ORB-SLAM3 | **0.41** | 0.46 | 19 / 0 | 21.0 | 35 | Orange Pi 5 / Pi 5 | **Yes.** Largest gain, almost free. Assumes the scene stays put |
 | `clahe`: local contrast | common | 0.64 | 0.75 | 14 / 4 | 30.3 | 50 | N100 / Rubik Pi 3 | Only with KLT tracking; no gain on the patch tracker |
 | `grid_detection`: corners spread over a grid | both | 0.71 | 0.86 | 15 / 4 | 25.3 | 42 | Orange Pi 5 / Pi 5 | **Yes** |
 | `local_map`: average each track's 3D point | ORB-SLAM3 | 0.73 | 0.82 | 11 / 6 | 20.2 | 33 | Orange Pi 5 / Pi 5 | **Yes** |
@@ -62,7 +66,7 @@ OpenCV's with a 15 px window and CLAHE.
 | `klt-half`: KLT, 150-300 | 0.34 | 0.37 | 0.060 | 0.042 | 0.307 | 0.025 | 0.481 | 19.8 | 8.5 (16)* | 25-34* | Orange Pi 5 |
 | `klt-full`: KLT, 300-700 | 0.33 | 0.36 | 0.059 | 0.037 | 0.260 | 0.025 | 0.440 | 29.7* | 13.3 (22)* | 40-53* | x86 mini PC (N100) |
 
-\* timed without `stereo_rescue`, which adds a few ms. Accuracy columns are mean ATE in metres.
+\* timed without `stereo_rescue`, which adds a few ms. Accuracy columns are mean ATE in meters.
 
 `balanced` with parts removed, held-out sequences (`balanced` itself: 0.36):
 
@@ -188,7 +192,15 @@ tilt and biases too did not help, and with tags the tilt did harm.
 begins again. Healthy solves stay within about 1 deg/s. This fixes the failures on two of the Duke recordings (147 and 19 cm,
 now 7.4 and 2.0 cm).
 
-Run as the server does (640 wide, tags 80 ms, places 50 ms and this 40 ms late), against the same without it:
+**Measured again** with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31), run as the server does (640 wide, tags 80 ms, places 50 ms and this 40 ms late), against the same
+without it. With tags it now rests while they are seen:
+
+| | Median before | After | Ratio | Better |
+|---|---:|---:|---:|---:|
+| 94 held-out drives, no tags | 0.042 m | 0.032 m | **0.83 (0.78 to 0.87)** | 72 |
+| 83 held-out drives, with tags | 0.027 m | 0.026 m | 0.99 (0.97 to 1.00) | 34 |
+
+The first time, with an earlier build and tight fusion always working:
 
 | | Median before | After | Ratio | Better |
 |---|---:|---:|---:|---:|
@@ -240,6 +252,21 @@ errors, so that was not tested.
 
 Data: [motion_levers.csv](benchmarks/motion_levers.csv).
 
+## Image width and IMU noise
+
+The eight MH and V1 flights of EuRoC, commit [`1c9de474`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/1c9de474) (2026-12-31), both corrections off, one run each. For the width, the first 60 s with images enlarged to
+1280x816. Mean ATE in meters:
+
+| Width | 1280 | 960 | 800 | 640 | 480 | 320 |
+|---|---:|---:|---:|---:|---:|---:|
+| Error | 0.039 | 0.034 | 0.033 | 0.034 | 0.038 | 0.090 |
+
+- **From 480 to 1280 pixels wide there is no clear difference.** At 320 one flight fails (MH_04, 0.41 m).
+- **IMU noise**, with a simulated Pigeon 2: 10 times the data sheet's value and the value itself have the same median (0.046 m), but 10 is
+  steadier. Its mean is 0.048 m against 0.065 m, and its worst flight 0.078 m against 0.152 m.
+
+What the accelerometer's own multiplier does is in [BENCHMARKS.md](BENCHMARKS.md#on-a-robots-default-settings).
+
 ## Hardware
 
 - **Orange Pi 5: the recommendation, with `balanced`.** At the time of this study we advised 20 fps: the
@@ -251,7 +278,7 @@ Data: [motion_levers.csv](benchmarks/motion_levers.csv).
   per core than the Orange Pi 5 by Geekbench. For this pipeline they buy little accuracy; buy one for
   headroom (AprilTags at high resolution, or a tightly coupled back end), not for these options.
 - **Raspberry Pi 4 and older, Limelight:** not recommended. Even `small` is about 50 ms on all four of
-  a Pi 4's cores, and a Limelight has one camera where this needs a synchronised pair.
+  a Pi 4's cores, and a Limelight has one camera where this needs a synchronized pair.
 
 These images are 752x480 or 512x512. An OV9281 at its full 1280x800 has 2.8x the pixels of EuRoC, so
 run VIO at 640x400. AprilTag detection is not in any figure here.
@@ -263,7 +290,7 @@ run VIO at 640x400. AprilTag detection is not in any figure here.
   Stereo_VO, so its replays keep Stereo_VO's settings. It is a warning for fast motion at low frame rates.
 - **V2_03** (dark, violent flight): PnP still fails on 29 % of frames, 0.30 m.
 - **A bad start:** on `bf`, one KLT stack without CLAHE lost VO in the first half second, and the
-  filter then rejected good motions for the rest of the run (27 m). It needs re-initialising, not
+  filter then rejected good motions for the rest of the run (27 m). It needs re-initializing, not
   only recovery.
 - **Map reuse on a real field:** robots move and game pieces get picked up; none of these datasets
   has that. It also overlaps with AprilTag corrections, which will bound drift anyway.
@@ -275,8 +302,8 @@ run VIO at 640x400. AprilTag detection is not in any figure here.
 | 3.6 AprilTag updates | **Likely, largest on a field** | bounds drift, as map reuse does here, without needing a static scene |
 | 6.3 calibration flow, 8 online calibration | **Likely** | a 0.21 degree pitch error in one camera caused V2's failures. Extend autocal to yaw and camera-IMU time offset |
 | Tightly coupled fusion | Yes without tags, no with them | See [above](#tight-fusion-at-a-slower-pace-in-the-background) |
-| Filter re-initialisation (not in the plan yet) | Likely, for robustness | the `bf` failure above |
-| 2.3 synchronised capture, 3.7 time offset | Prevents losses | the datasets are already synchronised; a robot turning fast is not forgiving |
+| Filter re-initialization (not in the plan yet) | Likely, for robustness | the `bf` failure above |
+| 2.3 synchronized capture, 3.7 time offset | Prevents losses | the datasets are already synchronized; a robot turning fast is not forgiving |
 | 8 live tuning by RL | Doubtful | try simple rules first: `refresh_depthless` is one, and it fixed MH_01 |
 | 8 camera configuration sweep | Indirect | guides the mount; does not change the algorithm |
 | 2.2, 3.9 NEON, GPU, RGA, pinning | None: speed only | the plan's 60 fps is [reached on the board](SPEED.md#on-the-orange-pi-5-2026-12-31) without the GPU and RGA |

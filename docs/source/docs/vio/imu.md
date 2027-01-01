@@ -176,21 +176,21 @@ If your robot already has one of these IMUs, use it. Most came out close togethe
 
 | IMU | Median error | 1 run in 10 is worse than |
 |---|---:|---:|
-| ADIS16448 | 6.3 cm | 20 cm |
-| Pigeon 2 | 6.4 cm | 23 cm |
-| Pigeon 3 | 6.4 cm | 20 cm |
-| navX3 | 6.4 cm | 19 cm |
-| SystemCore's built-in IMU | 6.6 cm | 23 cm |
-| ADIS16470 | 6.8 cm | 21 cm |
-| Canandgyro | 7.2 cm | 23 cm |
-| navX2-MXP | 7.9 cm | 21 cm |
-| Pigeon (first version) | 7.9 cm | 30 cm |
-| navX-MXP | 8.5 cm | 31 cm |
+| ADIS16448 | 5.8 cm | 17 cm |
+| Pigeon 3 | 6.2 cm | 18 cm |
+| Canandgyro | 6.2 cm | 18 cm |
+| ADIS16470 | 6.2 cm | 18 cm |
+| SystemCore's built-in IMU | 6.3 cm | 18 cm |
+| navX3 | 6.4 cm | 18 cm |
+| navX2-MXP | 6.4 cm | 19 cm |
+| Pigeon 2 | 6.4 cm | 19 cm |
+| navX-MXP | 8.4 cm | 45 cm |
+| Pigeon (first version) | 8.7 cm | 52 cm |
 
-- Read differences of about a centimeter as a tie. Only the last two stand apart, in their bad runs.
+- Read differences of about a centimeter as a tie. Only the last two stand apart, above all in their bad runs.
 - These figures are for comparing IMUs only. They were made without two corrections that are on by default, {ref}`which about halve the error <docs/vio/setup:What We Measured: Settings>`.
 - How the IMU is mounted matters more than which one it is. An angle VIO does not know about costs more than a lesser IMU: see {ref}`the IMU calibration <docs/vio/calibration:What We Measured: IMU Calibration>`.
-- A higher rate does no harm and may help a little: from 100 to 400 readings a second, a Pigeon 2 stayed the same and a Pigeon 3 went from 4.8 to 3.9 cm, on six drives.
+- A higher rate does no harm and may help a little: from 100 to 400 readings a second, a Pigeon 2 stayed the same and a Pigeon 3 went from 4.8 to 3.9 cm, on six drives. That test is from an earlier build that was not recorded.
 - The IMUs are models made from datasheets and robot logs. We have not run the real ones with VIO.
 
-[How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/BENCHMARKS.md#simulated-frc-matches), and [every IMU's figures](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/benchmarks/simulation_devices.csv)
+Measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31). [How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/BENCHMARKS.md#simulated-frc-matches), and [every IMU's figures](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/benchmarks/simulation_devices.csv)

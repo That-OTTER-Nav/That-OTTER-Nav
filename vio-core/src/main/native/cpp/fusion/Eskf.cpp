@@ -525,10 +525,17 @@ UpdateResult Eskf::UpdateRelativePose(const Pose& motion, const Mat6& cov) {
 
 bool Eskf::ShouldRecover(const Vec3& speed_error, double rotation_error) {
   const int needed = options_.relocalize_after_rejections;
-  ++relative_rejections_;
+  // Each motion starts at the clone
+  if (relative_rejections_++ == 0) rejected_since_ns_ = clone_timestamp_ns_;
   if (!options_.recovery_check) return relative_rejections_ >= needed;
+  auto lasted = [&](int64_t since_ns, double s) {
+    return (timestamp_ns_ - since_ns) * 1e-9 >= s;
+  };
   // Whatever it is, coasting for good is worse
-  if (relative_rejections_ >= 10 * needed) return true;
+  if (relative_rejections_ >= needed &&
+      lasted(rejected_since_ns_, options_.recovery_at_last)) {
+    return true;
+  }
   if (rotation_error > options_.recovery_rotation) {
     consistent_rejections_ = 0;
     return false;
@@ -545,9 +552,11 @@ bool Eskf::ShouldRecover(const Vec3& speed_error, double rotation_error) {
   if (consistent_rejections_++ == 0) {
     first_speed_error_ = speed_error;
     first_rejected_ns_ = timestamp_ns_;
+    consistent_since_ns_ = clone_timestamp_ns_;
   }
   const bool plausible = speed_error.norm() < drift(speed_known_ns_);
-  return consistent_rejections_ >= (plausible ? needed : 4 * needed);
+  return consistent_rejections_ >= needed &&
+         (plausible || lasted(consistent_since_ns_, options_.recovery_after));
 }
 
 UpdateResult Eskf::UpdateStationary(const Vec3& mean_gyro) {
