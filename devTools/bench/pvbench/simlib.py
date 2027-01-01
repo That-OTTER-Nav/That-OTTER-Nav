@@ -16,8 +16,9 @@ A simulation whose ground truth teleports is run and scored up to the teleport. 
 windows that begin or end while the robot is moving start it or stop it dead, half a second from the
 clip's ends; those half seconds are left out too, so such a run starts with the robot moving.
 
-VIO + tags starts without a place on the field, so every system in the field frame is scored from
-VIO's first tag fix (`first_fix`).
+Every system in the field frame is told the same start: the true position, and a heading that is off
+by START_HEADING_DEG, as a robot's code tells it at the start of a match. They are scored from VIO's
+first pose on the field (`first_fix`).
 
 The library's sensors are better than a robot's, so three things are made as wrong as on a real
 one, without touching the images: the camera calibration the estimators are given (`calibration`),
@@ -83,6 +84,11 @@ def _rng(src, what):
 def start_heading_error(src):
     """rad, the same for every system on a run."""
     return float(np.radians(START_HEADING_DEG) * _rng(src, "start heading").normal())
+
+
+def told_start(src):
+    """vioReplay's arguments for the start that the tag baselines are given."""
+    return ["--placed-start", f"0,{np.degrees(start_heading_error(src)):.6f}"]
 
 
 def pair_error(true, cams):
@@ -539,7 +545,7 @@ def run_one(src, out, tmp, exe, steps):
                     replay(exe, ds, est / "vio_no_map" / f"{d}.txt", [*vio, "--no-gt-start", "--no-map-reuse"])
                     replay(exe, ds, est / "vio_shipped" / f"{d}.txt", [*vio, "--no-gt-start", *SHIPPED])
                     if (ds / "field.json").exists():
-                        tags = [*vio, "--no-gt-start", "--tags"]
+                        tags = [*vio, "--no-gt-start", "--tags", *told_start(src)]
                         trace = est / "vio_tags" / f"{d}.trace.csv"  # for pvbench.tagtrust
                         replay(exe, ds, est / "vio_tags" / f"{d}.txt", [*tags, "--tag-trace", str(trace)])
                         replay(exe, ds, est / "vio_tags_shipped" / f"{d}.txt", [*tags, *SHIPPED])
@@ -607,8 +613,8 @@ FIELD_FRAME = ("gyro_tags", "wheels_tags", "wheels_tags_yaw", "wheels", "imu_tag
 
 
 def first_fix(est, drawn, window):
-    """s when VIO + tags, which starts without a place on the field, gets its first tag fix; the
-    start of WINDOW where it wasn't run, the end where it never got one."""
+    """s of the first pose on the field of VIO + tags, which is told its start; the start of WINDOW
+    where it wasn't run, the end where it never had one."""
     p = Path(est) / "vio_tags" / f"{drawn}.txt"
     if not p.exists():
         return window[0]
@@ -629,7 +635,7 @@ def score_one(src, out):
     k = (ds.gt.t >= win[0]) & (ds.gt.t <= win[1])
     length = T.Trajectory(ds.gt.t[k], ds.gt.p[k], ds.gt.q[k]).path_length()
     fix = first_fix(est, drawn, win)
-    # Every system with a place on the field is scored from the same instant, that first fix.
+    # Every system with a place on the field is scored from the same instant, VIO's first pose.
     placed = (fix, win[1]) if win[1] - fix > 1.0 else win
     rows = []
     for p in sorted(est.glob("*/*.txt")):
