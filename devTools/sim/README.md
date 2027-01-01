@@ -418,6 +418,8 @@ only in MP4. Sizes are within 3% of FFV1.
 The library is published at [jnemecek/FRC-VIO-sim](https://huggingface.co/datasets/jnemecek/FRC-VIO-sim), where one
 simulation at a time can be streamed or downloaded. `huggingface/publish.py` prepares and uploads it (resumable; new
 runs in the library are added), `huggingface/frc_vio_sim.py` is the reader and `huggingface/CARD.md` the dataset card.
+Ten simulations were rendered a second time with the cameras facing backwards (`python -m pvbench.twovio render`, in
+`devTools/bench`). They are published as one simulation with four videos: `cam2` and `cam3` are the rear pair.
 
 ## Layout
 

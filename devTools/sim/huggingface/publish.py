@@ -3,12 +3,16 @@
     python publish.py prepare   # cleaned metadata + per-frame tables into STAGE (videos are not copied)
     python publish.py upload    # one commit per simulation; run again to resume
     python publish.py replace --only NAME...   # simulations that changed after they were uploaded (prepare them first)
+    python publish.py imus      # every IMU's readings (`pvbench.simlib`'s, in IMUS) for the simulations uploaded so far
     python publish.py card      # README.md, index, reader and licenses for the simulations uploaded so far
 
 Needs: pip install huggingface_hub pyarrow numpy pyyaml av, and `hf auth login`.
 
 The robot logs and the traces cut from them are not published, only the simulations; the metadata names
 the log a path came from. Paths of this computer are removed from the metadata.
+
+A simulation that was rendered a second time with the cameras facing backwards (`python -m pvbench.twovio render`, in
+REAR) is published as one simulation with four videos: the rear pair becomes cam2 and cam3.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ import json
 import re
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -27,9 +32,21 @@ import yaml
 HERE = Path(__file__).resolve().parent
 REPO = "jnemecek/FRC-VIO-sim"
 LIBRARY = Path("D:/frc-sim-library/v3")
+REAR = Path("D:/frc-sim-library/v3_rear")
 TRACES = Path("D:/frc-sim-library/traces")
 STAGE = Path("D:/frc-sim-library/hf_stage")
+IMUS = Path("D:/vio-fix/simlib/imu")  # <scenario>/<variation>/<device>/{data.csv,heading.csv,sensor.yaml}
+IMU_FILE = r"imus/\w[\w-]*/(data\.csv|heading\.csv|sensor\.yaml)"
 CLEANED = ("sim/manifest.json", "sim/scenario.yaml", "sim/variation.json", "photonvision.json", "field.json")
+# Of the rear render: its file -> where it goes in the simulation's folder
+REAR_CLEANED = {"sim/manifest.json": "sim/rear/manifest.json", "sim/scenario.yaml": "sim/rear/scenario.yaml",
+                "photonvision.json": "sim/rear/photonvision.json"}
+REAR_FILES = {f"mav0/cam{i}/{f}": f"mav0/cam{i + 2}/{f}"
+              for i in (0, 1) for f in ("data.csv", "data.mp4", "sensor.yaml")}
+REAR_FILES["sim/camera_poses.csv"] = "sim/rear/camera_poses.csv"
+# What both renders must have in common to be one simulation
+SHARED = ("mav0/imu0/data.csv", "mav0/imu0/heading.csv", "mav0/odometry0/data.csv",
+          "mav0/state_groundtruth_estimate0/data.csv", "field.json")
 ROOTS = tuple(f"{p.as_posix()}/".lower() for p in (HERE.parents[2], LIBRARY.parent))
 TAGS_MISSING = {f"{s}-{v}" for s in ("auto_2022_rapidreact_tank", "auto_trace_2024") for v in ("v00", "v01")}
 TAGS_MISSING.add("teleop_trace_2024-v00")
@@ -41,6 +58,18 @@ def runs() -> list[Path]:
 
 def name(run: Path) -> str:
     return f"{run.parent.name}-{run.name}"
+
+
+def rear_of(run: Path) -> Path | None:
+    """The render of the same drive with the cameras facing backwards, if there is one."""
+    rear = REAR / f"{run.parent.name}_rear" / run.name
+    if not (rear / "photonvision.json").exists():
+        return None
+    for f in SHARED:
+        a, b = run / f, rear / f
+        if a.exists() != b.exists() or a.exists() and a.read_bytes() != b.read_bytes():
+            raise ValueError(f"{rear}: {f} is not that of the front")
+    return rear
 
 
 def clean(text: str) -> str:
@@ -68,12 +97,17 @@ def csv(path: Path, cols: int) -> tuple[np.ndarray, np.ndarray]:
             np.array([[float(x) for x in r[1:cols + 1]] for r in rows]).reshape(-1, cols))
 
 
-def frames_table(run: Path):
+def frame_index(cam: Path) -> dict[int, int]:
+    """Timestamp -> index in the video."""
+    return {int(ln.split(",")[0]): i for i, ln in enumerate(
+        ln for ln in (cam / "data.csv").read_text().splitlines() if ln and ln[0] != "#")}
+
+
+def frames_table(run: Path, rear: Path | None = None):
     import pyarrow as pa
 
     mav = run / "mav0"
-    cams = [{int(ln.split(",")[0]): i for i, ln in enumerate(
-        ln for ln in (mav / c / "data.csv").read_text().splitlines() if ln and ln[0] != "#")} for c in ("cam0", "cam1")]
+    cams = [frame_index(mav / c) for c in ("cam0", "cam1")]
     t = np.array(sorted(set(cams[0]) | set(cams[1])), np.int64)
     gt_t, gt = csv(mav / "state_groundtruth_estimate0/data.csv", 10)
     if t[0] < gt_t[0] or t[-1] > gt_t[-1] + 5_000_000:
@@ -97,6 +131,29 @@ def frames_table(run: Path):
     for i in (0, 1):
         cols[f"cam{i}_position"] = vec(poses[:, 7 * i:7 * i + 3])
         cols[f"cam{i}_quaternion_wxyz"] = vec(poses[:, 7 * i + 3:7 * i + 7])
+
+    if rear:
+        # The rear pair takes every third moment of the front one: between those its rows are empty
+        rear_t, rear_poses = csv(rear / "sim/camera_poses.csv", 14)
+        at = np.searchsorted(t, rear_t)
+        if at[-1] >= len(t) or not np.array_equal(t[at], rear_t):
+            raise ValueError(f"{rear}: images at other times than the front's")
+        there = np.zeros(len(t), bool)
+        there[at] = True
+
+        def sparse(a):
+            full = np.zeros((len(t), a.shape[1]))
+            full[at] = a
+            return pa.FixedSizeListArray.from_arrays(pa.array(full.ravel(), f64), a.shape[1], mask=pa.array(~there))
+
+        for i in (0, 1):
+            c = frame_index(rear / f"mav0/cam{i}")
+            if set(c) - set(rear_t.tolist()):
+                raise ValueError(f"{rear}: camera_poses.csv and the frames differ")
+            cols[f"cam{i + 2}_frame"] = pa.array([c.get(int(x)) for x in t], pa.int32())
+        for i in (0, 1):
+            cols[f"cam{i + 2}_position"] = sparse(rear_poses[:, 7 * i:7 * i + 3])
+            cols[f"cam{i + 2}_quaternion_wxyz"] = sparse(rear_poses[:, 7 * i + 3:7 * i + 7])
 
     def since_last(path, width, names):
         """Samples in (previous frame, this frame], as one list per frame."""
@@ -131,7 +188,12 @@ def prepare_one(run: Path) -> dict:
     for f in CLEANED:
         if (run / f).exists():
             (out / f).write_text(clean((run / f).read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
-    table, gt = frames_table(run)
+    rear = rear_of(run)
+    if rear:
+        (out / "sim/rear").mkdir(exist_ok=True)
+        for f, to in REAR_CLEANED.items():
+            (out / to).write_text(clean((rear / f).read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+    table, gt = frames_table(run, rear)
     pq.write_table(table, out / "frames.parquet", compression="zstd")
 
     meta = json.loads((out / "photonvision.json").read_text(encoding="utf-8"))
@@ -143,6 +205,11 @@ def prepare_one(run: Path) -> dict:
     paired = sum(a is not None and b is not None for a, b in
                  zip(table["cam0_frame"].to_pylist(), table["cam1_frame"].to_pylist()))
     size = sum(p.stat().st_size for p in run.rglob("*") if p.is_file())
+    rear_paired = None
+    if rear:
+        size += sum((rear / f).stat().st_size for f in (*REAR_FILES, *REAR_CLEANED))
+        rear_paired = sum(a is not None and b is not None for a, b in
+                          zip(table["cam2_frame"].to_pylist(), table["cam3_frame"].to_pylist()))
     row = {"sim": name(run), "scenario": run.parent.name, "variation": run.name,
            "path": f"sims/{run.parent.name}/{run.name}", "field_year": sc["field"]["year"],
            "field_variant": sc["field"]["variant"], "apriltags": bool(sc["field"]["year"] and sc["field"]["tags"]),
@@ -155,7 +222,9 @@ def prepare_one(run: Path) -> dict:
            "max_speed_mps": round(float(np.linalg.norm(gt[:, 7:9], axis=1).max()), 2),
            "fps": float(sensors[0]["rate_hz"]), "baseline_m": meta["stereo"]["baseline_m"],
            "matched_cameras": meta["stereo"].get("matched", True), "shutter": sc["robot"]["cameras"]["shutter"]["type"],
-           "cam0_frames": count[0], "cam1_frames": count[1], "paired_frames": paired}
+           "cam0_frames": count[0], "cam1_frames": count[1], "paired_frames": paired,
+           "videos": 4 if rear else 2, "rear_paired_frames": rear_paired,
+           "rear_fps": float(yaml.safe_load((rear / "mav0/cam0/sensor.yaml").read_text())["rate_hz"]) if rear else None}
     for i, m in enumerate((cam0, cam0.get("cam1") or cam0)):
         row |= {f"cam{i}_{k}": v for k, v in camera(m, sensors[i], None).items()}
     row |= {"lighting": sc["conditions"]["lighting"], "venue": sc["conditions"].get("venue"),
@@ -175,6 +244,9 @@ def prepare(only=None, workers=4):
 
 def staged() -> dict[str, dict]:
     rows = [json.loads(p.read_text()) for p in STAGE.glob("sims/*/*/row.json")]
+    for r in rows:  # prepared before there were rear cameras
+        for k, v in (("videos", 2), ("rear_paired_frames", None), ("rear_fps", None)):
+            r.setdefault(k, v)
     return {r["sim"]: r for r in sorted(rows, key=lambda r: r["sim"])}
 
 
@@ -190,6 +262,9 @@ def files(row: dict) -> dict[str, Path]:
     if "sim/validation.json" in found:
         clean(found["sim/validation.json"].read_text(encoding="utf-8"))  # raises on a personal path
     found |= {f: out / f for f in CLEANED if f in found}
+    if row["videos"] == 4:
+        rear = rear_of(run)
+        found |= {to: rear / f for f, to in REAR_FILES.items()} | {to: out / to for to in REAR_CLEANED.values()}
     return found | {"frames.parquet": out / "frames.parquet"}
 
 
@@ -230,6 +305,41 @@ def upload(only=None, replace=False, message=None):
     card(api)
 
 
+def imus_on_hub(api) -> dict[str, int]:
+    """Simulation -> how many devices' readings it has on the Hub."""
+    found = re.findall(r"^sims/([^/]+)/([^/]+)/imus/[^/]+/sensor\.yaml$",
+                       "\n".join(api.list_repo_files(REPO, repo_type="dataset")), re.M)
+    return Counter(f"{s}-{v}" for s, v in found)
+
+
+def imus(only=None, message=None, per_commit=13):
+    """Add imus/<device>/ to the simulations. Nothing else in them changes."""
+    from huggingface_hub import CommitOperationAdd, HfApi
+
+    api = HfApi()
+    done, have = uploaded(api), imus_on_hub(api)
+    todo = []
+    for n, r in staged().items():
+        src = IMUS / r["scenario"] / r["variation"]
+        if n not in done or n in have or not src.exists() or only and n not in only:
+            continue
+        found = {f"imus/{p.relative_to(src).as_posix()}": p for p in sorted(src.rglob("*")) if p.is_file()}
+        bad = [f for f in found if not re.fullmatch(IMU_FILE, f)]
+        if bad:
+            raise ValueError(f"{n}: files not known to be publishable: {bad}")
+        for p in found.values():
+            if p.suffix == ".yaml":
+                clean(p.read_text(encoding="utf-8"))  # raises on a personal path
+        todo.append([CommitOperationAdd(f"{r['path']}/{f}", str(p)) for f, p in found.items()])
+    print(f"{len(have)} on the Hub, {len(todo)} to add", flush=True)
+    for i in range(0, len(todo), per_commit):
+        part = todo[i:i + per_commit]
+        api.create_commit(REPO, sum(part, []), repo_type="dataset",
+                          commit_message=f"Add IMU readings to {len(part)} simulations{': ' + message if message else ''}")
+        print(f"{i + len(part)}/{len(todo)}", flush=True)
+    card(api)
+
+
 def card(api=None):
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -240,6 +350,9 @@ def card(api=None):
     rows = [r for n, r in staged().items() if n in done]
     if not rows:
         sys.exit("nothing uploaded yet")
+    devices = imus_on_hub(api)
+    for r in rows:
+        r["imus"] = devices.get(r["sim"], 0)
     keys = list(rows[0])
     pq.write_table(pa.table({k: [r[k] for r in rows] for k in keys}), STAGE / "sims.parquet")
     configs = [{"config_name": "index", "default": True, "data_files": "sims.parquet"}] + [
@@ -255,13 +368,18 @@ def card(api=None):
         by.setdefault(r["scenario"], []).append(r)
     span = lambda v, f="{:.0f}": f.format(min(v)) if f.format(min(v)) == f.format(max(v)) else \
         f"{f.format(min(v))}–{f.format(max(v))}"
-    lines = ["| Scenario | Sims | Field | Drivetrain | Length (s) | Size each (GB) | What it is |", "|---|---|---|---|---|---|---|"]
+    lines = ["| Scenario | Sims | With four videos | Field | Drivetrain | Length (s) | Size each (GB) | What it is |",
+             "|---|---|---|---|---|---|---|---|"]
     for s, rs in by.items():
-        lines.append(f"| `{s}` | {len(rs)} | {rs[0]['field_year'] or 'none'} | {rs[0]['drivetrain']} | "
+        lines.append(f"| `{s}` | {len(rs)} | {', '.join(r['variation'] for r in rs if r['videos'] == 4)} | "
+                     f"{rs[0]['field_year'] or 'none'} | {rs[0]['drivetrain']} | "
                      f"{span([r['duration_s'] for r in rs])} | {span([r['size_mb'] / 1e3 for r in rs], '{:.1f}')} | "
                      f"{rs[0]['description']} |")
     text = (HERE / "CARD.md").read_text(encoding="utf-8")
+    four = [r for r in rows if r["videos"] == 4]
     values = {"SIMS": len(rows), "FRAMES": f"{sum(r['paired_frames'] for r in rows):,}",
+              "IMU_SIMS": sum(r["imus"] > 0 for r in rows), "FOUR": len(four), "REAR_FRAMES": f"{sum(r['rear_paired_frames'] for r in four):,}",
+              "FOUR_LIST": ", ".join(f"`{r['sim']}`" for r in four),
               "GB": f"{sum(r['size_mb'] for r in rows) / 1e3:.0f}", "SCENARIOS": len(by),
               "MINUTES": f"{sum(r['duration_s'] for r in rows) / 60:.0f}", "TABLE": "\n".join(lines),
               "ISSUES": ", ".join(f"`{r['sim']}`" for r in rows if r["known_issue"]) or "none"}
@@ -281,10 +399,10 @@ def card(api=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=("prepare", "upload", "replace", "card"))
+    ap.add_argument("cmd", choices=("prepare", "upload", "replace", "imus", "card"))
     ap.add_argument("--only", nargs="*", help="simulation names, e.g. spike_2024-v00")
     ap.add_argument("--workers", type=int, default=4)
-    ap.add_argument("--message", help="replace: what changed, for the commit")
+    ap.add_argument("--message", help="replace, imus: what changed, for the commit")
     a = ap.parse_args()
     if a.cmd == "prepare":
         prepare(a.only, a.workers)
@@ -294,6 +412,8 @@ def main():
         if not a.only:
             ap.error("replace needs --only")
         upload(a.only, replace=True, message=a.message)
+    elif a.cmd == "imus":
+        imus(a.only, a.message)
     else:
         card()
 
