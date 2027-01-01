@@ -39,7 +39,8 @@ The entire settings directory can be exported as a ZIP archive with **Export Set
 A variety of files can be imported back into That OTTER Nav:
 
 - ZIP Archive ({code}`.zip`)
-  - Useful for restoring a full configuration from a different That OTTER Nav instance.
+  - Useful for restoring a full configuration from a different That OTTER Nav instance, or from PhotonVision.
+  - PhotonVision's default hostname, `photonvision`, becomes `thatotternav`. A hostname you chose yourself is kept.
 - Single Config File
   - Currently-supported Files
     - {code}`hardwareConfig.json`
