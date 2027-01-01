@@ -31,10 +31,10 @@ Work as you can to clean up any changes requested. Once all changes are addresse
 If your team has contributed, add its logo to the README's [Contributors](https://github.com/That-OTTER-Nav/That-OTTER-Nav#contributors) section:
 
 1. Put the image in the `team-logos` folder, named `frc_<team number>.<file type>`, for example `frc_4967.png`. PNG, JPG, GIF, SVG and WebP work.
-2. In `README.md`, find **Teams** under **Contributors**. Copy the line of another team, and change the file name and the team number in all three places. Keep the list in order of team number, and leave the height at 120:
+2. In `README.md`, find **Teams** under **Contributors**. Copy the line of another team, and change the file name and the team number in all three places. Keep the list in order of team number, and leave the height at 100:
 
    ```html
-   <img src="team-logos/frc_4967.png" alt="FRC Team 4967" title="FRC Team 4967" height="120" />
+   <img src="team-logos/frc_4967.png" alt="FRC Team 4967" title="FRC Team 4967" height="100" />
    ```
 
    `title` is the text that appears when someone hovers over the logo.
@@ -61,17 +61,18 @@ You don't need to tell us whether you used AI, or which one. We want code that w
 
 Show the evidence in the pull request, with a test against a benchmark. Run the same test on `main` and on your change, and give both results and the commands you used. For the odometry and AprilTag detection, [devTools/bench](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/README.md) has recordings and earlier results to compare with. Run the existing tests too, and say if there is something you could not test.
 
-### Violations
-
-We're thankful that we've rarely experienced major issues in our community. In all cases, the project leads shall have the final decision making authority when dealing with violations of these guidelines.
-
 ## Yearly Development Cycle
 
-Our development cycle follows the same general flow as the FRC Build Season. Larger experiments get done over the summer, fall focuses on testing and "production-readiness", build season focuses on keeping all teams running smoothly.
+We are always looking to innovate and move forward, in the season as much as in the summer. You don't have to wait for the off-season to try something new.
 
-The actual priorities also shift as developers have more or time to commit, or express interest in specific direction.
+During the season, teams have to be able to rely on every release:
 
-PR's are absolutely always welcome. Just note depending on the scope and size, they may not be reviewed or merged immediately.
+* **Robot code that worked before keeps working.** An update must not force a team to change its code or its settings.
+* **Every pull request performs as well as before, or better.** Show it with the same benchmark on `main` and on your change, as described above.
+
+If a new idea can't promise that yet, add it as an option that is off by default. Teams can then try it when it suits them, and it can become the default once the results are in.
+
+Pull requests are always welcome. Depending on their size, and on how much time people have, they may not be reviewed or merged immediately.
 
 ## Project Governance
 
