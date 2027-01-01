@@ -264,9 +264,10 @@ public class PhotonVio implements AutoCloseable {
     }
 
     /**
-     * Sends IMU readings to PhotonVision, right away. Call this 100 times a second or more, for
-     * example from {@code TimedRobot.addPeriodic}. If the IMU collects readings between calls, give
-     * all of them, oldest first.
+     * Sends IMU readings to PhotonVision, right away. Call this 100 times a second or more, from a
+     * {@link edu.wpi.first.wpilibj.Notifier}: {@code TimedRobot.addPeriodic} waits for the main loop,
+     * and readings go missing. If the IMU collects readings between calls, give all of them, oldest
+     * first. Always call it from the same thread, which need not be the one that calls the rest.
      *
      * @param readings The readings since the last call
      */

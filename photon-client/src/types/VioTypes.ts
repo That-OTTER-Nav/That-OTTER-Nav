@@ -222,6 +222,9 @@ export interface VioStatus {
   rightFps?: number;
   pairFps?: number;
   imuHz?: number;
+  /** The share of the IMU's readings that is missing, 0 to 1, over the last ten seconds */
+  imuMissing?: number;
+  imuLongestGapMs?: number;
   skewMs?: number;
   latencyMs?: number;
   frame?: VioFrame;

@@ -90,7 +90,7 @@ public class Robot extends LoggedRobot {
         vio = new Vio(io, field, poseEstimator::addVisionMeasurement);
     }
 
-    /** LoggedRobot has no addPeriodic, and its 20 ms loop is too slow for the IMU. */
+    /** In a thread of its own: the 20 ms loop is too slow for the IMU. */
     private void startSendingImu(VioIOPhotonVio to) {
         imu = new ADIS16470_IMU();
         imuSender =

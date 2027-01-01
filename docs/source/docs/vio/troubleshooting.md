@@ -13,7 +13,8 @@ Look at the VIO page first. It shows what is wrong as a warning, and the rates b
 | **The left (or right) camera is not calibrated at ...** | {ref}`Calibrate it <docs/calibration/calibration:Calibrating Your Camera>` at the resolution it runs at |
 | **The two cameras have no stereo calibration yet**, or one that no longer fits | Do the {ref}`stereo calibration <docs/vio/calibration:Stereo Calibration>`. It has to be repeated when you change a camera, its resolution or its calibration |
 | **No IMU readings on ...** | Is the robot connected, and robot code running? Is the topic the same in both places? |
-| **The IMU readings come too slowly** | Send them from `addPeriodic`, not `robotPeriodic`, and raise the IMU's own update rate |
+| **The IMU readings come too slowly** | Send them from a {ref}`Notifier <docs/vio/imu:Sending IMU Readings>`, not `robotPeriodic`, and raise the IMU's own update rate |
+| **Many IMU readings are missing** | Send them from a {ref}`Notifier <docs/vio/imu:Sending IMU Readings>`, not `addPeriodic`, which waits while the robot's main loop is busy |
 | **The values on ... are not IMU readings VIO can use** | Send them with PhotonLib's `PhotonVio`, or check your message against the format |
 | **Too little to see: the cameras cannot measure the motion** | Darkness, blur, a blank wall, or something covering a lens. It is normal for a moment |
 | **The estimator failed and started over** | Usually wrong units, axes or calibration. {ref}`Check the readings <docs/vio/imu:Checking the Readings>` |
@@ -57,6 +58,7 @@ While VIO is on, That OTTER Nav logs its poses and diagnostics by itself. Click 
 |---|---|
 | `warnings` is not empty | The same messages as on the VIO page, {ref}`explained above <docs/vio/troubleshooting:Messages on the VIO Page>` |
 | `imuHz` drops to 0 | Robot code stopped sending, or the network failed. After half a second VIO stops giving poses and `status` is `waitingForImu`. It starts over when the readings are back, {ref}`and needs its place on the field again <docs/vio/robot-code:When IMU Readings Stop>` |
+| `imuMissing` is above 0.2, or `imuLongestGapMs` is often above 20 | Robot code sends the readings too irregularly. {ref}`Use a Notifier <docs/vio/imu:Sending IMU Readings>` |
 | `leftFps` or `rightFps` drops | The camera or its cable |
 | `pairFps` is lower than both | The images are not taken together. Compare `skewMs` with the page's limit |
 | `droppedPairs` rises, or `latencyMs` is far above `computeMs` | {ref}`It is too slow <docs/vio/troubleshooting:It Is Too Slow>` |
