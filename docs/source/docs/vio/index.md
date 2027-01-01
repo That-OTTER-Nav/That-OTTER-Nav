@@ -13,7 +13,7 @@ VIO is new. It has been tested and benchmarked on an Orange Pi 5, but not on a r
 
 ## What You Need
 
-- Two global-shutter cameras with the same resolution that take their images at the same moment, fixed side by side on a stiff plate. See {ref}`Mounting the Cameras <docs/vio/setup:Mounting the Cameras>`.
+- Two global-shutter cameras with the same resolution that take their images close together in time, fixed side by side on a stiff plate. See {ref}`Mounting the Cameras <docs/vio/setup:Mounting the Cameras>`.
 - A fast coprocessor. We use an Orange Pi 5. It keeps up with about 60 stereo pairs a second at 1280x800: see {ref}`what we measured <docs/vio/performance:Speed>`.
 - A calibration board, the same as for {ref}`calibrating a single camera <docs/calibration/calibration:Calibrating Your Camera>`.
 - An IMU with raw gyro and accelerometer readings. This is optional, but we recommend it. {ref}`Which IMUs work <docs/vio/imu:Which IMUs Work>` lists them.
