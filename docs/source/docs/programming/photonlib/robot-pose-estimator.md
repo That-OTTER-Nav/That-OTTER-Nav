@@ -195,7 +195,7 @@ The complete examples for the `PhotonPoseEstimator` can be found in the followin
 
 ## Additional `PhotonPoseEstimator` Methods
 
-For more information on the `PhotonPoseEstimator` class, please see the API documentation.
+For more information on the `PhotonPoseEstimator` class, please see PhotonVision's API documentation. This class is the same in our PhotonLib. `PhotonVio` is not in there: see {ref}`VIO in Robot Code <docs/vio/robot-code:Using VIO in Robot Code>`.
 
 - [Java Documentation](https://javadocs.photonvision.org/release/org/photonvision/PhotonPoseEstimator.html)
 - [C++ Documentation](https://cppdocs.photonvision.org/release/classphoton_1_1_photon_pose_estimator.html)

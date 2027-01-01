@@ -24,7 +24,7 @@ In this example, while the operator holds a button down, the robot will turn tow
     .. tab-item:: Java
        :sync: java
 
-       .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-java-examples/aimattarget/src/main/java/frc/robot/Robot.java
+       .. literalinclude:: ../../../../photonlib-java-examples/aimattarget/src/main/java/frc/robot/Robot.java
          :language: java
          :lines: 77-117
          :linenos:
@@ -33,28 +33,28 @@ In this example, while the operator holds a button down, the robot will turn tow
     .. tab-item:: C++ (Header)
        :sync: c++
 
-       .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-cpp-examples/aimattarget/src/main/include/Robot.h
+       .. literalinclude:: ../../../../photonlib-cpp-examples/aimattarget/src/main/include/Robot.h
          :language: c++
-         :lines: 25-60
+         :lines: 25-59
          :linenos:
          :lineno-start: 25
 
     .. tab-item:: C++ (Source)
        :sync: c++
 
-       .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-cpp-examples/aimattarget/src/main/cpp/Robot.cpp
+       .. literalinclude:: ../../../../photonlib-cpp-examples/aimattarget/src/main/cpp/Robot.cpp
          :language: c++
-         :lines: 56-96
+         :lines: 54-94
          :linenos:
-         :lineno-start: 56
+         :lineno-start: 54
 
     .. tab-item:: Python
        :sync: python
 
-       .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-python-examples/aimattarget/robot.py
+       .. literalinclude:: ../../../../photonlib-python-examples/aimattarget/robot.py
          :language: python
-         :lines: 46-70
+         :lines: 45-68
          :linenos:
-         :lineno-start: 46
+         :lineno-start: 45
 
 ```

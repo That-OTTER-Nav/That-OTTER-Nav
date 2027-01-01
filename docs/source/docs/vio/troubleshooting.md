@@ -8,7 +8,7 @@ Look at the VIO page first. It shows what is wrong as a warning, and the rates b
 |---|---|
 | **The VIO library did not load on this device** | This build of That OTTER Nav has no VIO for your coprocessor. Install one made for it |
 | **No images from the left (or right) camera** | Check the cable, and that the camera works on the dashboard |
-| **The two cameras' images are never taken within ... ms of each other** | The cameras are not triggered together. Fix that rather than raising the limit: at 3 m/s, 5 ms is already 1.5 cm |
+| **The two cameras' images are never taken within ... ms of each other** | Raise the frame rate of at least one camera, so that its images fall closer to the other's. That is better than raising the limit: at 3 m/s, 5 ms is already 1.5 cm |
 | **The cameras run at different resolutions** | Set both to the same one |
 | **The left (or right) camera is not calibrated at ...** | {ref}`Calibrate it <docs/calibration/calibration:Calibrating Your Camera>` at the resolution it runs at |
 | **The two cameras have no stereo calibration yet**, or one that no longer fits | Do the {ref}`stereo calibration <docs/vio/calibration:Stereo Calibration>`. It has to be repeated when you change a camera, its resolution or its calibration |

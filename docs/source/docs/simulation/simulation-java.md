@@ -41,7 +41,7 @@ This scope was chosen to balance fidelity of the simulation with the ease of set
 
 A prerequisite for simulating vision frames is knowing where the camera is on the field-- to utilize That OTTER Nav simulation, you'll need to supply the simulated robot pose periodically. This requires drivetrain simulation for your robot project if you want to generate camera frames as your robot moves around the field.
 
-References for using That OTTER Nav simulation with drivetrain simulation can be found in the [PhotonLib Java Examples](https://github.com/PhotonVision/photonvision/blob/2a6fa1b6ac81f239c59d724da5339f608897c510/photonlib-java-examples/README.md) for both a differential drivetrain and a swerve drive.
+References for using That OTTER Nav simulation with drivetrain simulation can be found in the [PhotonLib Java Examples](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/photonlib-java-examples/README.md) for both a differential drivetrain and a swerve drive.
 
 :::{important}
 The simulated drivetrain pose must be separate from the drivetrain estimated pose if a pose estimator is utilized.
