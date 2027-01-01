@@ -89,6 +89,29 @@ of the position the robot has at each moment, in cm: median (90th percentile).
 - **With half the slip** (`--mild`), 16.4 becomes 13.3 cm with tags and 14.0 becomes 12.0 cm with gaps. With VIO working there
   is next to no gain: 3.6 to 3.4 cm.
 
+### By time without a tag, and by path
+
+The same 67 drives and draws, split by moment (`python -m pvbench.skid split`): median of the drives (90th percentile), cm. Slip-corrected is
+friction with trust. A usable tag is a single one within 4 m, or two or more.
+
+| Since the last usable tag | Share of the time | Tags, plain | Tags, slip-corrected | VIO, plain | VIO, slip-corrected |
+|---|---:|---:|---:|---:|---:|
+| Under 0.1 s | 62 % | 19.8 (42.7) | 10.6 (21.5) | 4.8 (7.6) | 3.5 (6.7) |
+| 0.1 to 1 s | 17 % | 31.6 (45.1) | 17.4 (28.3) | 5.4 (9.8) | 4.0 (9.3) |
+| 1 to 2 s | 8 % | 47.5 (73.6) | 27.6 (42.1) | 4.8 (9.7) | 3.8 (7.3) |
+| 2 s or more | 13 % | 70.7 (126.4) | 42.0 (72.9) | 6.4 (12.9) | 4.0 (12.9) |
+
+| Driving over 1 m/s | Drives | VIO as it arrives | VIO moved on by its speed | VIO, plain | VIO, slip-corrected |
+|---|---:|---:|---:|---:|---:|
+| Steady, straight (under 1 m/s² along, 0.5 across) | 43 | 14.7 (19.5) | 2.7 (7.2) | 5.5 (8.4) | 4.7 (7.2) |
+| Straight, speeding up or braking (over 3 m/s² along) | 33 | 12.2 (14.8) | 4.1 (6.5) | 5.2 (9.0) | 4.0 (7.1) |
+| Curve (2 to 4 m/s² across) | 47 | 15.1 (23.6) | 3.3 (7.8) | 5.5 (8.5) | 4.9 (7.9) |
+| Tight curve (over 4 m/s² across) | 27 | 15.8 (21.5) | 4.1 (6.7) | 5.3 (7.3) | 4.4 (6.7) |
+
+- **Moving VIO on by its speed is a straight line,** so it is best at a steady speed on a straight. In a tight curve, or while speeding up
+  or braking, its error is half as large again, and slip-corrected wheels are about as good.
+- The rows hold different drives: not every drive has every kind of moment.
+
 ## What is modeled
 
 - **The wheels.** No recording has wheels and VIO together. Each module gets the errors of a real module at
