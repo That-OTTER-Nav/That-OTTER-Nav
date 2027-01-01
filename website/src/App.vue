@@ -177,7 +177,7 @@ const images = import.meta.env.BASE_URL + "images/";
             last.
           </li>
           <li>
-            <b>Ready for the water game.</b> If <i>FIRST</i> ever gives us a
+            <b>Ready for the water game.</b> If <i>FIRST</i>® ever gives us a
             water game, <Wordmark /> will be ready. Because we rely on vision,
             inertial measurements, and landmarks, we're like an otter ready for
             rushing rivers or raging seas.
@@ -526,15 +526,6 @@ const images = import.meta.env.BASE_URL + "images/";
             simulated matches).
           </li>
           <li>
-            <b>A trigger wire between them,</b> so that both expose at once.
-            Software can't line them up. Two free-running 60 fps cameras are up
-            to 8.3 ms apart, and in a 180°/s turn 5 ms already shifts one image
-            by 0.9°. A camera that far out of line made VIO five to eight times
-            worse. The VIO page shows how far apart the images are, and VIO
-            drops pairs over a limit you can set. The default of 5 ms is loose:
-            with a trigger wire, set it to 1 ms.
-          </li>
-          <li>
             <b>A coprocessor about as fast as an Orange Pi 5.</b> An Orange Pi 5
             keeps up with about 60 pairs of images a second at 1280x800,
             measured with commit
@@ -567,6 +558,10 @@ const images = import.meta.env.BASE_URL + "images/";
               >Mounting and setting up the cameras</a
             >
           </li>
+          <li>
+            <b>Possible future improvement:</b> trigger wire support to keep
+            stereo camera images better in sync.
+          </li>
         </ul>
         <figure>
           <img
@@ -586,13 +581,13 @@ const images = import.meta.env.BASE_URL + "images/";
       <div>
         <p>
           <Wordmark /> is open source, and anyone can help: with code, tests on
-          a robot, match recordings or documentation. We keep trying new ideas
-          throughout the season.
+          a robot, match recordings or documentation. We hope to keep trying new
+          ideas throughout the season.
         </p>
         <p>
           You are welcome to use AI, as long as you test rigorously. Every
           change needs proof that it does what you say and that nothing gets
-          worse, measured on the same benchmark before and after.
+          worse, measured on the same benchmarks before and after.
         </p>
         <p>
           <a :href="docs + 'docs/contributing/guidelines.html'"
