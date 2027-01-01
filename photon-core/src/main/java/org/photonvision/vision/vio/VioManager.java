@@ -82,6 +82,9 @@ public class VioManager {
     /** How long to hold a pair for IMU readings still on their way. */
     private static final long IMU_WAIT_NANOS = 60_000_000;
 
+    /** From this share of missing IMU readings on, the page warns. */
+    private static final double MANY_MISSING = 0.2;
+
     private static final long STATUS_PERIOD_MILLIS = 200;
     private static final long SOLVE_PERIOD_NANOS = 1_500_000_000L;
     private static final long RETRY_NANOS = 2_000_000_000L;
@@ -180,6 +183,7 @@ public class VioManager {
     // Rates for the web UI, over the last second or so
     private final Rate leftRate = new Rate(), rightRate = new Rate();
     private final Rate pairRate = new Rate(), imuRate = new Rate();
+    private final ImuGaps imuGaps = new ImuGaps();
     private volatile long lastImuNanos = 0;
     private int unusableImu = 0;
     private volatile long droppedPairs = 0; // changed with pairs held
@@ -665,6 +669,7 @@ public class VioManager {
     public void onImu(long[] timesNanos, double[] values) {
         if (timesNanos.length == 0) return;
         imuRate.add(timesNanos.length);
+        imuGaps.add(timesNanos);
         lastImuNanos = MathUtils.wpiNanoTime();
         var v = vio;
         if (v != null) v.addImu(timesNanos, values);
@@ -750,6 +755,7 @@ public class VioManager {
         unusableImu = 0;
         droppedPairs = 0;
         for (var r : List.of(leftRate, rightRate, pairRate, imuRate)) r.clear();
+        imuGaps.clear();
         if (imuInput != null) imuInput.close();
         imuInput = null;
         if (fieldPoses != null) fieldPoses.close();
@@ -1092,6 +1098,11 @@ public class VioManager {
             out.put("rightFps", rightRate.perSecond());
             out.put("pairFps", pairRate.perSecond());
             out.put("imuHz", imuRate.perSecond());
+            var gaps = imuRate.perSecond() > 0 ? imuGaps.get() : null;
+            if (gaps != null) {
+                out.put("imuMissing", gaps.missing());
+                out.put("imuLongestGapMs", gaps.longestMs());
+            }
             var s = sync;
             if (s != null) out.put("skewMs", s.stats().meanAbsSkewNanos() * 1e-6);
             if (activity == Activity.RUNNING && lastFrame != null && error == null) {
@@ -1160,6 +1171,13 @@ public class VioManager {
                 out.add(imuInput.nothingComes(unusableImu > 0));
             } else if (imuRate.perSecond() < 45) {
                 out.add("The IMU readings come too slowly: send at least 50 a second, better 100 or more.");
+            } else if (settings().imuSource == VioSettings.ImuSource.ROBOT) {
+                var gaps = imuGaps.get();
+                if (gaps != null && gaps.missing() >= MANY_MISSING) {
+                    out.add(
+                            "Many IMU readings are missing. Send them from a thread of their own, such as a"
+                                    + " Notifier, not from addPeriodic.");
+                }
             }
         }
         if (lastFrame != null && activity == Activity.RUNNING && error == null) {

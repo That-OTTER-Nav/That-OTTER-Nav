@@ -67,7 +67,8 @@ class VioDiagnostics implements AutoCloseable {
     static final List<String> FRAME_ARRAYS = List.of("gyroBias", "accelBias");
 
     // Named as in VioManager.status()
-    static final List<String> RATES = List.of("leftFps", "rightFps", "pairFps", "imuHz", "skewMs");
+    static final List<String> RATES =
+            List.of("leftFps", "rightFps", "pairFps", "imuHz", "imuMissing", "imuLongestGapMs", "skewMs");
 
     private final Map<String, IntegerPublisher> integers = new LinkedHashMap<>();
     private final Map<String, DoublePublisher> doubles = new LinkedHashMap<>();

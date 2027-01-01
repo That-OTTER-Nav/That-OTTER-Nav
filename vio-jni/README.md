@@ -60,7 +60,9 @@ photon-lib's `PhotonVio` sends the IMU's readings and receives the poses, in Jav
 ```java
 private final PhotonVio vio = new PhotonVio();
 
-// In the robot's constructor: addPeriodic(this::sendImu, 0.005);
+private final Notifier imuSender = new Notifier(this::sendImu);
+
+// In the robot's constructor: imuSender.startPeriodic(0.005);
 private void sendImu() {
   vio.sendImu(new PhotonVio.ImuReading(
       Timer.getFPGATimestamp(),   // better: the time the IMU gives, on this clock
@@ -197,6 +199,8 @@ These come five times a second:
 | `leftFps`, `rightFps`, `pairFps` | double | images of each camera, and pairs of them |
 | `skewMs` | double | average time between the two images of a pair |
 | `imuHz` | double | IMU readings |
+| `imuMissing` | double | share of the IMU's readings that is missing, 0 to 1, over the last ten seconds |
+| `imuLongestGapMs` | double | longest time between two IMU readings, over the last ten seconds |
 | `droppedPairs` | integer | pairs left out because the estimator was busy, since VIO started |
 | `clockSynchronized` | boolean | whether the robot's clock is known. Without it, IMU times are less exact and `fieldPose` is ignored |
 

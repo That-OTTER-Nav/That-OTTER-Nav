@@ -219,6 +219,22 @@ describe("VIO page", () => {
     expect(text(true)).not.toContain("Measured from where the robot was");
   });
 
+  it("shows how many IMU readings are missing once it is known", () => {
+    const vio = useVioStore();
+    vi.spyOn(vio, "load").mockResolvedValue();
+    vio.settings = settings("ROBOT");
+    const text = (gaps: { imuMissing?: number; imuLongestGapMs?: number }) => {
+      vio.updateStatusFromWebsocket({ activity: "RUNNING", settingsRevision: 0, warnings: [], imuHz: 138, ...gaps });
+      const wrapper = mountComponent(VioStatusCard);
+      const out = wrapper.text();
+      wrapper.unmount();
+      return out;
+    };
+    expect(text({})).toContain("138 per second");
+    expect(text({})).not.toContain("missing");
+    expect(text({ imuMissing: 0.314, imuLongestGapMs: 64.6 })).toContain("31%, longest gap 65 ms");
+  });
+
   it("shows the learned stereo correction once there is one", () => {
     const vio = useVioStore();
     vi.spyOn(vio, "load").mockResolvedValue();

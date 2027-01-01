@@ -70,6 +70,12 @@ const rates = computed(() => {
   ];
   if (usesImu.value || s.activity === "IMU_CALIBRATION") {
     rows.push({ name: "IMU readings", value: `${fixed(s.imuHz, 0)} per second` });
+    if (s.imuMissing !== undefined) {
+      rows.push({
+        name: "IMU readings missing",
+        value: `${fixed(100 * s.imuMissing, 0)}%, longest gap ${fixed(s.imuLongestGapMs, 0)} ms`
+      });
+    }
   }
   const f = frame.value;
   if (f && running.value) {

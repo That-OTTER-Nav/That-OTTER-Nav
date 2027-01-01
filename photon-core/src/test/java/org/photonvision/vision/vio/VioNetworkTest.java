@@ -265,6 +265,7 @@ public class VioNetworkTest {
         }
         var diagnostics = table.getSubTable("diagnostics");
         waitFor("the IMU's rate", () -> diagnostics.getEntry("imuHz").getDouble(0) > 50);
+        waitFor("the IMU's gaps", () -> diagnostics.getEntry("imuLongestGapMs").getDouble(0) > 0);
         waitFor("the clocks", () -> diagnostics.getEntry("clockSynchronized").getBoolean(false));
         waitFor(
                 "the gyro's bias",

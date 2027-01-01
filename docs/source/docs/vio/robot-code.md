@@ -142,7 +142,7 @@ That OTTER Nav publishes how VIO is doing next to its poses: frame rates, delays
 - Without any robot code, That OTTER Nav keeps {ref}`logs of its own <docs/vio/troubleshooting:Reading the Logs>`.
 
 :::{note}
-AdvantageKit's `LoggedRobot` has no `addPeriodic`. Send the IMU's readings from a `Notifier` instead, as the example does.
+Send the IMU's readings from a `Notifier`, as the example does, also with AdvantageKit's `LoggedRobot`.
 :::
 
 ## Without PhotonLib
