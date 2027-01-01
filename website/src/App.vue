@@ -6,6 +6,10 @@ import matches from "./data/matches.json";
 const docs = "https://that-otter-nav.readthedocs.io/en/latest/";
 const repo = "https://github.com/That-OTTER-Nav/That-OTTER-Nav";
 const bench = repo + "/blob/main/devTools/bench/";
+const release = repo + "/releases/tag/2026-R303";
+const image =
+  repo +
+  "/releases/download/2026-R303/that-otter-nav-2026-R303-linuxarm64_orangepi5.img.xz";
 
 // The VIO that gave the results on this page
 const builds = {
@@ -48,6 +52,7 @@ const images = import.meta.env.BASE_URL + "images/";
           <a class="button" :href="docs + 'docs/quick-start/quick-install.html'"
             >Install it</a
           >
+          <a :href="image">Orange Pi 5 image (613 MB)</a>
           <a :href="docs + 'docs/vio/index.html'">How VIO works</a>
         </p>
         <p class="status">
@@ -101,18 +106,20 @@ const images = import.meta.env.BASE_URL + "images/";
               </tbody>
             </table>
           </div>
-          <p>
-            VIO was closer in 99 of the 101 matches. Its largest error was 21.8
-            cm, against 167.7 cm with wheels. In the ten matches with hard
-            collisions, opponents ram the robot 3 to 8 times.
-          </p>
-          <p>
-            Measured with commit
-            <a :href="repo + '/commit/' + builds.matches.commit">{{
-              builds.matches.commit
-            }}</a>
-            ({{ builds.matches.date }}).
-          </p>
+          <div class="note">
+            <p>
+              VIO was closer in 99 of the 101 matches. Its largest error was
+              21.8 cm, against 167.7 cm with wheels. In the ten matches with
+              hard collisions, opponents ram the robot 3 to 8 times.
+            </p>
+            <p>
+              Measured with commit
+              <a :href="repo + '/commit/' + builds.matches.commit">{{
+                builds.matches.commit
+              }}</a>
+              ({{ builds.matches.date }}).
+            </p>
+          </div>
         </div>
         <details>
           <summary>Show all 101 matches as a table</summary>
@@ -142,50 +149,100 @@ const images = import.meta.env.BASE_URL + "images/";
     </section>
 
     <section class="wrap columns">
-      <h2>Where VIO helps, and where it doesn't</h2>
+      <h2>Between tags, wheels drift far more than VIO</h2>
       <div>
         <div class="scroll">
-          <table class="situations">
+          <table>
             <thead>
               <tr>
-                <th scope="col">Situation</th>
-                <th scope="col">Gyro, tags and wheels</th>
-                <th scope="col">With VIO</th>
+                <th scope="col">Time since the last usable tag</th>
+                <th scope="col">Tags and wheels</th>
+                <th scope="col">Tags and slip-corrected wheels</th>
+                <th scope="col">Tags, VIO and slip-corrected wheels</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <th scope="row">No tag in view</th>
-                <td>The wheels carry the position, and their slip adds up.</td>
-                <td>The cameras and the IMU carry it, with slow drift.</td>
+                <th scope="row">Under 0.1 s</th>
+                <td>20 cm</td>
+                <td>11 cm</td>
+                <td>3.5 cm</td>
               </tr>
               <tr>
-                <th scope="row">Wheels slip, or a robot rams yours</th>
-                <td>The error stays until the next tag.</td>
-                <td>
-                  No effect from slip, because VIO doesn't use the wheels.
-                </td>
+                <th scope="row">0.1 to 1 s</th>
+                <td>32 cm</td>
+                <td>17 cm</td>
+                <td>4.0 cm</td>
               </tr>
               <tr>
-                <th scope="row">Cameras blocked for a moment</th>
-                <td>The wheels carry on without tags.</td>
-                <td>The IMU carries on for a second or two.</td>
+                <th scope="row">1 to 2 s</th>
+                <td>48 cm</td>
+                <td>28 cm</td>
+                <td>3.8 cm</td>
               </tr>
               <tr>
-                <th scope="row">Coprocessor stops</th>
-                <td>The wheels carry on without tags.</td>
-                <td>
-                  VIO stops too. If you feed it to WPILib's pose estimator, the
-                  wheels take over.
-                </td>
+                <th scope="row">2 s or more</th>
+                <td>71 cm</td>
+                <td>42 cm</td>
+                <td>4.0 cm</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p>
-          If your robot sees tags nearly all the time and its position is good
-          enough now, VIO is probably not worth a second camera.
-        </p>
+        <div class="note">
+          <p>
+            Median position error in WPILib's pose estimator, in 67 simulated
+            swerve matches. A usable tag is a single one within 4 m, or two or
+            more at any distance. For 21% of the time the last one was more than
+            a second ago. The wheels are modeled from one team's match logs, and
+            that robot slips a lot. Tags get the trust that PhotonVision's
+            example code gives them.
+          </p>
+        </div>
+        <h3>When VIO fails</h3>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Position from</th>
+                <th scope="col">Plain wheels</th>
+                <th scope="col">Slip-corrected wheels</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Tags and wheels, no VIO</th>
+                <td>27.6 cm</td>
+                <td>18.8 cm</td>
+              </tr>
+              <tr>
+                <th scope="row">The same, with VIO that stops after 3 s</th>
+                <td>24.2 cm</td>
+                <td>16.0 cm</td>
+              </tr>
+              <tr>
+                <th scope="row">VIO that is out for 2 of every 5 s</th>
+                <td>23.6 cm</td>
+                <td>16.9 cm</td>
+              </tr>
+              <tr>
+                <th scope="row">VIO that works throughout</th>
+                <td>5.3 cm</td>
+                <td>3.9 cm</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="note">
+          <p>
+            Through the pose estimator, a coprocessor that stops leaves you
+            where you would be without VIO, not worse. Same 67 matches, commit
+            <a :href="repo + '/commit/' + builds.matches.commit">{{
+              builds.matches.commit
+            }}</a>
+            ({{ builds.matches.date }}).
+          </p>
+        </div>
       </div>
     </section>
 
@@ -224,27 +281,26 @@ const images = import.meta.env.BASE_URL + "images/";
             </tbody>
           </table>
         </div>
-        <p>
-          These are simulated matches too, from the same commit. With tags, the
-          error is in the position on the field. Without them, it is in the
-          shape of the path, because VIO then only knows how the robot moved
-          from where it started. The cameras-only runs did not use the automatic
-          stereo correction that is now on by default, so they may do better
-          than this.
-        </p>
-        <h3>With wheel odometry</h3>
-        <p>
-          In 67 of these matches the robot has a swerve drive. Here WPILib's
-          pose estimator combines VIO, which arrives 50 ms late, with wheel
-          odometry. The wheels are modeled from one team's match logs.
-        </p>
+        <div class="note">
+          <p>
+            These are simulated matches too, from the same commit. With tags,
+            the error is in the position on the field. Without them, it is in
+            the shape of the path, because VIO then only knows how the robot
+            moved from where it started. The cameras-only runs did not use the
+            automatic stereo correction that is now on by default, so they may
+            do better than this.
+          </p>
+        </div>
+        <h3>Bridging VIO's delay</h3>
         <div class="scroll">
           <table>
             <thead>
               <tr>
                 <th scope="col">Position from</th>
-                <th scope="col">Median error</th>
+                <th scope="col">Whole match</th>
                 <th scope="col">1 match in 10 is worse than</th>
+                <th scope="col">Steady, straight</th>
+                <th scope="col">Tight curve</th>
               </tr>
             </thead>
             <tbody>
@@ -252,31 +308,48 @@ const images = import.meta.env.BASE_URL + "images/";
                 <th scope="row">Default VIO, as it arrives</th>
                 <td>9.7 cm</td>
                 <td>23.1 cm</td>
+                <td>14.7 cm</td>
+                <td>15.8 cm</td>
               </tr>
               <tr>
                 <th scope="row">Default, with plain wheel odometry</th>
                 <td>5.3 cm</td>
                 <td>10.0 cm</td>
+                <td>5.5 cm</td>
+                <td>5.3 cm</td>
               </tr>
               <tr>
                 <th scope="row">Default, with slip-corrected wheel odometry</th>
                 <td>3.9 cm</td>
                 <td>8.1 cm</td>
+                <td>4.7 cm</td>
+                <td>4.4 cm</td>
               </tr>
               <tr>
-                <th scope="row">
-                  Default VIO, moved on to now by its own speed
-                </th>
+                <th scope="row">Default VIO, moved on by its own speed</th>
                 <td>3.1 cm</td>
                 <td>10.3 cm</td>
+                <td>2.7 cm</td>
+                <td>4.1 cm</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p>
-          These errors are larger than the ones above because they count VIO's
-          delay: they compare with where the robot is at each moment.
-        </p>
+        <div class="note">
+          <p>
+            VIO's pose is 50 ms old when it arrives, so here it is compared with
+            where the robot is by then. Moving it on by its last speed assumes
+            that the robot goes straight on. That is best on a straight, but the
+            error grows by half in a tight curve, where the wheels, which
+            measure the curve, are about as good.
+          </p>
+          <p>
+            Median errors in the 67 swerve matches. The last two columns are for
+            driving faster than 1 m/s: with under 1 m/s² of acceleration along
+            the path and under 0.5 m/s² sideways (43 matches), and with over 4
+            m/s² sideways (27 matches).
+          </p>
+        </div>
         <p>
           <a :href="bench + 'BENCHMARKS.md'"
             >All results and how we measured them</a
@@ -289,18 +362,25 @@ const images = import.meta.env.BASE_URL + "images/";
       <h2>Known limits</h2>
       <ul class="facts">
         <li>
-          <b>No robot test yet.</b> In the simulated matches, the robots, their
-          calibration errors and their collisions are models. Try it on your
-          robot before you rely on it.
+          <b>No robot test yet, but it is easy to try.</b> Everything
+          PhotonVision does keeps running: its pipelines, web interface and
+          PhotonLib classes, under the same names. VIO is off until you turn it
+          on, so your tag code works as before, and you can log VIO's pose next
+          to it before you use it.
         </li>
         <li>
-          <b>It needs a first tag.</b> With AprilTags on, VIO gives no position
-          on the field until it has seen one, unless robot code tells it where
-          the robot starts.
+          <b>Give it the starting pose.</b> Call
+          <code>vio.setFieldPose(startingPose, 0.05, Math.toRadians(2))</code>
+          while disabled. It goes to the coprocessor over NetworkTables, and VIO
+          is on the field from the start. Without it, VIO has no field position
+          until it sees a tag. In the matches with tags above, every system was
+          told its true starting position, with a typical error of 1.5° in the
+          heading.
         </li>
         <li>
-          <b>It drifts while no tag is in view.</b> The next good view of a tag
-          corrects that.
+          <b>It drifts while no tag is in view.</b> In simulated matches without
+          any tags, the median error was 3.7 cm, and 11.4 cm or more in one
+          match of ten. The next good view of a tag corrects it.
         </li>
         <li>
           <b>QuestNav's headset may be more accurate between tags.</b> In a
@@ -317,49 +397,72 @@ const images = import.meta.env.BASE_URL + "images/";
     </section>
 
     <section class="wrap columns">
-      <h2>Finding AprilTags</h2>
+      <h2>Finding AprilTags on an Orange Pi 5</h2>
       <div>
-        <p>
-          The default tag detector is NAPA, by Zachary Wilson. We compared it
-          with PhotonVision's default on a recording with real tags.
-        </p>
         <div class="scroll">
           <table>
             <thead>
               <tr>
-                <th scope="col">Detector</th>
-                <th scope="col">Tag views found</th>
-                <th scope="col">Error in a tag's edge</th>
-                <th scope="col">Time per image</th>
+                <th scope="col"></th>
+                <th scope="col">PhotonVision's default</th>
+                <th scope="col">Our default, NAPA</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <th scope="row">PhotonVision's default</th>
-                <td>60.4%</td>
-                <td>6.8 mm</td>
-                <td>10.69 ms</td>
+                <th scope="row">Time per image, one fast core</th>
+                <td>60 ms</td>
+                <td>1.0 ms</td>
               </tr>
               <tr>
-                <th scope="row">NAPA</th>
-                <td>75.1%</td>
-                <td>4.9 mm</td>
-                <td>0.20 ms</td>
+                <th scope="row">Time per image, one small core</th>
+                <td>198 ms</td>
+                <td>2.8 ms</td>
               </tr>
               <tr>
-                <th scope="row">NAPA, fine search</th>
-                <td>89.6%</td>
-                <td>5.3 mm</td>
-                <td>0.26 ms</td>
+                <th scope="row">Tag views found</th>
+                <td>62%</td>
+                <td>83%</td>
+              </tr>
+              <tr>
+                <th scope="row">Wrong tags</th>
+                <td>0</td>
+                <td>0</td>
+              </tr>
+              <tr>
+                <th scope="row">Two 60 fps cameras, with VIO running</th>
+                <td>20 fps each</td>
+                <td>59 fps each</td>
+              </tr>
+              <tr>
+                <th scope="row">Delay of the tag results</th>
+                <td>65 ms</td>
+                <td>10 ms</td>
+              </tr>
+              <tr>
+                <th scope="row">Cores in use, of 8</th>
+                <td>7.5</td>
+                <td>3.6</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p>
-          Times are for one desktop core. In a second test NAPA found 10% fewer
-          tags than PhotonVision's default, but placed their corners more
-          accurately. You can still choose the other detectors.
-        </p>
+        <div class="note">
+          <p>
+            1280x780 images from three simulated matches, measured on the board
+            on 2026-12-30. Found is out of the 661 views that any setting found,
+            with the default decision margin cutoff of 35. We set NAPA to look
+            for tags down to 16 pixels wide, which finds more than its own
+            default or its fine search. That is always on, and there is nothing
+            to choose.
+          </p>
+          <p>
+            On a recording with real tags, NAPA at its own default found 75% of
+            the views and PhotonVision's detector 60%. On one with tags drawn
+            into the images it found 10% fewer. You can switch back to the
+            AprilTag library in each pipeline.
+          </p>
+        </div>
       </div>
     </section>
 
@@ -368,9 +471,21 @@ const images = import.meta.env.BASE_URL + "images/";
       <div class="hardware">
         <ul class="facts">
           <li>
-            <b>Two identical global-shutter cameras</b> that take their images
-            at the same moment, side by side on a stiff plate. About 20 cm apart
-            did best in our simulations.
+            <b>Two global-shutter cameras,</b> side by side on a stiff plate and
+            set to the same resolution. About 20 cm apart did best in our
+            simulations. Two of the same model are best, but they don't have to
+            match: the median error without tags was 3.0 cm with matching
+            cameras and 3.9 cm with two different cameras or lenses (52 and 60
+            simulated matches).
+          </li>
+          <li>
+            <b>A trigger wire between them,</b> so that both expose at once.
+            Software can't line them up. Two free-running 60 fps cameras are up
+            to 8.3 ms apart, and in a 180°/s turn 5 ms already shifts one image
+            by 0.9°. A camera that far out of line made VIO five to eight times
+            worse. The VIO page shows how far apart the images are, and VIO
+            drops pairs over a limit you can set. The default of 5 ms is loose:
+            with a trigger wire, set it to 1 ms.
           </li>
           <li>
             <b>A coprocessor about as fast as an Orange Pi 5.</b> An Orange Pi 5
@@ -382,17 +497,23 @@ const images = import.meta.env.BASE_URL + "images/";
             ({{ builds.orangePi.date }}).
           </li>
           <li>
-            <b>An IMU with raw gyro and accelerometer readings.</b> It is
-            optional, but we recommend it. Robot code can send the readings of
-            the IMU you already have.
+            <b>Your IMU's raw readings on NetworkTables.</b> Robot code sends
+            the gyro and accelerometer with one call to <code>sendImu</code>, at
+            100 Hz or more.
+            <a :href="docs + 'docs/vio/imu.html'">Code for each IMU</a>
           </li>
           <li>
-            <b>Robot code in Java, C++ or Python.</b> The <code>PhotonVio</code>
-            class gives a WPILib pose estimator the pose, its time and its
-            uncertainty. It has no release yet, so for now you
-            <a :href="docs + 'docs/contributing/building-photon.html'"
-              >build PhotonLib yourself</a
-            >.
+            <b>Our PhotonLib</b> in place of the original, for Java or C++. Its
+            <code>PhotonVio</code> class gives WPILib's pose estimator the pose,
+            its time and its uncertainty.
+            <a :href="docs + 'docs/programming/photonlib/adding-vendordep.html'"
+              >Install it</a
+            >. For Python you still build it yourself.
+          </li>
+          <li>
+            <b>Our image on the coprocessor:</b>{{ " " }}
+            <a :href="image">Orange Pi 5</a>, or
+            <a :href="release">all images</a>
           </li>
           <li>
             <a :href="docs + 'docs/vio/setup.html'"
@@ -417,11 +538,13 @@ const images = import.meta.env.BASE_URL + "images/";
       <h2>Built on PhotonVision</h2>
       <div>
         <p>
-          <Wordmark /> is a project for the <i>FIRST</i>® Robotics Competition.
+          <Wordmark /> is a project for the <i>FIRST</i>® Robotics Competition,
+          with initial development by 4967, That ONE Team - Our Next Engineers.
           It is built on PhotonVision, but not affiliated with or endorsed by
           it. The camera support, pipelines, web interface and PhotonLib are the
           work of the PhotonVision contributors. Object detection works as it
-          does there.
+          does there. The NAPA tag detector is by
+          <a href="https://github.com/zwatx/NAPA">Zachary Wilson</a>.
         </p>
         <p>
           It is free under the GNU GPL v3. The
