@@ -10,7 +10,7 @@ from pathlib import Path
 
 WEBSITE = Path(__file__).resolve().parent.parent
 RESULTS = WEBSITE.parent / "devTools/bench/benchmarks/simulation.csv"
-ROUND = "2026-12-30"
+ROUND = "cde8896f (2026-12-31)"
 SYSTEMS = {
     "Gyro + tags + VIO, default settings": "vio",
     "Tag odometry: PhotonVision + wheels, gyro yaw where tags measure it poorly": "wheels",

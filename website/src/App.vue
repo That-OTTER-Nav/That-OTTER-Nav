@@ -7,6 +7,13 @@ const docs = "https://that-otter-nav.readthedocs.io/en/latest/";
 const repo = "https://github.com/That-OTTER-Nav/That-OTTER-Nav";
 const bench = repo + "/blob/main/devTools/bench/";
 
+// The VIO that gave the results on this page
+const builds = {
+  matches: { commit: "cde8896f", date: "2026-12-31" },
+  recordings: { commit: "1c9de474", date: "2026-12-31" },
+  orangePi: { commit: "2bfd3094", date: "2026-12-31" },
+};
+
 // Not "/images/": on GitHub Pages the site is in a folder
 const images = import.meta.env.BASE_URL + "images/";
 </script>
@@ -82,22 +89,29 @@ const images = import.meta.env.BASE_URL + "images/";
                 <tr>
                   <th scope="row">Gyro, tags and wheels</th>
                   <td>15.5 cm</td>
-                  <td>64.6 cm</td>
-                  <td>22.8 cm</td>
+                  <td>63.7 cm</td>
+                  <td>22.4 cm</td>
                 </tr>
                 <tr>
                   <th scope="row">Gyro, tags and VIO</th>
-                  <td>2.3 cm</td>
-                  <td>7.0 cm</td>
+                  <td>1.9 cm</td>
                   <td>4.4 cm</td>
+                  <td>3.9 cm</td>
                 </tr>
               </tbody>
             </table>
           </div>
           <p>
-            VIO was closer in 95 of the 101 matches. Its largest error was 70.4
+            VIO was closer in 99 of the 101 matches. Its largest error was 21.8
             cm, against 167.7 cm with wheels. In the ten matches with hard
             collisions, opponents ram the robot 3 to 8 times.
+          </p>
+          <p>
+            Measured with commit
+            <a :href="repo + '/commit/' + builds.matches.commit">{{
+              builds.matches.commit
+            }}</a>
+            ({{ builds.matches.date }}).
           </p>
         </div>
         <details>
@@ -191,31 +205,77 @@ const images = import.meta.env.BASE_URL + "images/";
             <tbody>
               <tr>
                 <th scope="row">Cameras, IMU and AprilTags</th>
-                <td>2.3 cm</td>
-                <td>7.0 cm</td>
+                <td>1.9 cm</td>
+                <td>4.4 cm</td>
                 <td>0 of 101</td>
               </tr>
               <tr>
                 <th scope="row">Cameras and IMU</th>
                 <td>3.7 cm</td>
-                <td>12.6 cm</td>
-                <td>1 of 112</td>
+                <td>11.4 cm</td>
+                <td>0 of 112</td>
               </tr>
               <tr>
                 <th scope="row">Cameras only</th>
-                <td>9.9 cm</td>
-                <td>64.9 cm</td>
+                <td>10.0 cm</td>
+                <td>66.3 cm</td>
                 <td>9 of 112</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p>
-          These are simulated matches too. With tags, the error is in the
-          position on the field. Without them, it is in the shape of the path,
-          because VIO then only knows how the robot moved from where it started.
-          The cameras-only runs did not use the automatic stereo correction that
-          is now on by default, so they may do better than this.
+          These are simulated matches too, from the same commit. With tags, the
+          error is in the position on the field. Without them, it is in the
+          shape of the path, because VIO then only knows how the robot moved
+          from where it started. The cameras-only runs did not use the automatic
+          stereo correction that is now on by default, so they may do better
+          than this.
+        </p>
+        <h3>With wheel odometry</h3>
+        <p>
+          In 67 of these matches the robot has a swerve drive. Here WPILib's
+          pose estimator combines VIO, which arrives 50 ms late, with wheel
+          odometry. The wheels are modeled from one team's match logs.
+        </p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Position from</th>
+                <th scope="col">Median error</th>
+                <th scope="col">1 match in 10 is worse than</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Default VIO, as it arrives</th>
+                <td>9.7 cm</td>
+                <td>23.1 cm</td>
+              </tr>
+              <tr>
+                <th scope="row">Default, with plain wheel odometry</th>
+                <td>5.3 cm</td>
+                <td>10.0 cm</td>
+              </tr>
+              <tr>
+                <th scope="row">Default, with slip-corrected wheel odometry</th>
+                <td>3.9 cm</td>
+                <td>8.1 cm</td>
+              </tr>
+              <tr>
+                <th scope="row">
+                  Default VIO, moved on to now by its own speed
+                </th>
+                <td>3.1 cm</td>
+                <td>10.3 cm</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          These errors are larger than the ones above because they count VIO's
+          delay: they compare with where the robot is at each moment.
         </p>
         <p>
           <a :href="bench + 'BENCHMARKS.md'"
@@ -245,7 +305,12 @@ const images = import.meta.env.BASE_URL + "images/";
         <li>
           <b>QuestNav's headset may be more accurate between tags.</b> In a
           study with a person walking in a room, a Quest 3 was 2.6 cm off and
-          our VIO 4.3 cm. The two have not been compared on a driving robot.
+          our VIO 4.1 cm, with commit
+          <a :href="repo + '/commit/' + builds.recordings.commit">{{
+            builds.recordings.commit
+          }}</a>
+          ({{ builds.recordings.date }}). The two have not been compared on a
+          driving robot.
           <a :href="bench + 'QUESTNAV.md'">Comparison with QuestNav</a>
         </li>
       </ul>
@@ -308,9 +373,13 @@ const images = import.meta.env.BASE_URL + "images/";
             did best in our simulations.
           </li>
           <li>
-            <b>A coprocessor about as fast as an Orange Pi 5.</b> We expect it
-            to keep up with 30 pairs of images a second at 640x400. That is an
-            estimate from desktop timings.
+            <b>A coprocessor about as fast as an Orange Pi 5.</b> An Orange Pi 5
+            keeps up with about 60 pairs of images a second at 1280x800,
+            measured with commit
+            <a :href="repo + '/commit/' + builds.orangePi.commit">{{
+              builds.orangePi.commit
+            }}</a>
+            ({{ builds.orangePi.date }}).
           </li>
           <li>
             <b>An IMU with raw gyro and accelerometer readings.</b> It is
