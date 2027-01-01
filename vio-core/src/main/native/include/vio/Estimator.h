@@ -77,7 +77,7 @@ struct EstimatorOptions {
     double window_ms = 0.0;
     // Linux: the CPU cores that they run on, such as a board's small ones, so
     // that VIO has the fast ones to itself. Empty: any.
-    std::vector<int> cpus;
+    std::vector<int> cpus{};
   };
   Background background;
   // kVio on a robot: the direction in the body (IMU) frame that points up when
