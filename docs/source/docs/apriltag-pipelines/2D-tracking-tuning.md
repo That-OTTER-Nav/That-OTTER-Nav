@@ -29,7 +29,7 @@ The 2026 FRC game uses 36h11 tags, which can be found [here](https://github.com/
 
 ### Detector
 
-This chooses the code that finds the tags. **NAPA** ([by Zachary Wilson](https://github.com/zwatx/NAPA)) is the default: on an Orange Pi 5 it takes about 1 ms for a 1280x780 image on one core, where the **AprilTag library**, the detector PhotonVision uses, takes about 60 ms, and it finds smaller tags. It has no decimate, blur, threads or refine edges settings, so those are only shown for the AprilTag library. The other settings mean the same for both.
+This chooses the code that finds the tags. **NAPA** ([source](https://github.com/zwatx/NAPA)) is the default: on an Orange Pi 5 it takes about 1 ms for a 1280x780 image on one core, where the **AprilTag library**, the detector PhotonVision uses, takes about 60 ms, and it finds smaller tags. It has no decimate, blur, threads or refine edges settings, so those are only shown for the AprilTag library. The other settings mean the same for both. NAPA always looks for tags down to 16 pixels wide. Its own "fine search" is not used and is not a setting, because it found fewer tags than that.
 
 ### Decimate
 
@@ -62,6 +62,18 @@ We recommend a value of 0 for the 16h5 and at most 3 for the 36h11 family.
 The decision margin cutoff is how much “margin” the detector has left before it rejects a tag; increasing this rejects poorer tags. We recommend you keep this value around 30.
 
 ## What We Measured: Detectors
+
+On an Orange Pi 5 (2026-12-30), on 1280x780 images from three simulated matches:
+
+| | AprilTag library, PhotonVision's defaults | NAPA (default) |
+|---|---:|---:|
+| Time per image, one fast core | 60 ms | 1.0 ms |
+| Time per image, one small core | 198 ms | 2.8 ms |
+| Tag views found, of 661 that any setting found | 62 % | 83 % |
+| Wrong tags | 0 | 0 |
+| Two 60 FPS cameras with VIO running | 20 FPS each | 59 FPS each |
+| Delay of the tag results | 65 ms | 10 ms |
+| Cores in use, of 8 | 7.5 | 3.6 |
 
 Keep NAPA unless it misses tags on your robot. On a public recording with real tags (PennCOSYVIO), it found more tags, placed them more exactly and was much faster:
 

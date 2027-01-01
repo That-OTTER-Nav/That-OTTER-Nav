@@ -24,7 +24,7 @@ Start with cameras only if you want something running quickly. You can add the I
 
 This is **Use AprilTags** on the VIO page.
 
-- **On**, the default: the pose is on the field. VIO gives no pose until it has seen its first tag. It needs the right field layout in **Settings**, and finds only the 36h11 family that FRC uses.
+- **On**, the default: the pose is on the field. Robot code can {ref}`set the starting pose <docs/vio/robot-code:Setting the Starting Pose>`; without it, VIO gives no pose until it has seen its first tag. It needs the right field layout in **Settings**, and finds only the 36h11 family that FRC uses.
 - **Off**: the pose starts at zero where VIO started, and drifts slowly. Use this where there are no tags, or to see how well VIO does by itself.
 
 ## Using the Pose Directly, or Through a Pose Estimator
@@ -43,6 +43,6 @@ This is what VIO adds to a gyro and tags, in 101 simulated matches, ten of them 
 | Gyro, tags and VIO | 2 cm | 7 cm | 4 cm |
 | Gyro, tags and wheels | 16 cm | 65 cm | 23 cm |
 
-{ref}`VIO, tags and wheels together <docs/vio/combining-odometry:What We Measured>` are measured separately. Expect the most from VIO where tags are out of view for long or the wheels slip. If your robot sees tags nearly all the time and its position is good enough now, VIO is probably not worth a second camera.
+{ref}`VIO, tags and wheels together <docs/vio/combining-odometry:What We Measured>` are measured separately. VIO gains the most while tags are out of view: two seconds or more after the last usable tag, the median error was 71 cm with tags and wheels, and 4 cm with VIO added.
 
 These are simulations, with assumed calibration errors and collisions. {ref}`How Accurate Is VIO? <docs/vio/performance:How Accurate Is VIO?>` has the details.

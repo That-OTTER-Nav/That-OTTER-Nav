@@ -2,8 +2,8 @@
 
 ## Mounting the Cameras
 
-- Use two of the same camera, with a global shutter. With a rolling shutter each row of the image is taken at a different time, and VIO does not correct for that.
-- The two images have to be taken at the same moment, so use cameras that trigger each other or share a trigger signal. Two ordinary USB cameras each run on their own clock, and will not work well on a moving robot.
+- Use two cameras with a global shutter that can run at the same resolution. Two of the same model are best, but they don't have to match: in our simulated matches without tags, the median error was 3.0 cm with matching cameras (52 matches) and 3.9 cm with two different cameras or lenses (60 matches). With a rolling shutter each row of the image is taken at a different time, and VIO does not correct for that.
+- The two images have to be taken at the same moment, so use cameras that trigger each other or share a trigger signal. Software cannot line up two cameras that each run on their own clock: at 60 images a second they are up to 8.3 ms apart. In a turn of 180° per second, 5 ms shifts one image by 0.9°, and a camera turned by that little made VIO {ref}`five to eight times worse <docs/vio/calibration:Calibrating VIO>`. **Stereo pairs** on the VIO page shows how far apart the images are.
 - Mount them side by side, looking the same way. About 20 cm apart did best in our {ref}`simulations <docs/vio/setup:What We Measured: Camera Placement>`. We have not tested it on a robot.
 - Put both on one stiff plate. If one camera turns by a fraction of a degree, the calibration no longer fits.
 - Point them at something with detail. Avoid a view filled by the robot's own bumper or mechanisms: parts that move with the robot look as if the robot were standing still.
@@ -28,7 +28,7 @@ Open **VIO** in the sidebar. Click **Save** after changing anything.
 | Setting | What to enter |
 |---|---|
 | **Left Camera**, **Right Camera** | Left and right as seen from behind the cameras, looking the way they look |
-| **Time Between Images (ms)** | Pairs taken farther apart than this are not used. Keep the default of 5 or go lower if your cameras are triggered together |
+| **Time Between Images (ms)** | Pairs taken farther apart than this are not used. The default of 5 is loose. Set it to 1 if your cameras are triggered together |
 | **Video Motion Tracking Dimensions** | For VIO only: the image size in which it follows the video's motion. Smaller is faster. The default is 640 wide, or full size if the cameras give less. In our tests with 1280-wide images it was also more accurate, because full size lost track in fast motion. Do not go much below 480 wide. AprilTags are always looked for in the full image, so this does not change how far away they are seen |
 | **Left Camera on the Robot** | From the robot's center on the floor to the left camera's lens, in meters and degrees |
 | **Sensors** | See {ref}`Choosing a VIO Mode <docs/vio/choosing-a-mode:Choosing a VIO Mode>` |

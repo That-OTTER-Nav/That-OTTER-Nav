@@ -32,7 +32,7 @@ const interactiveCols = computed(() =>
     <pv-select
       v-model="currentPipelineSettings.detector"
       label="Detector"
-      tooltip="NAPA, by Zachary Wilson, is much faster and finds smaller tags. The AprilTag library is what PhotonVision uses."
+      tooltip="NAPA is much faster and finds smaller tags. The AprilTag library is what PhotonVision uses."
       :items="['NAPA', 'AprilTag library']"
       :select-cols="interactiveCols"
       @update:modelValue="(value) => useCameraSettingsStore().changeCurrentPipelineSetting({ detector: value }, false)"
