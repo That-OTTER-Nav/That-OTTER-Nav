@@ -31,67 +31,83 @@ Side_Featureless_50,Vision Pro,23.9,18.64,0.0415,0.01509,-30.62
 Side_Featureless_75,Vision Pro,22.1,24.82,0.03855,0.01879,-61.32
 Side_Featurerich_50,Vision Pro,25.8,19.16,0.03332,0.01434,-29.05
 Side_Featurerich_75,Vision Pro,18.63,17.81,0.02637,0.01389,-25.99
-Inspect_Featureless_50,Ours (VIO),35.13,21.04,0.08409,0.08409,-7.428
-Inspect_Featureless_75,Ours (VIO),22.93,20.14,0.03564,0.03388,-26.8
-Inspect_Featurerich_50,Ours (VIO),33,17.66,0.02931,0.02931,-0.576
-Inspect_Featurerich_75,Ours (VIO),22.17,17.92,0.03025,0.0301,15.18
-Petrol_Featureless_50,Ours (VIO),25.3,19.46,0.1728,0.1668,69.27
-Petrol_Featureless_75,Ours (VIO),15.67,18.78,0.1069,0.09403,68.39
-Petrol_Featurerich_50,Ours (VIO),25.57,19.91,0.2087,0.2074,-58.45
-Petrol_Featurerich_75,Ours (VIO),18.2,19.18,0.09506,0.08741,55.77
-Rotation_Featureless_50,Ours (VIO),26.4,5.663,0.03594,0.03593,-48.67
-Rotation_Featureless_75,Ours (VIO),17.5,5.633,0.1274,0.1194,-94.34
-Rotation_Featurerich_50,Ours (VIO),32.17,7.521,0.02837,0.02806,9.102
-Rotation_Featurerich_75,Ours (VIO),15.33,5.064,0.03704,0.03596,-7.81
-Side_Featureless_50,Ours (VIO),23.93,18.98,0.07013,0.04444,6.344
-Side_Featureless_75,Ours (VIO),22.17,25.09,0.0741,0.04731,10.43
-Side_Featurerich_50,Ours (VIO),25.8,19.63,0.0395,0.02487,0.4935
-Side_Featurerich_75,Ours (VIO),18.67,18.21,0.1553,0.1551,59.4
-Inspect_Featureless_50,Ours (VO),35.13,21.04,0.02607,0.02406,-19.96
-Inspect_Featureless_75,Ours (VO),22.93,20.14,0.04507,0.04498,-22.22
-Inspect_Featurerich_50,Ours (VO),33,17.66,0.04027,0.03423,3.579
-Inspect_Featurerich_75,Ours (VO),22.17,17.92,0.04653,0.03669,24.91
-Petrol_Featureless_50,Ours (VO),25.3,19.46,1.633,0.9515,99.99
-Petrol_Featureless_75,Ours (VO),15.67,18.78,3.74,1.083,-99.99
-Petrol_Featurerich_50,Ours (VO),25.57,19.91,0.9895,0.8723,-99.99
-Petrol_Featurerich_75,Ours (VO),18.2,19.18,3.468,0.966,-99.99
-Rotation_Featureless_50,Ours (VO),26.4,5.663,0.02495,0.02458,-34.49
-Rotation_Featureless_75,Ours (VO),17.5,5.633,0.05628,0.05191,-62.74
-Rotation_Featurerich_50,Ours (VO),32.17,7.521,0.02315,0.01963,10.5
-Rotation_Featurerich_75,Ours (VO),15.33,5.064,0.04,0.03983,6.193
-Side_Featureless_50,Ours (VO),23.93,18.98,0.06437,0.0398,0.6401
-Side_Featureless_75,Ours (VO),22.17,25.09,0.1243,0.1222,29.86
-Side_Featurerich_50,Ours (VO),25.8,19.63,0.05554,0.03829,-5.749
-Side_Featurerich_75,Ours (VO),18.67,18.21,0.06012,0.04874,-2.371
-Inspect_Featureless_50,"Ours (VIO), started at the true pose and speed",35.13,21.04,0.04443,0.04219,-13.74
-Inspect_Featureless_75,"Ours (VIO), started at the true pose and speed",22.93,20.14,0.03426,0.0336,-19.5
-Inspect_Featurerich_50,"Ours (VIO), started at the true pose and speed",33,17.66,0.02602,0.02589,-4.634
-Inspect_Featurerich_75,"Ours (VIO), started at the true pose and speed",22.17,17.92,0.03224,0.02703,26.6
-Petrol_Featureless_50,"Ours (VIO), started at the true pose and speed",25.3,19.46,0.08859,0.06523,62.82
-Petrol_Featureless_75,"Ours (VIO), started at the true pose and speed",15.67,18.78,0.1151,0.1116,60.86
-Petrol_Featurerich_50,"Ours (VIO), started at the true pose and speed",25.57,19.91,0.09656,0.08132,45.21
-Petrol_Featurerich_75,"Ours (VIO), started at the true pose and speed",18.2,19.18,0.07802,0.07503,47.43
-Rotation_Featureless_50,"Ours (VIO), started at the true pose and speed",26.4,5.663,0.038,0.03701,-29.93
-Rotation_Featureless_75,"Ours (VIO), started at the true pose and speed",17.5,5.633,0.05005,0.04993,-59.77
-Rotation_Featurerich_50,"Ours (VIO), started at the true pose and speed",32.17,7.521,0.02497,0.02478,-0.314
-Rotation_Featurerich_75,"Ours (VIO), started at the true pose and speed",15.33,5.064,0.04181,0.04157,-2.934
-Side_Featureless_50,"Ours (VIO), started at the true pose and speed",23.93,18.98,0.06761,0.02865,5.864
-Side_Featureless_75,"Ours (VIO), started at the true pose and speed",22.17,25.09,0.0785,0.04557,8.571
-Side_Featurerich_50,"Ours (VIO), started at the true pose and speed",25.8,19.63,0.0415,0.0241,-0.9202
-Side_Featurerich_75,"Ours (VIO), started at the true pose and speed",18.67,18.21,0.0516,0.03853,7.979
-Inspect_Featureless_50,BASALT,35.13,21.04,0.05595,0.04857,-21.68
-Inspect_Featureless_75,BASALT,22.93,20.14,0.0451,0.04377,-26.39
-Inspect_Featurerich_50,BASALT,33,17.66,0.03599,0.03445,-2.566
-Inspect_Featurerich_75,BASALT,22.17,17.92,0.04698,0.04316,18.34
-Petrol_Featureless_50,BASALT,25.3,19.46,0.1119,0.1018,40.06
-Petrol_Featureless_75,BASALT,15.67,18.78,0.1072,0.09098,44.4
-Petrol_Featurerich_50,BASALT,25.57,19.91,0.1517,0.1464,29.28
-Petrol_Featurerich_75,BASALT,18.2,19.18,0.1796,0.1788,49.83
-Rotation_Featureless_50,BASALT,26.4,5.663,0.0276,0.02593,-32.9
-Rotation_Featureless_75,BASALT,17.5,5.633,0.02583,0.02578,-33.85
-Rotation_Featurerich_50,BASALT,32.17,7.521,0.02939,0.02893,29.43
-Rotation_Featurerich_75,BASALT,15.33,5.064,235.2,0.2394,-99.99
-Side_Featureless_50,BASALT,23.93,18.98,0.05845,0.03912,0.6756
-Side_Featureless_75,BASALT,22.17,25.09,0.04575,0.03468,2.668
-Side_Featurerich_50,BASALT,25.8,19.63,0.03922,0.02787,-3.859
-Side_Featurerich_75,BASALT,18.67,18.21,0.07136,0.06766,2.45
+Inspect_Featureless_50,Ours (VIO),35.13,21.04,0.03762,0.02817,-23.06
+Inspect_Featureless_75,Ours (VIO),22.93,20.14,0.03184,0.03082,-27.44
+Inspect_Featurerich_50,Ours (VIO),33,17.66,0.02358,0.023,5.256
+Inspect_Featurerich_75,Ours (VIO),22.17,17.92,0.03434,0.03303,25.67
+Petrol_Featureless_50,Ours (VIO),25.3,19.46,0.2074,0.2061,72.05
+Petrol_Featureless_75,Ours (VIO),15.67,18.78,0.1044,0.08993,58.46
+Petrol_Featurerich_50,Ours (VIO),25.57,19.91,0.1004,0.08176,52.08
+Petrol_Featurerich_75,Ours (VIO),18.2,19.18,0.398,0.3808,98.05
+Rotation_Featureless_50,Ours (VIO),26.4,5.663,0.04431,0.04169,-51.94
+Rotation_Featureless_75,Ours (VIO),17.5,5.633,0.04635,0.0446,-55.42
+Rotation_Featurerich_50,Ours (VIO),32.17,7.521,0.02597,0.02489,8.46
+Rotation_Featurerich_75,Ours (VIO),15.33,5.064,0.03308,0.03219,-6.561
+Side_Featureless_50,Ours (VIO),23.93,18.98,0.05973,0.02977,11.36
+Side_Featureless_75,Ours (VIO),22.17,25.09,0.0742,0.04218,10.15
+Side_Featurerich_50,Ours (VIO),25.8,19.63,0.03997,0.0221,2.221
+Side_Featurerich_75,Ours (VIO),18.67,18.21,0.04723,0.02701,6.305
+Inspect_Featureless_50,Ours (VO),35.13,21.04,0.02495,0.02453,-18.95
+Inspect_Featureless_75,Ours (VO),22.93,20.14,0.04357,0.04301,-22.45
+Inspect_Featurerich_50,Ours (VO),33,17.66,0.03512,0.03267,2.909
+Inspect_Featurerich_75,Ours (VO),22.17,17.92,0.03566,0.03566,9.437
+Petrol_Featureless_50,Ours (VO),25.3,19.46,1.588,0.9485,99.99
+Petrol_Featureless_75,Ours (VO),15.67,18.78,3.606,1.09,-99.99
+Petrol_Featurerich_50,Ours (VO),25.57,19.91,0.9809,0.8974,-99.46
+Petrol_Featurerich_75,Ours (VO),18.2,19.18,3.45,0.9615,-99.99
+Rotation_Featureless_50,Ours (VO),26.4,5.663,0.02612,0.02607,-33.37
+Rotation_Featureless_75,Ours (VO),17.5,5.633,0.05646,0.04681,-63.79
+Rotation_Featurerich_50,Ours (VO),32.17,7.521,0.02137,0.02069,10.06
+Rotation_Featurerich_75,Ours (VO),15.33,5.064,0.03743,0.03698,2.949
+Side_Featureless_50,Ours (VO),23.93,18.98,0.06065,0.04086,2.213
+Side_Featureless_75,Ours (VO),22.17,25.09,0.1024,0.09738,25.31
+Side_Featurerich_50,Ours (VO),25.8,19.63,0.04786,0.02995,-4.469
+Side_Featurerich_75,Ours (VO),18.67,18.21,0.05659,0.04248,-2.242
+Inspect_Featureless_50,"Ours (VIO), started at the true pose and speed",35.13,21.04,0.04514,0.04364,-16.23
+Inspect_Featureless_75,"Ours (VIO), started at the true pose and speed",22.93,20.14,0.03276,0.03265,-22.36
+Inspect_Featurerich_50,"Ours (VIO), started at the true pose and speed",33,17.66,0.02649,0.02471,4.157
+Inspect_Featurerich_75,"Ours (VIO), started at the true pose and speed",22.17,17.92,0.03515,0.03076,29.34
+Petrol_Featureless_50,"Ours (VIO), started at the true pose and speed",25.3,19.46,0.09638,0.08004,58.75
+Petrol_Featureless_75,"Ours (VIO), started at the true pose and speed",15.67,18.78,0.1313,0.1281,57.62
+Petrol_Featurerich_50,"Ours (VIO), started at the true pose and speed",25.57,19.91,0.09711,0.0824,51.69
+Petrol_Featurerich_75,"Ours (VIO), started at the true pose and speed",18.2,19.18,0.09423,0.09376,48.42
+Rotation_Featureless_50,"Ours (VIO), started at the true pose and speed",26.4,5.663,0.03633,0.03485,-33.99
+Rotation_Featureless_75,"Ours (VIO), started at the true pose and speed",17.5,5.633,0.04544,0.04532,-57.68
+Rotation_Featurerich_50,"Ours (VIO), started at the true pose and speed",32.17,7.521,0.03621,0.03538,-29.58
+Rotation_Featurerich_75,"Ours (VIO), started at the true pose and speed",15.33,5.064,0.04384,0.04356,-2.178
+Side_Featureless_50,"Ours (VIO), started at the true pose and speed",23.93,18.98,0.06609,0.02858,4.68
+Side_Featureless_75,"Ours (VIO), started at the true pose and speed",22.17,25.09,0.07931,0.04538,10.33
+Side_Featurerich_50,"Ours (VIO), started at the true pose and speed",25.8,19.63,0.04109,0.02557,-0.5802
+Side_Featurerich_75,"Ours (VIO), started at the true pose and speed",18.67,18.21,0.05058,0.03683,7.86
+Inspect_Featureless_50,"BASALT, same camera",35.13,21.04,0.05423,0.04868,-21.01
+Inspect_Featureless_75,"BASALT, same camera",22.93,20.14,0.0436,0.04287,-26.22
+Inspect_Featurerich_50,"BASALT, same camera",33,17.66,0.03636,0.03404,-1.254
+Inspect_Featurerich_75,"BASALT, same camera",22.17,17.92,0.04758,0.0431,19.39
+Petrol_Featureless_50,"BASALT, same camera",25.3,19.46,0.1152,0.1057,41.03
+Petrol_Featureless_75,"BASALT, same camera",15.67,18.78,0.1161,0.1026,45.56
+Petrol_Featurerich_50,"BASALT, same camera",25.57,19.91,0.1613,0.157,34.46
+Petrol_Featurerich_75,"BASALT, same camera",18.2,19.18,0.1798,0.1793,50.9
+Rotation_Featureless_50,"BASALT, same camera",26.4,5.663,0.02906,0.02555,-34.46
+Rotation_Featureless_75,"BASALT, same camera",17.5,5.633,0.02602,0.02546,-34.34
+Rotation_Featurerich_50,"BASALT, same camera",32.17,7.521,0.03031,0.0287,27.34
+Rotation_Featurerich_75,"BASALT, same camera",15.33,5.064,235.2,0.2394,-99.99
+Side_Featureless_50,"BASALT, same camera",23.93,18.98,0.05906,0.03892,1.169
+Side_Featureless_75,"BASALT, same camera",22.17,25.09,0.04647,0.03429,2.541
+Side_Featurerich_50,"BASALT, same camera",25.8,19.63,0.03948,0.02718,-3.782
+Side_Featurerich_75,"BASALT, same camera",18.67,18.21,0.07251,0.0684,2.03
+Inspect_Featureless_50,"Ours (VIO), default settings",35.13,21.04,0.02717,0.02654,-16.78
+Inspect_Featureless_75,"Ours (VIO), default settings",22.93,20.14,0.03545,0.03544,-25.52
+Inspect_Featurerich_50,"Ours (VIO), default settings",33,17.66,0.03075,0.02465,-4.034
+Inspect_Featurerich_75,"Ours (VIO), default settings",22.17,17.92,0.04308,0.03727,13.97
+Petrol_Featureless_50,"Ours (VIO), default settings",25.3,19.46,0.2025,0.2006,64.43
+Petrol_Featureless_75,"Ours (VIO), default settings",15.67,18.78,0.1235,0.1141,69.54
+Petrol_Featurerich_50,"Ours (VIO), default settings",25.57,19.91,0.09483,0.09243,65.14
+Petrol_Featurerich_75,"Ours (VIO), default settings",18.2,19.18,0.1462,0.1434,61.92
+Rotation_Featureless_50,"Ours (VIO), default settings",26.4,5.663,0.02959,0.0273,-26.22
+Rotation_Featureless_75,"Ours (VIO), default settings",17.5,5.633,0.06548,0.06543,-71.53
+Rotation_Featurerich_50,"Ours (VIO), default settings",32.17,7.521,0.03836,0.0339,2.865
+Rotation_Featurerich_75,"Ours (VIO), default settings",15.33,5.064,0.03893,0.03892,-19.45
+Side_Featureless_50,"Ours (VIO), default settings",23.93,18.98,0.05077,0.02894,3.82
+Side_Featureless_75,"Ours (VIO), default settings",22.17,25.09,0.06402,0.0536,16.88
+Side_Featurerich_50,"Ours (VIO), default settings",25.8,19.63,0.02144,0.01985,-4.392
+Side_Featurerich_75,"Ours (VIO), default settings",18.67,18.21,0.03688,0.03102,6.246

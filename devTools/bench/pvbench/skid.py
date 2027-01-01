@@ -2,7 +2,7 @@
 
     python -m pvbench.skid extract CACHE                      # module data of team 3467's 2026 matches
     python -m pvbench.skid logs CACHE                         # odometry with and without it, against tags
-    python -m pvbench.skid fuse CACHE LIBRARY RESULTS [--mild]  # with tags and VIO, simulated drives
+    python -m pvbench.skid fuse CACHE LIBRARY RESULTS [--mild] [--csv FILE]  # with tags and VIO, simulated drives
 
 Two methods. Both take the turning out of each module's motion; what is left must be the same for all.
 
@@ -303,7 +303,7 @@ def _drive(src, slip, results, draws):
     if got[0] is None:
         return None
     drift = [tuple(np.concatenate([g[1][i][k] for g in got]) for k in (0, 1)) for i in range(len(got[0][1]))]
-    return {k: float(np.mean([g[0][k] for g in got])) for k in got[0][0]}, drift
+    return {k: float(np.mean([g[0][k] for g in got])) for k in got[0][0]}, drift, simlib.sim_name(src)
 
 
 _PIECES = None  # a worker's copy: too large to send with every drive
@@ -364,6 +364,9 @@ def _draw(src, F, D, slip, results, seed):
     speed = (vp[j, :2] - vp[j - 3, :2]) / (vt[j] - vt[j - 3])[:, None]
     out["VIO alone, as it arrives", "plain"] = rmse(vp[j])
     out["VIO alone, moved on by its speed", "plain"] = rmse(vp[j, :2] + speed * (t - vt[j])[:, None])
+    # As BENCHMARKS.md scores VIO: each pose against where the robot was when the images were taken
+    q = (vt >= t[k][0]) & (vt <= t[-1])
+    out["VIO alone, at the time of its images", "plain"] = float(np.sqrt(np.mean(np.sum((vp[q, :2] - chassis(gt.interp(vt[q]))[:, :2]) ** 2, 1))))
     n, drift = int(WINDOW_S / DT), []
     for m, _ in ways.values():
         a, b = (q[n:] - q[:-n] for q in (_path(np.unwrap(true[:, 2]), m), true[:, :2]))
@@ -373,7 +376,7 @@ def _draw(src, F, D, slip, results, seed):
     return out, drift
 
 
-def fuse(cache, library, results, slip, draws, jobs):
+def fuse(cache, library, results, slip, draws, jobs, csv=None):
     drives = [d for d in simlib.simulations(library) if "tank" not in d.parent.name and (d / "field.json").exists()]
     with ProcessPoolExecutor(jobs) as ex:
         F, D = (np.concatenate(x) for x in zip(*ex.map(_pieces, sorted(Path(cache).glob("*.npz")))))
@@ -383,6 +386,8 @@ def fuse(cache, library, results, slip, draws, jobs):
     for i, n in enumerate(("plain", "orbit", "friction")):
         a, b = (np.concatenate([r[1][i][k] for r in rs]) for k in (0, 1))
         print(f"  {n:9s} {100 * np.median(np.abs(a - b) / np.abs(b)):.1f} % of the displacement; true / measured length {_length_ratio(a, b):.3f}")
+    if csv:
+        simlib.write_rows(csv, [{"sim": r[2], "estimator_gets": c, "odometry": arm, "rmse_m": x} for r in rs for (c, arm), x in r[0].items()])
     print("RMSE, cm: median (90th percentile), drives better than plain")
     for c in dict.fromkeys(k[0] for k in rs[0][0]):
         row = []
@@ -401,6 +406,7 @@ def main(argv=None):
     ap.add_argument("results", nargs="?")
     ap.add_argument("--mild", action="store_true", help="a robot that slips less than 3467's")
     ap.add_argument("--draws", type=int, default=3, help="draws of the slip per drive")
+    ap.add_argument("--csv", help="fuse: write every drive's error here")
     ap.add_argument("--jobs", type=int, default=6)
     a = ap.parse_args(argv)
     if a.action == "extract":
@@ -415,7 +421,7 @@ def main(argv=None):
     else:
         if not a.results:
             ap.error("fuse needs LIBRARY and RESULTS")
-        fuse(a.cache, a.library, a.results, SLIP["mild" if a.mild else "measured"], a.draws, a.jobs)
+        fuse(a.cache, a.library, a.results, SLIP["mild" if a.mild else "measured"], a.draws, a.jobs, a.csv)
 
 
 if __name__ == "__main__":

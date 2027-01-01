@@ -13,10 +13,10 @@ This is **Sensors** on the VIO page.
 | **Needs** | Two cameras | Also an IMU with raw gyro and accelerometer readings, and robot code that sends them |
 | **Calibration** | The cameras and the pair | Also the IMU |
 | **Blur, blank walls, covered cameras** | Can lose track of the motion | The IMU carries on for a second or two |
-| **112 simulated matches, no tags: median error**, without refining the stereo calibration | 10 cm | 8 cm |
+| **112 simulated matches, no tags: median error**, without refining the stereo calibration | 10 cm | 7 cm |
 | **The same with the default settings** | Not measured | 4 cm |
-| **The same matches: runs lost** | 9 | 1 |
-| **Real recordings with tags** (PennCOSYVIO, 150 m walks) | 30 cm | 14 cm |
+| **Runs lost**, without refining / with the default settings | 9 / not measured | 3 / none |
+| **Real recordings with tags** (PennCOSYVIO, 150 m walks) | 26 cm | 11 cm |
 
 Start with cameras only if you want something running quickly. You can add the IMU later without repeating the stereo calibration.
 
@@ -40,9 +40,11 @@ This is what VIO adds to a gyro and tags, in 101 simulated matches, ten of them 
 
 | | Median error | 1 run in 10 is worse than | Median, hard collisions |
 |---|---:|---:|---:|
-| Gyro, tags and VIO | 2 cm | 7 cm | 4 cm |
-| Gyro, tags and wheels | 16 cm | 65 cm | 23 cm |
+| Gyro, tags and VIO | 2 cm | 4 cm | 4 cm |
+| Gyro, tags and wheels | 16 cm | 64 cm | 22 cm |
 
 {ref}`VIO, tags and wheels together <docs/vio/combining-odometry:What We Measured>` are measured separately. Expect the most from VIO where tags are out of view for long or the wheels slip. If your robot sees tags nearly all the time and its position is good enough now, VIO is probably not worth a second camera.
+
+Simulated matches were measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31), the recordings above with [`1c9de474`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/1c9de474) (2026-12-31).
 
 These are simulations, with assumed calibration errors and collisions. {ref}`How Accurate Is VIO? <docs/vio/performance:How Accurate Is VIO?>` has the details.

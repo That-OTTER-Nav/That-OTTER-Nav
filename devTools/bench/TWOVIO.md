@@ -10,61 +10,46 @@ along, so leave out poses that VIO itself is unsure of.
 
 ## Results
 
-With the two [changes to VIO](#what-changed-in-vio) that came out of the first run of this test.
+Measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31). VIO is told where it starts, as robot code would tell it.
 
 Ten simulated matches, 4 to 34 s each. Error of the robot's position (RMSE of a drive): median, with the 90th percentile in
 parentheses. The change is from the mean of the two coprocessors alone, over drives, with its 95 % range.
 
 | Both work | Error (cm) | Change |
 |---|---:|---:|
-| Front only | 5.4 (22.3) | |
-| Rear only | 4.1 (11.3) | |
-| Both | 4.2 (14.1) | -17 % (-28 to -6) |
-| Both, deviations x 3 | 4.0 (8.2) | -30 % (-43 to -16) |
-| Both, squared deviations x 3 (below) | 4.0 (6.2) | -40 % (-60 to -19) |
-| Front only, poses with a deviation over 10 cm left out | 6.3 (14.8) | |
-| Rear only, the same | 4.2 (31.0) | |
-| **Both, the same** | **4.1 (6.3)** | -49 % (-66 to -27), from the two rows above |
-| The front's poses, each given twice | 5.4 (22.6) | -1 % (-2 to 0), from front only |
+| Front only | 4.4 (7.7) | |
+| Rear only | 4.1 (12.0) | |
+| Both | 4.3 (7.4) | -17 % (-28 to -5) |
+| Both, deviations x 3 | 4.1 (5.7) | -28 % (-42 to -14) |
+| Both, squared deviations x 3 (below) | 3.7 (4.8) | -35 % (-56 to -18) |
+| Front only, poses with a deviation over 10 cm left out | 4.8 (10.4) | |
+| Rear only, the same | 4.2 (13.2) | |
+| **Both, the same** | **4.1 (5.3)** | -38 % (-60 to -14), from the two rows above |
+| The front's poses, each given twice | 4.4 (7.5) | -2 % (-2 to -1), from front only |
 
 | One is out | Front only | Rear only | Both | Both, unsure poses left out |
 |---|---:|---:|---:|---:|
-| Stops for good after 3 s (either one) | 50.5 (65.7) | 50.0 (72.8) | 4.7 (15.6) | 5.6 (12.7) |
-| Each out for 2 s of every 5, in turn | 14.0 (30.9) | 18.3 (28.5) | 4.4 (21.9) | 5.1 (7.9) |
+| Stops for good after 3 s (either one) | 52.9 (66.1) | 52.3 (65.5) | 4.8 (9.4) | 5.7 (10.9) |
+| Each out for 2 s of every 5, in turn | 13.3 (20.6) | 18.3 (28.3) | 4.3 (10.0) | 5.0 (7.5) |
 
 | The rear's poses arrive after 100 ms, the front's after 50 | Error (cm) | Change |
 |---|---:|---:|
-| Both | 5.9 (17.4) | +12 % (-3 to +32) |
-| Both, newer poses added again after a late one | 4.7 (17.2) | -20 % (-50 to +9) |
-| Both, that and unsure poses left out | 4.5 (8.4) | -31 % (-56 to -7) |
+| Both | 5.3 (12.6) | +16 % (0 to +34) |
+| Both, newer poses added again after a late one | 4.3 (5.7) | -23 % (-50 to +4) |
+| Both, that and unsure poses left out | 4.3 (5.8) | -25 % (-51 to +1) |
 
-What the changes to VIO did here, 90th percentile (cm). The medians moved by 0.3 at most, except that a front VIO which stops after 3 s went from 60.5 to 50.5:
-
-| | Before | After |
-|---|---:|---:|
-| Front only | 28.4 | 22.3 |
-| Rear only | 47.4 | 11.3 |
-| Both | 38.1 | 14.1 |
-| Both, unsure poses left out | 8.4 | 6.3 |
-
-Two drives account for it: `auto_trace_2024/v00` (front alone 85.8 to 24.4, both 49.7 to 14.0) and `teleop_2026_hard_bumps/v00` (rear alone 51.2 to 7.3,
-both 36.8 to 11.0). The other eight moved by 0.1 at most.
-
-- **It is the second view that helps,** not the second measurement: the same poses given twice change nothing. The errors of
-  the two VIOs are unrelated (correlation 0.01).
-- **Both together rarely beat the better one:** in 4 of 10 drives. But you do not know beforehand which one that will be.
-- **In 3 of 10 drives one VIO, or both, was far off for a while:** by 0.4 to 1.6 m at worst. Those drives make the 90th percentiles, and most of the
-  average change.
+- **It is the second view that helps,** not the second measurement: the same poses given twice change next to nothing. The errors of
+  the two VIOs are unrelated (correlation 0.05).
+- **Both together rarely beat the better one:** in 5 of 10 drives. But you do not know beforehand which one that will be.
+- **The worst drive** is `teleop_2025_welded_reef/v00`: the rear alone is 40.4 cm off, the front 2.9 cm, and both together 12.6 cm.
 - **WPILib's estimator follows an unsure VIO too much.** It moves by state / (state + measurement) with deviations, where a
-  Kalman filter has their squares. In `teleop_2025_welded_reef/v00` the rear VIO said 94 cm and was 136 cm off. Each of
-  its poses still moved the estimate by 10 %, and the error went from 2.9 cm with the front only to 15.4 cm. Giving it
-  deviation² / 0.1 m makes it a Kalman filter's share; leaving out unsure poses does better here and is simpler.
-- **The 10 cm limit was chosen on these drives.** 5 and 20 cm do as well (5.8 and 6.4 at the 90th percentile). It
-  cannot find a VIO that is wrong but sure: in `teleop_2026_hard_bumps/v00` the front was up to 25 cm off when it said 9 cm, and 86 cm off when it said 24 cm.
+  Kalman filter has their squares. So in `teleop_2025_welded_reef/v00` the unsure rear VIO still pulls the good front one along. Giving it
+  deviation² / 0.1 m makes it a Kalman filter's share; leaving out unsure poses does about as well here and is simpler.
+- **The 10 cm limit was chosen on these drives.** 5 and 20 cm do as well (4.4 and 5.5 cm at the 90th percentile). It
+  cannot find a VIO that is wrong but sure.
 - **A later second coprocessor can do harm** if its poses are simply added: WPILib's estimator throws away the newer poses of
   the other one each time. Adding them again repairs that.
-- **A place on the field comes sooner:** 0.6 s after the start on average with both, 1.5 s with the front and 0.9 s with the rear.
-- **With half the wheel slip** (`--mild`) the changes are about the same, and one that stops costs 32 to 33 cm instead of 50.
+- **With half the wheel slip** (`--mild`) the changes are about the same, and one that stops costs 34 to 35 cm instead of 52 to 53.
 
 ## How it was made
 
@@ -79,7 +64,8 @@ both 36.8 to 11.0). The other eight moved by 0.1 at most.
 
 ## Why a VIO was far off
 
-This is about the first run, before the changes to VIO.
+This is about the first run, before the changes to VIO. This section and the next were measured with builds of 2026-12-30 and 31 that were not
+recorded, and were not measured again. They are kept to show why VIO was changed.
 
 The simulation itself was checked first, and is consistent on all ten drives:
 

@@ -34,17 +34,17 @@ center. Each drive is cut to its first 8 s if it is longer.
 
 ## Guidelines
 
-Scored on 2026-12-27: 12 setups on 6 drives, 1440 runs.
+Measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31): 12 setups on 6 drives, 1440 runs.
 
-1. **Put the cameras about 20 cm apart.** At 10 cm VIO's error was 1.3 times as large, at 6 cm
-   1.7 times, and larger on all six drives. 30 and 40 cm brought no clear gain. At 40 cm the drive
-   closest to its surroundings (about 1.4 m) got much worse, but that is a single drive.
-2. **Use a lens of 70° to 100°.** 50° was worse in every mode. With an IMU, 100° and 120° were no
-   clearly better than 70°. **Without an IMU, go wide:** 100° and 120° halved the error.
+1. **Put the cameras about 20 cm apart.** At 10 cm VIO's error was 1.4 times as large, at 6 cm
+   1.9 times, and larger on all six drives. 30 and 40 cm brought no clear gain.
+2. **Use a lens of 70° to 100°.** 50° was worse in every mode. With an IMU, 100° was no better than
+   70°, and 120° was worse on five of six drives. **Without an IMU, go wide:** 100° and 120° halved the error.
 3. **Mount them level to about 10° up, not 30° up.** At 30° up the cameras saw a tag in 36% of the
-   images instead of 68%, and the error with tags doubled. 10° down was no clearly different overall,
-   but it lost nearly all tags on one drive.
-4. **Height made no clear difference** from 25 to 90 cm. Choose the height with a free view.
+   images instead of 68%, and the error with tags was 2.8 times as large. 10° down was not clearly
+   different overall.
+4. **Height made no clear difference** from 25 to 90 cm with an IMU. Without one, 25 cm was 14% worse.
+   Choose the height with a free view.
 5. **Trust a single tag up to about 4 m, several tags further.** Beyond 4 m a pose from one tag can
    be off by more than half a meter (one in ten was). With several tags,
    nine in ten were within about 10 cm up to 9 m.
@@ -61,30 +61,30 @@ and the drives on which the setup was better.
 
 | Setup | VO | against the control | VIO | against the control | VIO + tags | against the control |
 |---|---:|---:|---:|---:|---:|---:|
-| Control | 0.079 | 1 | 0.047 | 1 | 0.026 | 1 |
-| 6 cm apart | 0.079 | 1.07 (0.74 to 1.57), 4/6 | 0.074 | **1.71 (1.38 to 2.11), 0/6** | 0.033 | **1.32 (1.11 to 1.57), 1/6** |
-| 10 cm apart | 0.058 | 0.95 (0.71 to 1.26), 4/6 | 0.055 | **1.34 (1.15 to 1.55), 0/6** | 0.031 | **1.16 (1.07 to 1.27), 1/6** |
-| 30 cm apart | 0.339 | 1.39 (0.93 to 2.82), 3/6 | 0.042 | 1.05 (0.90 to 1.25), 3/6 | 0.031 | 1.04 (0.93 to 1.16), 2/6 |
-| 40 cm apart | 0.335 | 1.35 (0.84 to 2.77), 3/6 | 0.058 | 1.13 (0.82 to 1.75), 4/6 | 0.031 | 1.09 (0.93 to 1.31), 2/6 |
-| 25 cm high | 0.210 | 1.26 (0.99 to 1.85), 1/6 | 0.045 | 1.06 (0.94 to 1.30), 5/6 | 0.029 | 1.11 (0.67 to 1.77), 2/6 |
-| 90 cm high | 0.146 | 1.16 (0.66 to 2.27), 1/6 | 0.045 | 1.08 (0.94 to 1.29), 3/6 | 0.022 | 1.00 (0.79 to 1.26), 3/6 |
-| 10° down | 0.109 | 1.02 (0.89 to 1.19), 3/6 | 0.053 | 0.97 (0.88 to 1.07), 3/6 | 0.035 | 1.06 (0.57 to 1.77), 2/6 |
-| 30° up | 0.352 | 1.55 (0.95 to 3.03), 3/6 | 0.058 | **1.35 (1.06 to 1.75), 1/6** | 0.062 | **2.24 (1.50 to 3.34), 1/6** |
-| 50° lens | 0.319 | **2.07 (1.18 to 3.76), 1/6** | 0.054 | **1.49 (1.19 to 1.90), 0/6** | 0.059 | **1.82 (1.26 to 2.65), 1/6** |
-| 100° lens | 0.048 | **0.52 (0.31 to 0.88), 4/6** | 0.051 | 1.07 (0.98 to 1.17), 2/6 | 0.024 | 0.90 (0.66 to 1.18), 3/6 |
-| 120° lens | 0.031 | **0.40 (0.23 to 0.70), 5/6** | 0.054 | 1.09 (0.94 to 1.25), 2/6 | 0.029 | 1.05 (0.85 to 1.29), 3/6 |
+| Control | 0.133 | 1 | 0.025 | 1 | 0.015 | 1 |
+| 6 cm apart | 0.069 | 1.11 (0.60 to 2.01), 4/6 | 0.063 | **1.87 (1.43 to 2.41), 0/6** | 0.031 | **1.67 (1.27 to 2.22), 1/6** |
+| 10 cm apart | 0.051 | 0.91 (0.50 to 1.52), 3/6 | 0.042 | **1.41 (1.21 to 1.63), 0/6** | 0.022 | **1.26 (1.03 to 1.54), 2/6** |
+| 30 cm apart | 0.344 | 1.19 (0.86 to 1.89), 3/6 | 0.019 | 0.93 (0.84 to 1.03), 4/6 | 0.017 | 1.00 (0.89 to 1.17), 4/6 |
+| 40 cm apart | 0.361 | 1.21 (0.81 to 1.92), 2/6 | 0.037 | 1.07 (0.78 to 1.72), 4/6 | 0.016 | 1.03 (0.80 to 1.45), 4/6 |
+| 25 cm high | 0.217 | **1.14 (1.01 to 1.33), 1/6** | 0.025 | 0.98 (0.91 to 1.05), 4/6 | 0.015 | 0.91 (0.77 to 1.07), 3/6 |
+| 90 cm high | 0.145 | 1.00 (0.63 to 1.59), 3/6 | 0.024 | 1.03 (0.90 to 1.25), 4/6 | 0.020 | 1.22 (0.88 to 1.66), 3/6 |
+| 10° down | 0.177 | 0.94 (0.82 to 1.10), 3/6 | 0.018 | 0.90 (0.74 to 1.12), 5/6 | 0.025 | 1.40 (0.86 to 2.55), 2/6 |
+| 30° up | 0.359 | **1.59 (1.06 to 2.47), 1/6** | 0.026 | 1.13 (0.89 to 1.46), 2/6 | 0.046 | **2.76 (1.73 to 4.18), 1/6** |
+| 50° lens | 0.318 | **1.78 (1.11 to 2.91), 2/6** | 0.028 | **1.17 (1.03 to 1.31), 1/6** | 0.033 | **1.72 (1.35 to 2.15), 1/6** |
+| 100° lens | 0.031 | **0.47 (0.24 to 0.91), 4/6** | 0.030 | 1.02 (0.87 to 1.18), 2/6 | 0.019 | 1.03 (0.77 to 1.34), 1/6 |
+| 120° lens | 0.038 | **0.46 (0.22 to 0.99), 4/6** | 0.035 | 1.18 (1.00 to 1.36), 1/6 | 0.020 | 1.28 (0.83 to 1.88), 2/6 |
 
-Bold: the range leaves out 1. Height also meets the second half of the decision rule in three places
-(VO at both heights, VIO at 25 cm). No guideline is drawn from that: most of those drives differ from
-the control by only a few percent, and for VIO at 25 cm the count and the average point in opposite
-directions. Counting drives without looking at the size of the difference was a weak rule.
+Bold: the range leaves out 1. Three more meet the second half of the decision rule, five of six
+drives on one side: VIO with a 120° lens (worse), VIO at 10° down (better), and VIO with tags with a
+100° lens (worse, by 3% on average). No guideline is drawn from the last two: the averages are small
+or their range is wide. Counting drives without looking at the size of the difference was a weak rule.
 
 Error of a pose from tags alone, 70° lens, while driving: median, then 90th percentile (m).
 
 | Distance | 0 to 2 m | 2 to 3 m | 3 to 4 m | 4 to 6 m | 6 to 9 m |
 |---|---:|---:|---:|---:|---:|
-| One tag | 0.005, 0.02 | 0.020, 0.04 | 0.027, 0.05 | 0.058, 0.61 | too few |
-| Several | 0.010, 0.02 | 0.010, 0.02 | 0.009, 0.03 | 0.006, 0.07 | 0.018, 0.11 |
+| One tag | 0.005, 0.02 | 0.020, 0.04 | 0.030, 0.05 | 0.067, 0.66 | too few |
+| Several | 0.010, 0.02 | 0.010, 0.02 | 0.008, 0.02 | 0.005, 0.07 | 0.019, 0.11 |
 
 `python -m placement.report` prints all tables, also for the other lenses.
 
@@ -96,14 +96,14 @@ its own. Five setups that were not clearly worse than the control, on six drives
 
 | | How alike the errors are (correlation) | Error of the average, against one device (90% range) | Better than both |
 |---|---:|---:|---:|
-| VIO, an IMU each | 0.26 | 0.72 (0.63 to 0.83) | 37% of pairs |
-| VIO, one shared IMU | 0.41 | 0.78 (0.70 to 0.86) | 32% |
-| VIO + tags, an IMU each | 0.35 | 0.79 (0.74 to 0.85) | 25% |
-| VIO + tags, one shared IMU | 0.45 | 0.82 (0.77 to 0.87) | 22% |
+| VIO, an IMU each | 0.01 | 0.66 (0.62 to 0.71) | 28% of pairs |
+| VIO, one shared IMU | 0.25 | 0.69 (0.64 to 0.75) | 38% |
+| VIO + tags, an IMU each | 0.08 | 0.71 (0.67 to 0.75) | 36% |
+| VIO + tags, one shared IMU | 0.27 | 0.75 (0.71 to 0.80) | 40% |
 
-- **Expect 20 to 30% less error than from one device picked at random**, a little more if each has its
+- **Expect 25 to 34% less error than from one device picked at random**, a little more if each has its
   own IMU. Independent errors would give 0.71.
-- **It isn't better than the better of the two** (1.02 to 1.30 times its error). A plain average is
+- **It isn't better than the better of the two** (1.02 to 1.65 times its error). A plain average is
   pulled off by the worse device, and nobody knows during a match which one that is. Weighting by each
   device's own uncertainty was not tried.
 - **All these cameras face forward** and see much the same scene. A pair facing front and back should

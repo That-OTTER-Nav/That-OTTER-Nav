@@ -1,4 +1,6 @@
-# Wheel slip compensation, with and without VIO (2026-12-31)
+# Wheel slip compensation, with and without VIO
+
+Everything with simulated drives was measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31). The figures from real matches come from logs and have no VIO in them.
 
 Should robot code compensate for slipping wheels as Orbit 1690 does
 ([Software Sessions part II, 27:54](https://www.youtube.com/watch?v=N6ogT5DjGOk&t=1674s)), can physics improve on it,
@@ -6,7 +8,7 @@ and does it help once VIO goes into WPILib's pose estimator?
 
 **Yes for a swerve drive, in robot code.** In 28 real matches that were not used to tune it, a model with tire friction
 cut the drift of wheel odometry over 5 s from 0.83 to 0.53 m; Orbit's rule reached 0.58 m. In the pose
-estimator (simulated drives) it is worth about a third with tags alone, 1.4 cm while VIO works, and a third when VIO
+estimator (simulated drives) it is worth about a third with tags alone, 1.4 cm while VIO works, and 28 to 34 % when VIO
 drops out. It is insurance for VIO, not a better VIO.
 
 It is in PhotonLib as `SwerveSlipCompensator` (Java), and
@@ -69,22 +71,23 @@ of the position the robot has at each moment, in cm: median (90th percentile).
 
 | Estimator gets | Plain | Orbit | Orbit, trust | Friction | Friction, trust | Last better than plain in |
 |---|---:|---:|---:|---:|---:|---:|
-| Wheels, no vision | 101.4 (172.9) | 62.3 (109.2) | | 56.5 (107.0) | | 65 (no trust) |
-| Wheels + tags | 27.6 (66.3) | 22.5 (50.2) | 20.1 (49.0) | 20.2 (50.6) | 18.8 (47.4) | 65 |
-| Wheels + VIO | 5.8 (12.2) | 4.9 (11.3) | 4.7 (11.2) | 4.5 (11.1) | 4.4 (11.0) | 61 |
-| Wheels + VIO, deviations x 3 | 6.7 (12.9) | 5.4 (11.8) | 5.0 (11.5) | 5.0 (11.3) | 4.5 (11.1) | 62 |
-| Wheels + tags + VIO | 5.7 (10.3) | 4.6 (8.4) | 4.8 (8.3) | 4.5 (8.4) | 4.4 (8.2) | 58 |
-| Wheels + VIO that is out for 2 s of every 5 | 24.3 (42.6) | 16.2 (34.0) | 16.2 (33.9) | 16.6 (32.4) | 16.4 (32.2) | 62 |
-| Wheels + tags + VIO that stops after 3 s | 25.5 (62.6) | 17.8 (47.3) | 16.6 (44.7) | 16.0 (46.4) | 16.3 (43.3) | 63 |
-| VIO alone, as it arrives | 11.3 (28.0) | | | | | |
-| VIO alone, moved on by its speed | 3.6 (15.4) | | | | | |
+| Wheels, no vision | 99.2 (172.9) | 61.2 (109.2) | | 55.1 (106.3) | | 65 (no trust) |
+| Wheels + tags | 27.6 (66.0) | 22.5 (46.9) | 19.4 (47.2) | 20.4 (46.4) | 18.8 (47.0) | 66 |
+| Wheels + VIO | 5.3 (10.0) | 4.4 (8.8) | 4.3 (8.8) | 4.1 (8.2) | 3.9 (8.1) | 64 |
+| Wheels + VIO, deviations x 3 | 6.2 (10.8) | 5.2 (9.4) | 4.7 (9.2) | 4.8 (8.9) | 4.2 (8.6) | 64 |
+| Wheels + tags + VIO | 5.4 (9.6) | 4.4 (7.6) | 4.4 (7.7) | 4.1 (7.7) | 4.2 (7.6) | 60 |
+| Wheels + VIO that is out for 2 s of every 5 | 23.6 (41.2) | 16.4 (30.1) | 16.3 (30.2) | 17.1 (28.5) | 16.9 (28.6) | 62 |
+| Wheels + tags + VIO that stops after 3 s | 24.2 (62.2) | 17.8 (46.6) | 16.6 (46.1) | 16.0 (45.1) | 16.0 (44.0) | 64 |
+| VIO alone, as it arrives | 9.7 (23.1) | | | | | |
+| VIO alone, moved on by its speed | 3.1 (10.3) | | | | | |
+| VIO alone, at the time of its images | 2.4 (6.6) | | | | | |
 
 - **With VIO working, the wheels only bridge its delay** (50 ms assumed). That is worth having: VIO alone is
-  11 cm behind the moving robot.
+  10 cm off for the moving robot. Moving VIO's pose on by its own speed does as well, 3.1 cm in the median, without any wheels.
 - **These drives do not decide between Orbit's rule and friction;** the differences are small. The real matches do.
 - **Less trust after a slip adds little,** most with tags alone.
-- **With half the slip** (`--mild`), 16.4 becomes 13.5 cm with tags and 14.7 becomes 12.1 cm with gaps. With VIO working there
-  is no gain: 3.9 cm either way.
+- **With half the slip** (`--mild`), 16.4 becomes 13.3 cm with tags and 14.0 becomes 12.0 cm with gaps. With VIO working there
+  is next to no gain: 3.6 to 3.4 cm.
 
 ## What is modeled
 

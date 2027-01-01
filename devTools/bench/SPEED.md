@@ -1,4 +1,8 @@
-# Where VIO spends its time (2026-12-26)
+# Where VIO spends its time
+
+**Which build:** the times on the Orange Pi 5 are from commit [`2bfd3094`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/2bfd3094) (2026-12-31), before the last fix to VIO. Those of 2026-12-26 are from `47efe39c`.
+The commits of the builds of 2026-12-27 were not recorded. None of it was measured again, and the errors given here are only for
+comparing within a table. Current accuracy: [BENCHMARKS.md](BENCHMARKS.md).
 
 > The first sections describe VIO as it was before 2026-12-27, when it still waited for tags and place
 > recognition. [Timings from the board](#on-the-orange-pi-5-2026-12-31) are at the end. What changed: [the searches](#done-tags-and-place-recognition-beside-vio-2026-12-27) and [the images](#done-smaller-tracking-images-and-fewer-row-scans-2026-12-27).
@@ -51,7 +55,7 @@ Four cores; whole-frame averages.
 
 Half size finds fewer tags. On PennCOSYVIO's real tags, 35 % fewer frames gave a tag correction. What
 that does to accuracy is unclear: the position error rose on four of seven recordings and fell on
-three (RMS in metres, field frame):
+three (RMS in meters, field frame):
 
 | | MH_04 | V1_01 | V1_03 | af | as | bf | bs |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -82,7 +86,7 @@ times the quiet times above, so compare them only with each other. Best of five 
 | MH_02, 1280x816 | 17.8 | 14.7 | 34.6 | 23.0 |
 
 **A late tag is as good as one on time.** Searching the same frames, applied at once or late (RMS position
-error in metres, field frame, geometric mean of the seven recordings with tags; no place recognition):
+error in meters, field frame, geometric mean of the seven recordings with tags; no place recognition):
 
 | Frames searched | On time | Late | How late |
 |---|---:|---:|---:|

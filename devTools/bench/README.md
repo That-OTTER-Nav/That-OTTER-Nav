@@ -1,6 +1,6 @@
 # devTools/bench (development only)
 
-Evaluation harness (plan Phase 4, step 5): ATE, RPE, drift per metre, tag-reacquisition time, CPU
+Evaluation harness (plan Phase 4, step 5): ATE, RPE, drift per meter, tag-reacquisition time, CPU
 and latency, per run as JSON plus an HTML summary.
 
 ```
@@ -23,7 +23,7 @@ Results against published VIO systems, and PhotonVision's tag detector against N
 [BENCHMARKS.md](BENCHMARKS.md).
 Where VIO spends its time, and what to speed up: [SPEED.md](SPEED.md).
 
-QuestNav against our VIO, with a real Quest 3 on others' recordings and modeled on ours: [QUESTNAV.md](QUESTNAV.md).
+A real Quest 3 against our VIO, on others' recordings: [QUESTNAV.md](QUESTNAV.md).
 
 Skid compensation for swerve odometry, with tags and VIO in WPILib's pose estimator: [SKID.md](SKID.md).
 Two coprocessors with VIO, facing opposite ways: [TWOVIO.md](TWOVIO.md).
@@ -68,7 +68,7 @@ Why the gyro is only a fallback for yaw: [BENCHMARKS.md](BENCHMARKS.md#gyro-yaw-
    `tags.json` next to each estimate counts the frames that took their yaw from the gyro.
 3. Run VIO on the same datasets: `vioReplay DATASET --mode vio --imu-noise-scale 10 --tags`.
    It starts without ground truth: unplaced until its first tag, and scored from there. The two
-   modes above still set the gyro's zero at the true start heading, which favours them slightly.
+   modes above still set the gyro's zero at the true start heading, which favors them slightly.
 4. Compare the SE(3)-aligned ATE (`metrics.json`: `ate`, `se3_aligned`), as BENCHMARKS.md does, and
    the field error, which is what a robot acts on. Add the rows to `benchmarks/odometry.csv`.
 
@@ -93,11 +93,11 @@ turning, vibration...) make tags worse than their stated uncertainty. `VIO_PRESE
 `vio-core/imu-presets.json`. Every simulation gets ten device models driven by its own motion,
 vibration and hits (`frcsim/imudevices.py`). Runs whose path jumps are scored up to the jump.
 
-All results here except our rows of 2026-12-30 in
+All results here except those measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31) in
 [BENCHMARKS.md](BENCHMARKS.md#simulated-frc-matches) include 27 simulations with a fault that is now
 repaired: at a stop, their true heading jumped (22 of them by 1.5 to 10 deg) and no gyro saw it. Of the 94
 drives that chose no setting, 15 are among those 22; VIO's median error without tags was 5.2 cm on
-the others against 6.1 cm on all. Tag detections stored for these 27 before that date are out of date.
+the others against 6.1 cm on all. Tag detections stored for these 27 before 2026-12-30 are out of date.
 
 ### On recordings no setting was chosen on
 
@@ -122,7 +122,7 @@ rate. `recorded` keeps the dataset's own IMU.
 | ATE field | position / yaw error RMSE with no alignment (field frame; what a robot acts on) |
 | ATE yaw-aligned, SE3 | after the best rotation about z plus translation (what VIO can't observe), or full rigid alignment |
 | RPE | relative error over pairs 1 m of travel apart (also as % of distance) and 1 s apart |
-| Drift | end-point error after aligning the first pose, per metre travelled |
+| Drift | end-point error after aligning the first pose, per meter travelled |
 | Tag reacquisition | from each moment tags come back into view (after >= 0.5 s without any, or the start) until the field error is under 0.15 m and 3 deg for 0.2 s; unresolved when that doesn't happen before the next gap. "In view" is geometric (corners inside the image, facing the camera, smallest edge >= 36 px for 36h11), independent of any estimator; occlusion isn't modelled |
 | CPU, realtime | CPU seconds per second of data (cores busy) and data duration / wall time; external modes are sampled with psutil every 50 ms, with peak memory |
 | Latency | p50 / p95 / max of `timing.csv` |
