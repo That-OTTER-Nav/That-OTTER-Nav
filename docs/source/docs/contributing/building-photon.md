@@ -283,13 +283,13 @@ You can run one of the many built in examples straight from the command line, to
 PhotonLib must first be published to your local maven repository. This will also copy the generated vendordep json file into each example. After that, the simulateJava/simulateNative task can be used like a normal robot project. Robot simulation with attached debugger is technically possible by using simulateExternalJava and modifying the launch script it exports, though not yet supported.
 
 ```
-~/photonvision$ ./gradlew publishToMavenLocal
+~/That-OTTER-Nav$ ./gradlew publishToMavenLocal
 
-~/photonvision$ cd photonlib-java-examples
-~/photonvision/photonlib-java-examples$ ./gradlew <example-name>:simulateJava
+~/That-OTTER-Nav$ cd photonlib-java-examples
+~/That-OTTER-Nav/photonlib-java-examples$ ./gradlew <example-name>:simulateJava
 
-~/photonvision$ cd photonlib-cpp-examples
-~/photonvision/photonlib-cpp-examples$ ./gradlew <example-name>:simulateNative
+~/That-OTTER-Nav$ cd photonlib-cpp-examples
+~/That-OTTER-Nav/photonlib-cpp-examples$ ./gradlew <example-name>:simulateNative
 ```
 
 ### Running Python
@@ -321,7 +321,7 @@ Then, run the examples:
 Using the [GitHub CLI](https://cli.github.com/), we can download artifacts from pipelines by run ID and name:
 
 ```
-~/photonvision$ gh run download 11759699679 -n jar-Linux
+~/That-OTTER-Nav$ gh run download 11759699679 -n jar-Linux
 ```
 
 ### MacOS Builds

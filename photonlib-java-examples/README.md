@@ -1,6 +1,6 @@
 ## PhotonLib Java Examples
 
-All examples demonstrate controlling a swerve drive with outputs from PhotonVision.
+All examples demonstrate controlling a swerve drive with outputs from That OTTER Nav.
 
 Simulation is available to demonstrate the concepts - swerve physics is approximated.
 
@@ -14,7 +14,7 @@ For instructions on how to run these examples locally, see [Running Examples](..
 
 ### [**`aimattarget`**](aimattarget)
 
-A simple demonstration of using PhotonVision's 2d target yaw to align a differential drivetrain with a target.
+A simple demonstration of using That OTTER Nav's 2d target yaw to align a differential drivetrain with a target.
 
 **Keyboard controls:**
 - Translate field-relative: WASD
