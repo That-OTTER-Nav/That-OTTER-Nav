@@ -431,6 +431,10 @@ b {
   font-weight: 600;
 }
 
+.nowrap {
+  white-space: nowrap;
+}
+
 .hardware {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 15rem;

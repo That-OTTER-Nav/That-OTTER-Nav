@@ -177,10 +177,10 @@ const images = import.meta.env.BASE_URL + "images/";
             last.
           </li>
           <li>
-            <b>Ready for the water game.</b> If FRC ever floods the field,
-            wheels will spin and go nowhere, and wheel odometry will be lost at
-            sea. Our otter swims on, because VIO doesn't count wheel turns.
-            Until then, that helps whenever your wheels slip on carpet.
+            <b>Ready for the water game.</b> If <i>FIRST</i> ever gives us a
+            water game, <Wordmark /> will be ready. Because we rely on vision,
+            inertial measurements, and landmarks, we're like an otter ready for
+            rushing rivers or raging seas.
           </li>
         </ul>
         <p>
@@ -422,9 +422,10 @@ const images = import.meta.env.BASE_URL + "images/";
           >
         </li>
         <li>
-          <b>It drifts while no tag is in view.</b> In simulated matches without
-          any tags, the median error was 3.7 cm, and 11.4 cm or more in one
-          match of ten. The next good view of a tag corrects it.
+          <b>It drifts while no tag is in view.</b> In the median simulated
+          match, VIO takes about 17 s without a tag to drift 11 cm. In one match
+          of ten it takes 3.5 s or less. After 5 s the median drift is 4 cm. The
+          next good view of a tag corrects it.
         </li>
         <li>
           <b>QuestNav's headset may be more accurate between tags.</b> In a
@@ -548,10 +549,11 @@ const images = import.meta.env.BASE_URL + "images/";
             <a :href="docs + 'docs/vio/imu.html'">Code for each IMU</a>
           </li>
           <li>
-            <b>Our PhotonLib</b> in place of the original, for Java or C++. It
-            is fully compatible with the original, so your code stays as it is.
-            It adds a PhotonVio class, which gives WPILib's pose estimator the
-            pose, its time and its uncertainty.
+            <b>Our PhotonLib</b> in place of the original, for Java or
+            <span class="nowrap">C++.</span> It is fully compatible with the
+            original, so your code stays as it is. It adds a PhotonVio class,
+            which gives WPILib's pose estimator the pose, its time and its
+            uncertainty.
             <a :href="docs + 'docs/programming/photonlib/adding-vendordep.html'"
               >Install it</a
             >. For Python you still build it yourself.
@@ -576,6 +578,27 @@ const images = import.meta.env.BASE_URL + "images/";
           />
           <figcaption>The VIO page in the browser while it runs</figcaption>
         </figure>
+      </div>
+    </section>
+
+    <section id="contribute" class="wrap columns">
+      <h2>Contributors welcome</h2>
+      <div>
+        <p>
+          <Wordmark /> is open source, and anyone can help: with code, tests on
+          a robot, match recordings or documentation. We keep trying new ideas
+          throughout the season.
+        </p>
+        <p>
+          You are welcome to use AI, as long as you test rigorously. Every
+          change needs proof that it does what you say and that nothing gets
+          worse, measured on the same benchmark before and after.
+        </p>
+        <p>
+          <a :href="docs + 'docs/contributing/guidelines.html'"
+            >How to contribute</a
+          >
+        </p>
       </div>
     </section>
 
