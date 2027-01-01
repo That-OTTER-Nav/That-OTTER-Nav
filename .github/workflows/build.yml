@@ -428,10 +428,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # macos-15 for the same reason as build-photonlib-host
+          - os: macos-15
             artifact-name: macOSArm
             arch-override: macarm64
-          - os: macos-latest
+          - os: macos-15
             artifact-name: macOS
             arch-override: macx64
 
