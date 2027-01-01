@@ -50,8 +50,6 @@ class TimeSyncClient {
   using SharedUdpPtr = std::shared_ptr<uv::Udp>;
   using SharedTimerPtr = std::shared_ptr<uv::Timer>;
 
-  EventLoopRunner m_loopRunner{};
-
   wpi::Logger m_logger;
   std::function<uint64_t()> m_timeProvider;
 
@@ -71,6 +69,9 @@ class TimeSyncClient {
 
   // 30s is a reasonable guess
   frc::MedianFilter<int64_t> m_lastOffsets{30};
+
+  // Last, so that it's destroyed first: its thread uses the members above
+  EventLoopRunner m_loopRunner{};
 
   void Tick();
 
