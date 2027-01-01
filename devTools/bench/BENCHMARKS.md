@@ -1,36 +1,40 @@
-# Benchmarks: vio-core against published VIO results (2026-12-25)
+# Benchmarks: vio-core against published VIO results
 
-With its default settings, our stereo VIO averages **0.055 m** ATE on EuRoC's eight Machine Hall
-and Vicon Room 1 sequences; ORB-SLAM3 stereo-inertial averages 0.039 m and BASALT
-0.058 m. On TUM-VI's rooms most of our gain comes from recognising places seen
-before: 0.020 m with it and 0.058 m without, against 0.063 m for OKVIS and 0.010 m for
-ORB-SLAM3.
+**Which build:** our results on recordings were measured with commit [`1c9de474`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/1c9de474) (2026-12-31), those in simulated matches
+with [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31), which has the same VIO and a better model of the robot's shaking. A table that differs says so.
 
-ATE is the RMS position error in metres after an SE(3) alignment (rotation and translation, no
+Our stereo VIO averages **0.048 m** ATE on EuRoC's eight Machine Hall and Vicon Room 1 sequences;
+ORB-SLAM3 stereo-inertial averages 0.039 m and BASALT 0.058 m. On TUM-VI's rooms most of our
+accuracy comes from recognizing places seen before: 0.020 m with it and 0.058 m without, against 0.063 m for
+OKVIS and 0.010 m for ORB-SLAM3. These rows leave off the two corrections that a robot has on by default; with them, see
+[On a robot's default settings](#on-a-robots-default-settings).
+
+ATE is the RMS position error in meters after an SE(3) alignment (rotation and translation, no
 scale); lower is better. Our numbers are one run each, on a desktop. Published numbers are as the
 cited papers report them. The data, with the source of every figure, is in
 [odometry.csv](benchmarks/odometry.csv) and [tags.csv](benchmarks/tags.csv). Accuracy and cost of
 each option: [ABLATION.md](ABLATION.md). Running the tag baselines on another computer:
 [README.md](README.md#re-running-the-tag-baselines-on-another-computer).
 
-Our rows start without any ground truth and use only readings that have already arrived, as on a
-robot. "Ours, previous settings" is the exception: `--baseline`, started at the ground-truth pose and
-velocity, measured before the filter fixes of 2026-12-25. What changed in the filter and why:
+On recordings our rows start without any ground truth and use only readings that have already arrived, as on a
+robot. Two exceptions: with AprilTags, VIO is told where it starts, as robot code tells it, and "Ours, previous
+settings" (`--baseline`) started at the ground-truth pose and velocity. That one is from an unknown build before the filter fixes
+of 2026-12-25 and was not measured again. What changed in the filter and why:
 [vio-methods.pdf](../../vio-core/docs/vio-methods.pdf).
 
 ## EuRoC MAV
 
 A drone in a machine hall (MH) and two Vicon rooms (V1, V2). Over all 11 sequences we average
-0.103 m against 0.035 m for ORB-SLAM3; most of that gap is V2_03, a dark and violent flight whose
-result is erratic (0.83 m and 0.49 m from two nearly identical builds). A
+0.086 m against 0.035 m for ORB-SLAM3; most of that gap is V2_03, a dark and violent flight whose
+result swings widely with small changes (0.37 m here, 0.56 m on a robot's default settings). A
 dash is a sequence the system failed or didn't report.
 
 | System | Loop closure | Mean, MH + V1 | Mean, all 11 | MH_01 | MH_02 | MH_03 | MH_04 | MH_05 | V1_01 | V1_02 | V1_03 | V2_01 | V2_02 | V2_03 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Ours (VIO) | place recognition | 0.055 | 0.103 | 0.064 | 0.095 | 0.043 | 0.046 | 0.079 | 0.042 | 0.029 | 0.045 | 0.127 | 0.074 | 0.491 |
-| Ours (VIO), no place recognition | no | 0.061 | 0.110 | 0.060 | 0.036 | 0.066 | 0.072 | 0.115 | 0.047 | 0.046 | 0.047 | 0.048 | 0.082 | 0.588 |
+| Ours (VIO) | place recognition | 0.048 | 0.086 | 0.049 | 0.055 | 0.039 | 0.050 | 0.081 | 0.040 | 0.026 | 0.044 | 0.128 | 0.069 | 0.365 |
+| Ours (VIO), no place recognition | no | 0.060 | 0.110 | 0.069 | 0.028 | 0.069 | 0.080 | 0.100 | 0.043 | 0.042 | 0.051 | 0.049 | 0.087 | 0.597 |
 | Ours, previous settings (VIO) | no | 0.081 | 0.685 | 0.088 | 0.044 | 0.077 | 0.104 | 0.136 | 0.048 | 0.042 | 0.111 | 2.026 | 0.526 | 4.332 |
-| Ours (VO) | place recognition | 0.116 | 0.725 | 0.049 | 0.076 | 0.048 | 0.198 | 0.131 | 0.053 | 0.116 | 0.255 | 0.139 | 0.147 | 6.758 |
+| Ours (VO) | place recognition | 0.118 | 0.717 | 0.043 | 0.112 | 0.058 | 0.178 | 0.124 | 0.053 | 0.043 | 0.332 | 0.122 | 0.500 | 6.323 |
 | ORB-SLAM3 (stereo-inertial) | yes | 0.039 | 0.035 | 0.036 | 0.033 | 0.035 | 0.051 | 0.082 | 0.038 | 0.014 | 0.024 | 0.032 | 0.014 | 0.024 |
 | ORB-SLAM3 (stereo) | yes | 0.041 | 0.084 | 0.029 | 0.019 | 0.024 | 0.085 | 0.052 | 0.035 | 0.025 | 0.061 | 0.041 | 0.028 | 0.521 |
 | BASALT (stereo-inertial) | no | 0.058 | – | 0.080 | 0.060 | 0.050 | 0.100 | 0.080 | 0.040 | 0.020 | 0.030 | 0.030 | 0.020 | – |
@@ -49,10 +53,10 @@ place recognition helps most.
 
 | System | Loop closure | Mean | room1 | room2 | room3 | room4 | room5 | room6 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| Ours (VIO) | place recognition | 0.020 | 0.015 | 0.014 | 0.012 | 0.043 | 0.025 | 0.012 |
-| Ours (VIO), no place recognition | no | 0.058 | 0.066 | 0.073 | 0.053 | 0.026 | 0.062 | 0.068 |
+| Ours (VIO) | place recognition | 0.020 | 0.015 | 0.012 | 0.012 | 0.038 | 0.027 | 0.015 |
+| Ours (VIO), no place recognition | no | 0.058 | 0.067 | 0.072 | 0.056 | 0.022 | 0.059 | 0.071 |
 | Ours, previous settings (VIO) | no | 0.175 | 0.245 | 0.145 | 0.116 | 0.143 | 0.274 | 0.131 |
-| Ours (VO) | place recognition | 0.703 | 1.241 | 0.150 | 0.349 | 0.270 | 2.179 | 0.029 |
+| Ours (VO) | place recognition | 0.724 | 1.464 | 0.159 | 0.300 | 0.417 | 1.977 | 0.024 |
 | ORB-SLAM3 (stereo-inertial) | yes | 0.010 | 0.010 | 0.010 | 0.010 | 0.010 | 0.010 | 0.010 |
 | ORB-SLAM3 (mono-inertial) | yes | 0.018 | 0.010 | 0.020 | 0.040 | 0.010 | 0.020 | 0.010 |
 | OKVIS (mono-inertial) | no | 0.063 | 0.060 | 0.110 | 0.070 | 0.030 | 0.070 | 0.040 |
@@ -65,42 +69,66 @@ place recognition helps most.
 A hand-held rig walking about 150 m from outdoors into a glass-walled building. We found no published
 per-sequence results for its stereo sensor. The only outside number is Google Tango's VIO on `af`, a
 different device with a rolling-shutter camera. Ground truth is accurate to about 10 cm. The walks
-rarely return to a place, so place recognition makes little difference, and VO alone drifts by metres.
-
-Without tags, VIO on `bs` got worse with the filter fixes (0.76 to 1.92 m). The earlier run levelled
-itself with accelerometer readings from after its start, which a robot can't have.
+rarely return to a place, so place recognition makes little difference, and VO alone drifts by meters.
 
 | System | Mean | as | af | bs | bf |
 |---|---:|---:|---:|---:|---:|
-| Ours (VIO) + AprilTag map | 0.139 | 0.110 | 0.133 | 0.107 | 0.206 |
-| Ours (VO) + AprilTag map | 0.297 | 0.145 | 0.213 | 0.167 | 0.664 |
+| Ours (VIO) + AprilTag map | 0.106 | 0.090 | 0.104 | 0.086 | 0.143 |
+| Ours (VO) + AprilTag map | 0.260 | 0.157 | 0.164 | 0.127 | 0.591 |
+| Ours (VIO) | 0.472 | 0.467 | 0.444 | 0.458 | 0.519 |
+| Ours (VIO), no place recognition | 0.518 | 0.501 | 0.475 | 0.584 | 0.510 |
 | Ours, previous settings (VIO) | 0.641 | 0.695 | 0.563 | 0.768 | 0.538 |
-| Ours (VIO) | 0.950 | 0.666 | 0.548 | 1.922 | 0.665 |
-| Ours (VIO), no place recognition | 0.966 | 0.634 | 0.575 | 2.028 | 0.628 |
-| Ours (VO) | 3.769 | 1.961 | 4.169 | 3.312 | 5.633 |
+| Ours (VO) | 4.049 | 2.018 | 5.249 | 3.345 | 5.584 |
 | Google Tango (proprietary VIO) | – | – | 2.497 | – | – |
 
 The AprilTag rows use the site's surveyed tag map, so they are localization rather than odometry.
-They start without a field position and are scored from the first tag, 0.6 to 5 s in. An earlier
-version of this table (0.250 m with VIO, 0.361 m with VO) started at the ground-truth pose.
-
-These rows include the place-recognition fix described under
-[Simulated FRC matches](#simulated-frc-matches). That fault never occurred here: every run gets its
-first fix at the same moment with and without the fix. The figures still moved (VIO mean 0.148 to
-0.139 m, VO 0.277 to 0.297 m) because the map now starts at the first fix, which slightly changes the
-learned stereo alignment. Starting it 1, 3 or 6 frames later still moves `bf` between 0.205 and
-0.212 m with VIO and between 0.589 and 0.664 m with VO, so small differences here mean little.
+VIO is told its true start (`--placed-start 0,0`), as the surveyed map gives it. VO with tags is not: on `as` and `bf` the
+ground truth begins after the first image, so there is no start to tell it. It gets its position from the first tag.
 
 With VIO, a lone tag whose pose is ambiguous corrects only the position, with the rotation from the
-gyro. Dropping those tags instead (`--tag-gyro-yaw 0`) averages 0.243 m. Each tag is also allowed to
-be 1 cm and 1° out of place; assuming a perfect map (`--tag-sigma 0,0`) averages 0.269 m. Both
+gyro. Dropping those tags instead (`--tag-gyro-yaw 0`) averages 0.178 m. Each tag is also allowed to
+be 1 cm and 1° out of place; assuming a perfect map (`--tag-sigma 0,0`) averages 0.158 m. Both
 defaults were chosen on data that includes these sequences, so the gains still need confirming on
 other footage.
+
+## On a robot's default settings
+
+The same recordings with the settings a robot runs: Refine Stereo Calibration and Accelerometer Noise on, motion followed in
+images 640 pixels wide. ATE in meters, mean over the sequences. Commit [`1c9de474`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/1c9de474) (2026-12-31).
+
+| Recordings | As in the tables above | A robot's default settings |
+|---|---:|---:|
+| EuRoC, MH + V1 (8) | 0.048 | 0.060 |
+| EuRoC, all 11 | 0.086 | 0.100 |
+| TUM-VI rooms (6) | 0.020 | 0.019 |
+| PennCOSYVIO (4) | 0.472 | 0.271 |
+| PennCOSYVIO with AprilTags (4) | 0.106 | 0.077 |
+
+**How much to trust the accelerometer.** The default multiplies its noise by 10 (`--fusion accel_inflation=10`). On 18
+simulated matches set aside for tuning and on the recordings, average error against that default (below 1 is better):
+
+| Noise multiplier | Simulated, no tags | Simulated, with tags | EuRoC | TUM-VI | PennCOSYVIO |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1.29 | 1.08 | 0.88 | | |
+| 2 | 1.09 | 1.00 | 0.87 | 0.96 | 1.01 |
+| 3 | 1.05 | 0.98 | 0.89 | 0.96 | 1.01 |
+| 4 | 1.04 | 0.98 | 0.91 | 0.96 | 1.01 |
+| 5 | 1.04 | 0.98 | 0.93 | 0.96 | 1.01 |
+| **10** | **1** | **1** | **1** | **1** | **1** |
+| 30 | 1.01 | 1.00 | 1.20 | | |
+
+- **10 stays the default.** Lower values gain on EuRoC mostly through one flight, V2_03 (0.56 m to 0.20 to 0.34 m), and take the
+  worst simulated swerve match without tags from 0.22 m to 0.47 to 0.59 m.
+- **Noise that follows the measured shaking gained little:** 1 to 2% in the simulated matches, and on EuRoC no more than a lower fixed value.
+  It is not in the code.
 
 ## AprilTag detection: PhotonVision and NAPA
 
 Every image of all four PennCOSYVIO sequences and three EuRoC sequences (MH_04, V1_01, V1_03), both
 cameras. No detector reported an ID that isn't on the map.
+
+VIO plays no part here. NAPA is napa-vision 1.1.0. PhotonVision's tag counts on PennCOSYVIO were repeated on 2027-01-01 and came out the
+same; the rest of these tables was not measured again, and which version of PhotonVision's detector it had was not noted.
 
 **PennCOSYVIO, real tags.** PhotonVision's default finds 60.4 % of the confirmed tag views, NAPA
 75.1 %, or 89.6 % with its fine search, in a small fraction of the time.
@@ -182,61 +210,72 @@ spinning it or lifting its wheels, and the 2026 ones also drive over the bumps. 
 gyro-only IMU (ADXRS450), which leaves 112 for VIO; 101 of those also have a tag map. Data:
 `benchmarks/simulation.csv`, and `benchmarks/simulation_devices.csv` for every IMU model on every run.
 
-Our rows were measured again on 2026-12-30, after 27 drives were repaired and with a new error between the
-two cameras (see "Sensor errors" below), so they do not compare with earlier figures. In
-`simulation.csv` the column `round` tells the two apart.
+Our rows were measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31). In `simulation.csv` the column `round` tells them from the
+first round of 2026-12-25, which has the other systems. They do not compare with figures from before, for three reasons:
+
+- **VIO's recovery from a wrong speed** now takes the same time at any frame rate. Before, it could come within 0.33 s at 60 images a second.
+- **VIO is told where it starts**, with the same error as the other rows.
+- **The accelerometer shakes as real ones do.** In the logs of two swerve teams the shaking is the same from 0.1 to 4 m/s; the
+  simulation had it grow with speed ([how](../datasets/README.md)). Tank drives are unchanged: no log of one has an accelerometer.
 
 **Gyro + tags, with and without VIO**, 101 runs. Horizontal RMS error in the field frame, from the
-moment VIO gets its first tag fix (0.2 s in the median, 11.5 s at most). VIO starts without knowing
-where it is; the other rows start at the true position with a 1.5 deg (1 sigma) heading error.
+moment VIO gets its first tag fix (0.2 s in the median, 11.5 s at most). Every row starts at the true position with a
+1.5 deg (1 sigma) heading error.
 
 | System | Median (m) | 90th percentile (m) | Runs over 1 m | First row better in | Median, 10 hard runs (m) |
 |---|---:|---:|---:|---:|---:|
-| Gyro + tags + VIO, default settings | 0.023 | 0.070 | 0 | | 0.044 |
-| Gyro + tags + VIO, both corrections off | 0.033 | 0.098 | 0 | 87 | 0.100 |
-| Gyro + tags + VIO, both corrections off, ambiguous lone tags dropped | 0.035 | 0.097 | 0 | 86 | 0.097 |
-| Gyro + tags, accelerometer between fixes | 0.063 | 0.767 | 9 | 89 | 0.163 |
-| Gyro + tags + wheels, gyro yaw as fallback | 0.155 | 0.646 | 4 | 95 | 0.228 |
-| Gyro + tags + wheels | 0.211 | 0.886 | 8 | 97 | 0.343 |
-| Gyro + tags, position held between fixes | 0.296 | 1.130 | 14 | 100 | 0.360 |
-| Wheels + gyro, no tags | 0.782 | 2.047 | 40 | 97 | 1.705 |
+| Gyro + tags + VIO, default settings | 0.019 | 0.044 | 0 | | 0.039 |
+| Gyro + tags + VIO, both corrections off | 0.030 | 0.082 | 1 | 92 | 0.111 |
+| Gyro + tags + VIO, both corrections off, ambiguous lone tags dropped | 0.030 | 0.097 | 1 | 93 | 0.110 |
+| Gyro + tags, accelerometer between fixes | 0.061 | 0.868 | 10 | 90 | 0.163 |
+| Gyro + tags + wheels, gyro yaw as fallback | 0.155 | 0.637 | 4 | 99 | 0.224 |
+| Gyro + tags + wheels | 0.209 | 0.846 | 8 | 99 | 0.336 |
+| Gyro + tags, position held between fixes | 0.296 | 1.130 | 14 | 100 | 0.354 |
+| Wheels + gyro, no tags | 0.782 | 1.984 | 40 | 99 | 1.704 |
 
 "Default settings" is our VIO as it runs on a robot, with its two corrections on: Refine Stereo
 Calibration (`--vo disparity_autocal=1`), which learns the error left between the cameras while driving,
 and Accelerometer Noise (`--fusion accel_inflation=10`), which trusts the accelerometer less. `vioReplay`
 leaves both off unless named, so that earlier results can be repeated. They were
-chosen on 18 of these drives. On the others the results are close: 0.023 m and 0.073 m with tags (83
-runs), 0.043 m and 0.126 m without (94 runs). Every row here has full-size images and all results on
+chosen on 18 of these drives. On the others the results are close: 0.020 m and 0.047 m with tags (83
+runs), 0.040 m and 0.120 m without (94 runs). Every row here has full-size images and all results on
 time; how a slower device does is in [ABLATION.md](ABLATION.md).
 
-The first round, of 2026-12-25, exposed a fault in the replay of 2ba81977: with no tag in the first 5 s, recognizing a
-familiar view marked the filter as placed on the field, up to 16 m from its true position. As shipped,
-that lost 3 runs and gave a 90th percentile of 0.175 m, with the same median. Only a tag now places the
-filter (`ReplayTest.OnlyATagPlacesTheRobotOnTheField`). The run then still over 1 m, `auto_trace_2024/v00` (0.35 m now),
-first sees tags 11 s in, from about 10 m away. A robot's code would know where it starts. Told its pose
-before the first frame (`vioReplay --placed-start M,YAW_DEG`), VIO + tags got on that run in the first round:
-
-| Error of the told pose | Error on the field, RMSE (m) |
-|---|---:|
-| not told | 2.571 |
-| none | 0.053 |
-| 5 cm, +1.5° / -1.5° | 0.078 / 0.064 |
-| 20 cm, 3° (more than the 5 cm and 2° it claims) | 0.203 |
+The worst run with tags and default settings is 0.218 m, a hard match (`teleop_2026_hard_bumps/v03`). It hangs on small details: with six
+other draws of the sensor's noise it came to 0.20 to 0.21 m five times and 0.10 m once. The two runs where tags + wheels did
+better are `auto_2026_welded_tower/v09` (0.121 m against 0.097 m) and `auto_trace_2024/v02` (0.136 m against 0.055 m).
 
 **VIO without tags**, 112 runs. ATE after SE(3) alignment. A run is lost when the error passes 1 m or
 less than half of it is tracked, and counts as worst in the median and percentile:
 
 | System | Median (m) | 90th percentile (m) | Runs lost | Lost, 10 hard runs |
 |---|---:|---:|---:|---:|
-| Ours (VIO), default settings | 0.037 | 0.126 | 1 | 0 |
-| Ours (VIO), both corrections and place recognition off | 0.075 | 0.258 | 1 | 0 |
-| Ours (VIO), both corrections off | 0.076 | 0.264 | 1 | 0 |
-| Ours (VO) | 0.099 | 0.649 | 9 | 2 |
+| Ours (VIO), default settings | 0.037 | 0.114 | 0 | 0 |
+| Ours (VIO), both corrections and place recognition off | 0.070 | 0.292 | 3 | 3 |
+| Ours (VIO), both corrections off | 0.071 | 0.293 | 3 | 3 |
+| Ours (VO) | 0.100 | 0.663 | 9 | 2 |
 
 "Ours (VO)" ran without Refine Stereo Calibration, so compare it with the rows with both corrections off.
 
+**How fast it drifts without tags:** 4 cm after 5 s (median of the 93 runs that long), 6 cm after 10 s (62 runs) and 9 cm after 20 s (19 runs).
+Reaching 11 cm takes 17.5 s in the median run, and 3.5 s in one of ten. This is the horizontal error since the start of a window, with the position
+and heading true at its start, and the median over a run's windows. Runs that end sooner count until they end (Kaplan-Meier); only 14 runs are
+17.5 s or longer and still under 11 cm by then, so that time is rough. `python -m pvbench.drift LIBRARY RESULTS`
+
+**With wheel odometry**, 67 swerve drives. WPILib's pose estimator gets VIO with default settings and the
+tag map, 50 ms late, and the wheels. Error of the position the robot has at each moment, as robot code sees it. The wheels are modeled from the
+logs of one team, because no recording has wheels and VIO together ([SKID.md](SKID.md)):
+
+| The pose estimator gets | Median (m) | 90th percentile (m) |
+|---|---:|---:|
+| Default VIO, as it arrives | 0.097 | 0.231 |
+| Default, with plain wheel odometry | 0.053 | 0.100 |
+| Default, with slip-corrected wheel odometry | 0.039 | 0.081 |
+| Default VIO, moved on to now by its own speed | 0.031 | 0.103 |
+
 **The other systems** have run only on the first round of 2026-12-25, which had larger errors between
-the cameras and the 27 faulty drives. Compare them with our row of that round only:
+the cameras and the 27 faulty drives. They were not run again, and our row is from an unknown build of that day. Compare them
+with that row only:
 
 | System, first round | Median (m) | 90th percentile (m) | Runs lost | Lost, 10 hard runs |
 |---|---:|---:|---:|---:|
@@ -267,19 +306,19 @@ the cameras and the 27 faulty drives. Compare them with our row of that round on
 
 Every other recording here was looked at while our VIO was developed. Five recordings of
 [VECtor](https://star-datasets.github.io/vector/) were not: a cart (dolly) or a scooter carries two cameras, 17 cm
-apart, through long corridors with nearly blank walls and strong glare, at 1 to 5 m/s. Measured on 2026-12-30 with the settings as they
-were. ATE in meters after SE(3) alignment, without tags; one run each:
+apart, through long corridors with nearly blank walls and strong glare, at 1 to 5 m/s. The settings are as they were
+before. Commit [`1c9de474`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/1c9de474) (2026-12-31). ATE in meters after SE(3) alignment, without tags; one run each:
 
 | System | corridors-dolly, 80 m | school-dolly, 120 m | units-dolly, 238 m | school-scooter, 111 m | units-scooter, 239 m | Median |
 |---|---:|---:|---:|---:|---:|---:|
-| Ours (VIO), default settings | 0.17 | 0.35 | 0.42 | 0.32 | 0.35 | **0.35** |
-| The same, with Tight Camera and IMU Fusion | 0.20 | 0.33 | 0.46 | 0.28 | 0.40 | 0.33 |
-| The same, full-size images | 0.19 | 0.41 | 0.47 | 0.40 | 0.85 | 0.41 |
-| The same, no place recognition | 0.17 | 0.33 | 0.80 | 0.32 | 0.39 | 0.33 |
-| Ours (VIO), only Refine Stereo Calibration | 0.14 | 0.78 | 0.61 | 0.33 | 0.34 | 0.34 |
-| Ours (VIO), only Accelerometer Noise | 0.36 | 1.43 | 2.22 | 1.23 | 4.96 | 1.43 |
-| Ours (VIO), both corrections off | 0.30 | 1.70 | 2.42 | 1.14 | 4.74 | 1.70 |
-| Ours (VO) | 0.70 | 1.70 | 2.22 | 1.84 | 4.97 | 1.84 |
+| Ours (VIO), default settings | 0.16 | 0.34 | 0.40 | 0.32 | 0.35 | **0.34** |
+| The same, with Tight Camera and IMU Fusion | 0.20 | 0.33 | 0.44 | 0.28 | 0.40 | 0.33 |
+| The same, full-size images | 0.20 | 0.41 | 0.47 | 0.40 | 0.85 | 0.41 |
+| The same, no place recognition | 0.16 | 0.33 | 0.79 | 0.32 | 0.39 | 0.33 |
+| Ours (VIO), only Refine Stereo Calibration | 0.15 | 0.77 | 0.42 | 0.33 | 0.34 | 0.34 |
+| Ours (VIO), only Accelerometer Noise | 0.35 | 1.43 | 2.21 | 1.23 | 4.93 | 1.43 |
+| Ours (VIO), both corrections off | 0.32 | 1.66 | 2.38 | 1.13 | 4.72 | 1.66 |
+| Ours (VO) | 0.70 | 1.71 | 2.22 | 1.84 | 4.97 | 1.84 |
 | BASALT, half-size images | 0.67 | 0.74 | 1.14 | 0.68 | 0.45 | 0.68 |
 | BASALT, full-size images | 0.86 | 0.94 | 1.45 | 1.17 | 0.65 | 0.94 |
 
@@ -302,7 +341,7 @@ only units-dolly. ATE in meters, ours with the first 5 to 30 s aligned:
 
 | System on units-dolly | Sensors | Start aligned | Whole path aligned |
 |---|---|---:|---:|
-| Ours (VIO), default settings | 2 cameras, IMU | 1.08 to 1.52 | 0.42 |
+| Ours (VIO), default settings | 2 cameras, IMU | 1.06 to 1.50 | 0.40 |
 | BASALT, half-size images (our run) | 2 cameras, IMU | 1.95 to 2.39 | 1.14 |
 | VINS-Fusion (paper) | 2 cameras, IMU | 2.37 | |
 | ORB-SLAM3 (paper) | 2 cameras | 2.86 | |
@@ -310,10 +349,10 @@ only units-dolly. ATE in meters, ours with the first 5 to 30 s aligned:
 | LIO-SAM (paper) | lidar, IMU | 0.40 | |
 
 Aligned this way, a result depends heavily on the start. On school-dolly, where the cart hardly moves at first, ours
-is 1.8 to 6.1 m and BASALT's 1.2 to 4.1 m. A robot that starts with a wrong heading has such errors until it sees a tag.
+is 1.7 to 5.0 m and BASALT's 1.2 to 4.1 m. A robot that starts with a wrong heading has such errors until it sees a tag.
 
-The relative pose error (RPE) is the error of the motion over a short step. On units-dolly it is 0.06 m over 0.1 s
-and 0.12 m over 1 s for ours, 0.04 and 0.08 m for BASALT; the paper's camera systems have 0.08 to 0.27 m, over a
+The relative pose error (RPE) is the error of the motion over a short step. On units-dolly it is 0.05 m over 0.1 s
+and 0.10 m over 1 s for ours, 0.04 and 0.08 m for BASALT; the paper's camera systems have 0.08 to 0.27 m, over a
 step it does not state. BASALT is also a little better on units-scooter; on the other three the two are about equal.
 Over 0.1 s much of this is the lidar truth's own jitter.
 
@@ -322,15 +361,15 @@ Data: [vector.csv](benchmarks/vector.csv). To repeat it: [vector.py](pvbench/vec
 ## What the calibrations are worth
 
 The 11 EuRoC flights again, with VIO told different things about the same rig (`python -m pvbench.rigcal`,
-2026-12-31). ATE after SE(3) alignment, one run each. Data: `benchmarks/calibration.csv`.
+commit [`1c9de474`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/1c9de474) (2026-12-31), default settings). ATE after SE(3) alignment, one run each. Data: `benchmarks/calibration.csv`.
 
 | What VIO is told | VIO, median (m) | Calibrated is better in | Cameras only, median (m) |
 |---|---:|---:|---:|
-| Both calibrated | 0.077 | | 0.110 |
-| No IMU calibration: taken as square, really 1.7 deg off | 0.130 | 11 of 11 | |
-| No stereo calibration, right camera 0.82 deg off sideways, one way | 0.668 | 11 of 11 | 1.031 |
-| The same, the other way | 0.511 | 11 of 11 | 0.645 |
-| No stereo calibration: taken as parallel, really 0.82 deg off, nearly all up and down | 0.065 | 3 of 11 | 0.080 |
+| Both calibrated | 0.076 | | 0.135 |
+| No IMU calibration: taken as square, really 1.7 deg off | 0.140 | 11 of 11 | |
+| No stereo calibration, right camera 0.82 deg off sideways, one way | 0.619 | 11 of 11 | 1.000 |
+| The same, the other way | 0.398 | 11 of 11 | 0.649 |
+| No stereo calibration: taken as parallel, really 0.82 deg off, nearly all up and down | 0.063 | 4 of 11 | 0.104 |
 
 - **Sideways is what counts.** It changes every distance. Up and down, VIO corrects by itself while it
   runs, so there the calibration gained nothing on this rig. Nobody knows beforehand which way a camera is
@@ -348,15 +387,15 @@ The 11 EuRoC flights again, with VIO told different things about the same rig (`
 - **Alignment: like-for-like.** SE(3) without scale, as ORB-SLAM3 uses for everything except pure
   monocular, which is left out here.
 - **Loop closure: partly.** ORB-SLAM3 and VINS-Mono close loops and reuse their maps. Our default
-  recognises places seen in the same run and corrects the pose, but doesn't re-optimise the past
+  recognizes places seen in the same run and corrects the pose, but doesn't re-optimize the past
   trajectory. Compare "no place recognition" with OKVIS, ROVIO, MSCKF and BASALT.
-- **Sensors: they favour us.** The OKVIS, ROVIO, MSCKF and VINS-Mono figures are monocular-inertial;
+- **Sensors: they favor us.** The OKVIS, ROVIO, MSCKF and VINS-Mono figures are monocular-inertial;
   we use stereo, which gives scale directly.
-- **Runs: they favour the others.** ORB-SLAM3 reports the median of 10 runs on EuRoC and 3 on TUM-VI.
+- **Runs: they favor the others.** ORB-SLAM3 reports the median of 10 runs on EuRoC and 3 on TUM-VI.
 - **Trajectory scored.** BASALT's EuRoC figures cover keyframes only; ours and ORB-SLAM3's cover
   every frame. On EuRoC we score against `state_groundtruth_estimate0`, which we take to be the
   "processed GT" ORB-SLAM3 refers to.
-- **Tuning: it favours us a little.** The defaults were chosen on MH_02, V1_03, V2_01, room1 and as,
+- **Tuning: it favors us a little.** The defaults were chosen on MH_02, V1_03, V2_01, room1 and as,
   and one setting came from looking at MH_01. The same settings run on every sequence, with IMU noise
   at 10 times the datasheet values as margin for robot vibration. The handling of ambiguous tags was
   chosen on the four PennCOSYVIO sequences it is reported on, and the tag placement error on two of

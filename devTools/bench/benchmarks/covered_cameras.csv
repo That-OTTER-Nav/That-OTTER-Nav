@@ -1,0 +1,199 @@
+benchmark,sequence,black_s,at,system,kind,worst_m,left_m,driven_m
+EuRoC,MH_01_easy,0.5,0.3,Ours (VIO),measured,0.01951,0.02605,0.3574
+EuRoC,MH_01_easy,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.01052,0.01703,0.3574
+EuRoC,MH_01_easy,1,0.3,Ours (VIO),measured,0.04221,0.03229,0.8201
+EuRoC,MH_01_easy,1,0.3,"Ours (VIO), cameras not covered",measured,0.01439,0.02324,0.8201
+EuRoC,MH_01_easy,2,0.3,Ours (VIO),measured,0.1059,0.1057,1.458
+EuRoC,MH_01_easy,2,0.3,"Ours (VIO), cameras not covered",measured,0.02411,0.03961,1.458
+EuRoC,MH_01_easy,0.5,0.5,Ours (VIO),measured,0.01881,0.03726,0.6655
+EuRoC,MH_01_easy,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.05004,0.05026,0.6655
+EuRoC,MH_01_easy,1,0.5,Ours (VIO),measured,0.03516,0.06275,1.023
+EuRoC,MH_01_easy,1,0.5,"Ours (VIO), cameras not covered",measured,0.05635,0.05695,1.023
+EuRoC,MH_01_easy,2,0.5,Ours (VIO),measured,0.04899,0.04812,1.309
+EuRoC,MH_01_easy,2,0.5,"Ours (VIO), cameras not covered",measured,0.05978,0.05144,1.309
+EuRoC,MH_01_easy,0.5,0.7,Ours (VIO),measured,0.01646,0.01436,0.4636
+EuRoC,MH_01_easy,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.01398,0.01342,0.4636
+EuRoC,MH_01_easy,1,0.7,Ours (VIO),measured,0.04593,0.04348,0.8949
+EuRoC,MH_01_easy,1,0.7,"Ours (VIO), cameras not covered",measured,0.01398,0.03447,0.8949
+EuRoC,MH_01_easy,2,0.7,Ours (VIO),measured,0.1007,0.02527,1.588
+EuRoC,MH_01_easy,2,0.7,"Ours (VIO), cameras not covered",measured,0.03465,0.04262,1.588
+EuRoC,MH_02_easy,0.5,0.3,Ours (VIO),measured,0.01483,0.00662,0.264
+EuRoC,MH_02_easy,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.002608,0.001457,0.264
+EuRoC,MH_02_easy,1,0.3,Ours (VIO),measured,0.02973,0.01219,0.5316
+EuRoC,MH_02_easy,1,0.3,"Ours (VIO), cameras not covered",measured,0.00296,0.003299,0.5316
+EuRoC,MH_02_easy,2,0.3,Ours (VIO),measured,0.07843,0.01092,0.9927
+EuRoC,MH_02_easy,2,0.3,"Ours (VIO), cameras not covered",measured,0.003299,0.01186,0.9927
+EuRoC,MH_02_easy,0.5,0.5,Ours (VIO),measured,0.02223,0.01669,0.2668
+EuRoC,MH_02_easy,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.01695,0.01897,0.2668
+EuRoC,MH_02_easy,1,0.5,Ours (VIO),measured,0.06024,0.04662,0.5557
+EuRoC,MH_02_easy,1,0.5,"Ours (VIO), cameras not covered",measured,0.02024,0.03711,0.5557
+EuRoC,MH_02_easy,2,0.5,Ours (VIO),measured,0.2056,0.06528,1.075
+EuRoC,MH_02_easy,2,0.5,"Ours (VIO), cameras not covered",measured,0.03711,0.04431,1.075
+EuRoC,MH_02_easy,0.5,0.7,Ours (VIO),measured,0.00865,0.007164,0.3515
+EuRoC,MH_02_easy,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.004633,0.01848,0.3515
+EuRoC,MH_02_easy,1,0.7,Ours (VIO),measured,0.01714,0.03342,0.8715
+EuRoC,MH_02_easy,1,0.7,"Ours (VIO), cameras not covered",measured,0.01283,0.02667,0.8715
+EuRoC,MH_02_easy,2,0.7,Ours (VIO),measured,0.08711,0.1062,1.908
+EuRoC,MH_02_easy,2,0.7,"Ours (VIO), cameras not covered",measured,0.02689,0.08636,1.908
+EuRoC,MH_03_medium,0.5,0.3,Ours (VIO),measured,0.01746,0.05403,0.7927
+EuRoC,MH_03_medium,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.01574,0.05744,0.7927
+EuRoC,MH_03_medium,1,0.3,Ours (VIO),measured,0.03841,0.06983,1.39
+EuRoC,MH_03_medium,1,0.3,"Ours (VIO), cameras not covered",measured,0.03667,0.05728,1.39
+EuRoC,MH_03_medium,2,0.3,Ours (VIO),measured,0.1562,0.08643,2.013
+EuRoC,MH_03_medium,2,0.3,"Ours (VIO), cameras not covered",measured,0.06046,0.04212,2.013
+EuRoC,MH_03_medium,0.5,0.5,Ours (VIO),measured,0.07376,0.08647,1.196
+EuRoC,MH_03_medium,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.04588,0.07584,1.196
+EuRoC,MH_03_medium,1,0.5,Ours (VIO),measured,0.09033,0.06934,2.548
+EuRoC,MH_03_medium,1,0.5,"Ours (VIO), cameras not covered",measured,0.05314,0.07962,2.548
+EuRoC,MH_03_medium,2,0.5,Ours (VIO),measured,0.2272,0.0705,4.936
+EuRoC,MH_03_medium,2,0.5,"Ours (VIO), cameras not covered",measured,0.08622,0.06837,4.936
+EuRoC,MH_03_medium,0.5,0.7,Ours (VIO),measured,0.02138,0.00806,0.09711
+EuRoC,MH_03_medium,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.008339,0.01505,0.09711
+EuRoC,MH_03_medium,1,0.7,Ours (VIO),measured,0.04602,0.03315,0.219
+EuRoC,MH_03_medium,1,0.7,"Ours (VIO), cameras not covered",measured,0.01816,0.01766,0.219
+EuRoC,MH_03_medium,2,0.7,Ours (VIO),measured,0.08716,0.06848,0.5849
+EuRoC,MH_03_medium,2,0.7,"Ours (VIO), cameras not covered",measured,0.01843,0.0097,0.5849
+EuRoC,MH_04_difficult,0.5,0.3,Ours (VIO),measured,0.007415,0.04631,0.4974
+EuRoC,MH_04_difficult,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.01169,0.04436,0.4974
+EuRoC,MH_04_difficult,1,0.3,Ours (VIO),measured,0.01861,0.07025,1.106
+EuRoC,MH_04_difficult,1,0.3,"Ours (VIO), cameras not covered",measured,0.02675,0.05213,1.106
+EuRoC,MH_04_difficult,2,0.3,Ours (VIO),measured,0.1055,0.08931,2.146
+EuRoC,MH_04_difficult,2,0.3,"Ours (VIO), cameras not covered",measured,0.05235,0.07329,2.146
+EuRoC,MH_04_difficult,0.5,0.5,Ours (VIO),measured,0.02462,0.02535,0.2014
+EuRoC,MH_04_difficult,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.01343,0.01857,0.2014
+EuRoC,MH_04_difficult,1,0.5,Ours (VIO),measured,0.05369,0.02484,0.5127
+EuRoC,MH_04_difficult,1,0.5,"Ours (VIO), cameras not covered",measured,0.01928,0.02136,0.5127
+EuRoC,MH_04_difficult,2,0.5,Ours (VIO),measured,0.1188,0.04435,1.321
+EuRoC,MH_04_difficult,2,0.5,"Ours (VIO), cameras not covered",measured,0.02173,0.03643,1.321
+EuRoC,MH_04_difficult,0.5,0.7,Ours (VIO),measured,0.02485,0.02989,0.2667
+EuRoC,MH_04_difficult,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.01795,0.04086,0.2667
+EuRoC,MH_04_difficult,1,0.7,Ours (VIO),measured,0.06405,0.02358,0.678
+EuRoC,MH_04_difficult,1,0.7,"Ours (VIO), cameras not covered",measured,0.03311,0.05497,0.678
+EuRoC,MH_04_difficult,2,0.7,Ours (VIO),measured,0.1444,0.104,2.313
+EuRoC,MH_04_difficult,2,0.7,"Ours (VIO), cameras not covered",measured,0.05497,0.08176,2.313
+EuRoC,MH_05_difficult,0.5,0.3,Ours (VIO),measured,0.03348,0.04512,0.447
+EuRoC,MH_05_difficult,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.009832,0.04567,0.447
+EuRoC,MH_05_difficult,1,0.3,Ours (VIO),measured,0.09549,0.04951,0.9615
+EuRoC,MH_05_difficult,1,0.3,"Ours (VIO), cameras not covered",measured,0.03507,0.04365,0.9615
+EuRoC,MH_05_difficult,2,0.3,Ours (VIO),measured,0.3088,0.0975,2.025
+EuRoC,MH_05_difficult,2,0.3,"Ours (VIO), cameras not covered",measured,0.04626,0.05181,2.025
+EuRoC,MH_05_difficult,0.5,0.5,Ours (VIO),measured,0.01029,0.02838,0.5356
+EuRoC,MH_05_difficult,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.008215,0.01626,0.5356
+EuRoC,MH_05_difficult,1,0.5,Ours (VIO),measured,0.02402,0.06134,1.208
+EuRoC,MH_05_difficult,1,0.5,"Ours (VIO), cameras not covered",measured,0.01358,0.04294,1.208
+EuRoC,MH_05_difficult,2,0.5,Ours (VIO),measured,0.03572,0.03655,2.729
+EuRoC,MH_05_difficult,2,0.5,"Ours (VIO), cameras not covered",measured,0.04294,0.04223,2.729
+EuRoC,MH_05_difficult,0.5,0.7,Ours (VIO),measured,0.02955,0.09114,0.9959
+EuRoC,MH_05_difficult,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.02654,0.08333,0.9959
+EuRoC,MH_05_difficult,1,0.7,Ours (VIO),measured,0.06131,0.06367,2.313
+EuRoC,MH_05_difficult,1,0.7,"Ours (VIO), cameras not covered",measured,0.05869,0.04926,2.313
+EuRoC,MH_05_difficult,2,0.7,Ours (VIO),measured,0.1064,0.1108,5.159
+EuRoC,MH_05_difficult,2,0.7,"Ours (VIO), cameras not covered",measured,0.08987,0.1057,5.159
+EuRoC,V1_01_easy,0.5,0.3,Ours (VIO),measured,0.02303,0.03778,0.1618
+EuRoC,V1_01_easy,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.03309,0.04431,0.1618
+EuRoC,V1_01_easy,1,0.3,Ours (VIO),measured,0.03584,0.03998,0.2689
+EuRoC,V1_01_easy,1,0.3,"Ours (VIO), cameras not covered",measured,0.04302,0.04287,0.2689
+EuRoC,V1_01_easy,2,0.3,Ours (VIO),measured,0.07035,0.07917,0.5266
+EuRoC,V1_01_easy,2,0.3,"Ours (VIO), cameras not covered",measured,0.04505,0.07826,0.5266
+EuRoC,V1_01_easy,0.5,0.5,Ours (VIO),measured,0.04394,0.1044,0.3465
+EuRoC,V1_01_easy,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.04363,0.1035,0.3465
+EuRoC,V1_01_easy,1,0.5,Ours (VIO),measured,0.07624,0.1237,0.6661
+EuRoC,V1_01_easy,1,0.5,"Ours (VIO), cameras not covered",measured,0.08317,0.1255,0.6661
+EuRoC,V1_01_easy,2,0.5,Ours (VIO),measured,0.1155,0.1349,1.21
+EuRoC,V1_01_easy,2,0.5,"Ours (VIO), cameras not covered",measured,0.1255,0.1382,1.21
+EuRoC,V1_01_easy,0.5,0.7,Ours (VIO),measured,0.0211,0.07054,0.215
+EuRoC,V1_01_easy,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.02045,0.06576,0.215
+EuRoC,V1_01_easy,1,0.7,Ours (VIO),measured,0.04465,0.08264,0.4746
+EuRoC,V1_01_easy,1,0.7,"Ours (VIO), cameras not covered",measured,0.04622,0.0837,0.4746
+EuRoC,V1_01_easy,2,0.7,Ours (VIO),measured,0.124,0.07925,0.9729
+EuRoC,V1_01_easy,2,0.7,"Ours (VIO), cameras not covered",measured,0.0837,0.09524,0.9729
+EuRoC,V1_02_medium,0.5,0.3,Ours (VIO),measured,0.00718,0.04479,0.3544
+EuRoC,V1_02_medium,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.01457,0.04794,0.3544
+EuRoC,V1_02_medium,1,0.3,Ours (VIO),measured,0.03368,0.04556,0.8488
+EuRoC,V1_02_medium,1,0.3,"Ours (VIO), cameras not covered",measured,0.04068,0.04777,0.8488
+EuRoC,V1_02_medium,2,0.3,Ours (VIO),measured,0.1205,0.0767,2.256
+EuRoC,V1_02_medium,2,0.3,"Ours (VIO), cameras not covered",measured,0.05643,0.05978,2.256
+EuRoC,V1_02_medium,0.5,0.5,Ours (VIO),measured,0.0266,0.01149,0.3351
+EuRoC,V1_02_medium,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.01785,0.01193,0.3351
+EuRoC,V1_02_medium,1,0.5,Ours (VIO),measured,0.06954,0.02891,0.7822
+EuRoC,V1_02_medium,1,0.5,"Ours (VIO), cameras not covered",measured,0.01969,0.01075,0.7822
+EuRoC,V1_02_medium,2,0.5,Ours (VIO),measured,0.1907,0.05146,1.75
+EuRoC,V1_02_medium,2,0.5,"Ours (VIO), cameras not covered",measured,0.01969,0.03151,1.75
+EuRoC,V1_02_medium,0.5,0.7,Ours (VIO),measured,0.01575,0.05084,0.2729
+EuRoC,V1_02_medium,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.01136,0.04807,0.2729
+EuRoC,V1_02_medium,1,0.7,Ours (VIO),measured,0.04508,0.07376,0.8842
+EuRoC,V1_02_medium,1,0.7,"Ours (VIO), cameras not covered",measured,0.02167,0.06365,0.8842
+EuRoC,V1_02_medium,2,0.7,Ours (VIO),measured,0.1173,0.04387,2.369
+EuRoC,V1_02_medium,2,0.7,"Ours (VIO), cameras not covered",measured,0.06365,0.04546,2.369
+EuRoC,V1_03_difficult,0.5,0.3,Ours (VIO),measured,0.006606,0.03079,0.1969
+EuRoC,V1_03_difficult,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.009286,0.02726,0.1969
+EuRoC,V1_03_difficult,1,0.3,Ours (VIO),measured,0.01493,0.04039,0.476
+EuRoC,V1_03_difficult,1,0.3,"Ours (VIO), cameras not covered",measured,0.01782,0.02969,0.476
+EuRoC,V1_03_difficult,2,0.3,Ours (VIO),measured,0.08403,0.05758,1.102
+EuRoC,V1_03_difficult,2,0.3,"Ours (VIO), cameras not covered",measured,0.02969,0.03904,1.102
+EuRoC,V1_03_difficult,0.5,0.5,Ours (VIO),measured,0.02415,0.02932,0.5709
+EuRoC,V1_03_difficult,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.02383,0.0315,0.5709
+EuRoC,V1_03_difficult,1,0.5,Ours (VIO),measured,0.05593,0.02488,1.179
+EuRoC,V1_03_difficult,1,0.5,"Ours (VIO), cameras not covered",measured,0.04609,0.008688,1.179
+EuRoC,V1_03_difficult,2,0.5,Ours (VIO),measured,0.05965,0.04433,2.563
+EuRoC,V1_03_difficult,2,0.5,"Ours (VIO), cameras not covered",measured,0.04761,0.02375,2.563
+EuRoC,V1_03_difficult,0.5,0.7,Ours (VIO),measured,0.01747,0.02062,0.3768
+EuRoC,V1_03_difficult,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.02274,0.01473,0.3768
+EuRoC,V1_03_difficult,1,0.7,Ours (VIO),measured,0.03805,0.04214,0.785
+EuRoC,V1_03_difficult,1,0.7,"Ours (VIO), cameras not covered",measured,0.02284,0.03146,0.7851
+EuRoC,V1_03_difficult,2,0.7,Ours (VIO),measured,0.09902,0.0815,2.212
+EuRoC,V1_03_difficult,2,0.7,"Ours (VIO), cameras not covered",measured,0.03146,0.03146,2.212
+EuRoC,V2_01_easy,0.5,0.3,Ours (VIO),measured,0.008983,0.01686,0.1434
+EuRoC,V2_01_easy,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.004501,0.02372,0.1434
+EuRoC,V2_01_easy,1,0.3,Ours (VIO),measured,0.01533,0.04036,0.2835
+EuRoC,V2_01_easy,1,0.3,"Ours (VIO), cameras not covered",measured,0.007663,0.02526,0.2835
+EuRoC,V2_01_easy,2,0.3,Ours (VIO),measured,0.2067,0.264,0.5984
+EuRoC,V2_01_easy,2,0.3,"Ours (VIO), cameras not covered",measured,0.02526,0.02891,0.5983
+EuRoC,V2_01_easy,0.5,0.5,Ours (VIO),measured,0.02192,0.01977,0.1438
+EuRoC,V2_01_easy,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.002366,0.01027,0.1438
+EuRoC,V2_01_easy,1,0.5,Ours (VIO),measured,0.05151,0.05925,0.279
+EuRoC,V2_01_easy,1,0.5,"Ours (VIO), cameras not covered",measured,0.004379,0.005783,0.279
+EuRoC,V2_01_easy,2,0.5,Ours (VIO),measured,0.1176,0.0614,0.4658
+EuRoC,V2_01_easy,2,0.5,"Ours (VIO), cameras not covered",measured,0.01108,0.005749,0.4658
+EuRoC,V2_01_easy,0.5,0.7,Ours (VIO),measured,0.006237,0.01604,0.1219
+EuRoC,V2_01_easy,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.00368,0.008886,0.1219
+EuRoC,V2_01_easy,1,0.7,Ours (VIO),measured,0.0416,0.02344,0.2302
+EuRoC,V2_01_easy,1,0.7,"Ours (VIO), cameras not covered",measured,0.005453,0.01213,0.2302
+EuRoC,V2_01_easy,2,0.7,Ours (VIO),measured,0.1626,0.08009,0.6118
+EuRoC,V2_01_easy,2,0.7,"Ours (VIO), cameras not covered",measured,0.01213,0.01922,0.6118
+EuRoC,V2_02_medium,0.5,0.3,Ours (VIO),measured,0.01265,0.009792,0.2581
+EuRoC,V2_02_medium,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.004657,0.008518,0.2581
+EuRoC,V2_02_medium,1,0.3,Ours (VIO),measured,0.0309,0.009871,0.5634
+EuRoC,V2_02_medium,1,0.3,"Ours (VIO), cameras not covered",measured,0.00813,0.01549,0.5634
+EuRoC,V2_02_medium,2,0.3,Ours (VIO),measured,0.09073,0.03338,1.726
+EuRoC,V2_02_medium,2,0.3,"Ours (VIO), cameras not covered",measured,0.01644,0.01964,1.726
+EuRoC,V2_02_medium,0.5,0.5,Ours (VIO),measured,0.007477,0.02026,0.1824
+EuRoC,V2_02_medium,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.006812,0.01788,0.1824
+EuRoC,V2_02_medium,1,0.5,Ours (VIO),measured,0.02732,0.02217,0.3301
+EuRoC,V2_02_medium,1,0.5,"Ours (VIO), cameras not covered",measured,0.01783,0.0214,0.3301
+EuRoC,V2_02_medium,2,0.5,Ours (VIO),measured,0.1035,0.04382,0.5513
+EuRoC,V2_02_medium,2,0.5,"Ours (VIO), cameras not covered",measured,0.02676,0.02824,0.5513
+EuRoC,V2_02_medium,0.5,0.7,Ours (VIO),measured,0.009507,0.03147,0.2401
+EuRoC,V2_02_medium,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.01412,0.03165,0.2401
+EuRoC,V2_02_medium,1,0.7,Ours (VIO),measured,0.03588,0.01769,0.4469
+EuRoC,V2_02_medium,1,0.7,"Ours (VIO), cameras not covered",measured,0.02861,0.0341,0.4469
+EuRoC,V2_02_medium,2,0.7,Ours (VIO),measured,0.1172,0.02898,0.8908
+EuRoC,V2_02_medium,2,0.7,"Ours (VIO), cameras not covered",measured,0.03452,0.02543,0.8908
+EuRoC,V2_03_difficult,0.5,0.3,Ours (VIO),measured,0.03239,0.03656,0.3529
+EuRoC,V2_03_difficult,0.5,0.3,"Ours (VIO), cameras not covered",measured,0.0165,0.01831,0.3529
+EuRoC,V2_03_difficult,1,0.3,Ours (VIO),measured,0.07988,0.2067,0.8607
+EuRoC,V2_03_difficult,1,0.3,"Ours (VIO), cameras not covered",measured,0.0165,0.03196,0.8607
+EuRoC,V2_03_difficult,2,0.3,Ours (VIO),measured,0.2067,0.3683,2.173
+EuRoC,V2_03_difficult,2,0.3,"Ours (VIO), cameras not covered",measured,0.03196,0.06317,2.173
+EuRoC,V2_03_difficult,0.5,0.5,Ours (VIO),measured,0.01899,0.02099,0.4448
+EuRoC,V2_03_difficult,0.5,0.5,"Ours (VIO), cameras not covered",measured,0.01549,0.01775,0.4448
+EuRoC,V2_03_difficult,1,0.5,Ours (VIO),measured,0.05797,0.042,1.075
+EuRoC,V2_03_difficult,1,0.5,"Ours (VIO), cameras not covered",measured,0.03273,0.02027,1.075
+EuRoC,V2_03_difficult,2,0.5,Ours (VIO),measured,0.1263,0.1113,2.542
+EuRoC,V2_03_difficult,2,0.5,"Ours (VIO), cameras not covered",measured,0.03273,0.06083,2.542
+EuRoC,V2_03_difficult,0.5,0.7,Ours (VIO),measured,0.02483,0.02112,0.4339
+EuRoC,V2_03_difficult,0.5,0.7,"Ours (VIO), cameras not covered",measured,0.01457,0.03008,0.4339
+EuRoC,V2_03_difficult,1,0.7,Ours (VIO),measured,0.05367,0.0181,0.8927
+EuRoC,V2_03_difficult,1,0.7,"Ours (VIO), cameras not covered",measured,0.024,0.03232,0.8927
+EuRoC,V2_03_difficult,2,0.7,Ours (VIO),measured,0.1161,0.0271,1.57
+EuRoC,V2_03_difficult,2,0.7,"Ours (VIO), cameras not covered",measured,0.03714,0.03778,1.57

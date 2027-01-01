@@ -14,6 +14,8 @@ Status of the stereo VO/VIO core. Most results come from synthetic data (a rende
 | 8. Mode c | ✅ | `vio/fusion/VisionMeasurement.h` |
 | 9. RK3588S optimization | ⏸ deferred until there's a baseline to optimize against | |
 
+> This page is a record of the work on VIO. Each result is from the build of its day, whose commit was mostly not recorded, and was not measured again. Current results, with the commit they were measured with: [BENCHMARKS.md](../devTools/bench/BENCHMARKS.md).
+
 ## Live-data audit and filter fixes (2026-12-25)
 
 The method, evidence and rejected ideas are in [docs/vio-methods.pdf](docs/vio-methods.pdf). In short:

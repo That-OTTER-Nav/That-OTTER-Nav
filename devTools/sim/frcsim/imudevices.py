@@ -27,6 +27,9 @@ from pathlib import Path
 
 import numpy as np
 import yaml
+from scipy.interpolate import make_interp_spline
+from scipy.ndimage import gaussian_filter1d
+from scipy.signal import butter, sosfiltfilt
 
 from . import disturbances as dist
 from . import scenario as sc
@@ -46,6 +49,11 @@ LIBRARY_NAMES = {"navx_mxp": "navx-mxp", "navx2_mxp": "navx2-mxp"}
 MAX_REBUILD_ERROR_M = 1e-6
 VIBRATION_LIMIT = 5.0  # x the designed RMS at the current speed
 VIBRATION_FLOOR = 0.2  # of the level at 3 m/s, so a slow robot's own vibration is never clipped
+# How hard the accelerometer shakes, as a share of the designed level at 3 m/s, and the speed (m/s) over
+# which it builds up. The renders' motion has it grow with speed. In the logs of two swerve teams it does not:
+# it is the same from 0.5 to 5 m/s (README, *IMU characterization*). Drivetrains not named here keep the
+# renders' level: no log of a tank drive has an accelerometer.
+VIBRATION_LEVEL = {"swerve": (0.55, 0.3)}
 
 
 class BoundedVibration:
@@ -54,7 +62,11 @@ class BoundedVibration:
     The tones' displacement follows speed through an envelope that is not smooth where the robot
     starts, stops or a match trace begins: the chassis moves by about a millimeter within 1-2 ms.
     The cameras can't see it, but as acceleration it is hundreds of g. Changing the generator would
-    change the frozen library's motion, so only what the IMU feels is bounded."""
+    change the frozen library's motion, so only what the IMU feels is bounded.
+
+    The accelerometer's shaking also gets the level of real robots (VIBRATION_LEVEL). What that adds is
+    the acceleration of a motion of about a millimeter, so it adds up to no speed. The turning stays as
+    rendered, as the images show it."""
 
     def __init__(self, inner, preset, scale, speed_fn, yaw_rate_fn):
         spec = dist.VIBRATION_PRESETS[preset] if isinstance(preset, str) else preset
@@ -66,6 +78,19 @@ class BoundedVibration:
                      for c in ("roll", "pitch", "yaw")}
         self.scrub = spec.get("scrub_gain", 0.0)
         self.inner, self.speed, self.yaw_rate = inner, speed_fn, yaw_rate_fn
+        level = VIBRATION_LEVEL.get(preset) if isinstance(preset, str) else None
+        self.added = self._added(*level) if level else None
+
+    def _added(self, top, rise, rate_hz=500.0, below_hz=25.0):
+        """Spline of the motion [m] between the rendered shaking and the one a real robot feels."""
+        t = np.arange(self.inner.t0, self.inner.t_end, 1 / rate_hz)
+        v = self.speed(t)
+        ratio = top * -np.expm1(-v / rise) / np.clip(v / dist._REF_SPEED, 1e-3, 2.0)
+        ratio = np.minimum(ratio, 3.0)  # or a robot about to start shakes too much
+        pos = (gaussian_filter1d(ratio, 0.05 * rate_hz) - 1)[:, None] * self.inner.eval(t).dpos
+        # Without the artifact above, which is far faster than the measured band of 4 to 22 Hz
+        sos = butter(4, below_hz, fs=rate_hz, output="sos")
+        return make_interp_spline(t, sosfiltfilt(sos, pos, axis=0), k=5)
 
     def eval(self, t):
         st = self.inner.eval(t)
@@ -74,6 +99,8 @@ class BoundedVibration:
         for i, c in enumerate(("x", "y", "z")):
             lim = VIBRATION_LIMIT * self.rms[c] * env
             st.dacc[:, i] = np.clip(st.dacc[:, i], -lim, lim)
+        if self.added:
+            st.dacc += self.added(np.clip(t, self.inner.t0, self.inner.t_end), 2)
         for i, c in enumerate(("roll", "pitch", "yaw")):
             lim = VIBRATION_LIMIT * self.rms[c] * env
             st.deul_d2[:, i] = np.clip(st.deul_d2[:, i], -lim, lim)

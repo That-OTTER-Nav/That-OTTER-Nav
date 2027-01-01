@@ -71,7 +71,8 @@ def test_a_speed_jump_is_felt_in_full():
     assert j.eval(t).dacc[:, 0].sum() * 1e-4 == pytest.approx(1.2, rel=1e-3)
 
 
-def test_vibration_is_bounded_only_where_it_leaves_its_design():
+def test_vibration_is_bounded_only_where_it_leaves_its_design(monkeypatch):
+    monkeypatch.setattr(imudevices, "VIBRATION_LEVEL", {})  # as rendered
     rng = np.random.default_rng(0)
     speed = lambda t: np.where(np.asarray(t) < 1.0, 0.0, 3.0)  # starts instantly
     still = lambda t: np.zeros(len(t))
@@ -81,3 +82,21 @@ def test_vibration_is_bounded_only_where_it_leaves_its_design():
     steady = t > 1.5
     assert np.abs(b.eval(t).dacc).max() <= 5 * max(b.rms.values()) + 1e-9
     np.testing.assert_allclose(b.eval(t).dacc[steady], v.eval(t).dacc[steady])
+
+
+def test_the_accelerometer_shakes_as_hard_at_any_speed():
+    def shaking(speed, preset):
+        t = np.arange(0.0, 20.0, 1 / 1000)
+        v, still = (lambda t: np.full(len(t), speed)), (lambda t: np.zeros(len(t)))
+        inner = dist.Vibration(preset, 1.0, 0.0, 20.0, v, still, np.random.default_rng(1))
+        st = imudevices.BoundedVibration(inner, preset, 1.0, v, still).eval(t)
+        assert np.abs(np.cumsum(st.dacc[:, :2], 0) / 1000).max() < 0.25  # adds up to no speed
+        return st.dacc[:, :2].std(), st.deul_d2.std(), inner.eval(t).deul_d2.std()
+
+    slow, fast = shaking(1.0, "swerve"), shaking(4.0, "swerve")
+    # As rendered it is four times as hard at 4 m/s. Near 22 Hz some of that is left, see _added
+    assert fast[0] == pytest.approx(slow[0], rel=0.25)
+    assert slow[0] == pytest.approx(0.55 * 4.0, rel=0.25)
+    # What the images show too is left alone
+    assert slow[1] == pytest.approx(slow[2], rel=0.01) and fast[1] == pytest.approx(fast[2], rel=0.01)
+    assert shaking(0.0, "swerve")[0] < 1e-6

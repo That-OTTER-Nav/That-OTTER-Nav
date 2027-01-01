@@ -204,6 +204,11 @@ def test_scoring(tmp_path):
     assert simlib.score_file(tmp_path / "none.txt", gt, t, False, (0, 10))["coverage"] == 0
 
 
+def test_vio_is_told_the_start_of_the_others(monkeypatch):
+    monkeypatch.setattr(simlib, "start_heading_error", lambda src: np.radians(-1.5))
+    assert simlib.told_start("match") == ["--placed-start", "0,-1.500000"]
+
+
 def test_tag_systems_are_scored_from_the_first_fix(tmp_path):
     w = (1.0, 9.0)
     assert simlib.first_fix(tmp_path, "pigeon2", w) == 1.0  # not run

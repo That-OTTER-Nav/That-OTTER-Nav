@@ -2,7 +2,8 @@
 
     python -m pvbench.skid extract CACHE                      # module data of team 3467's 2026 matches
     python -m pvbench.skid logs CACHE                         # odometry with and without it, against tags
-    python -m pvbench.skid fuse CACHE LIBRARY RESULTS [--mild]  # with tags and VIO, simulated drives
+    python -m pvbench.skid fuse CACHE LIBRARY RESULTS [--mild] [--csv FILE]  # with tags and VIO, simulated drives
+    python -m pvbench.skid split CACHE LIBRARY RESULTS        # the same drives by time without a tag, and by path
 
 Two methods. Both take the turning out of each module's motion; what is left must be the same for all.
 
@@ -28,6 +29,7 @@ import json
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -303,7 +305,7 @@ def _drive(src, slip, results, draws):
     if got[0] is None:
         return None
     drift = [tuple(np.concatenate([g[1][i][k] for g in got]) for k in (0, 1)) for i in range(len(got[0][1]))]
-    return {k: float(np.mean([g[0][k] for g in got])) for k in got[0][0]}, drift
+    return {k: float(np.mean([g[0][k] for g in got])) for k in got[0][0]}, drift, simlib.sim_name(src)
 
 
 _PIECES = None  # a worker's copy: too large to send with every drive
@@ -314,7 +316,8 @@ def _keep_pieces(*pieces):
     _PIECES = pieces
 
 
-def _draw(src, F, D, slip, results, seed):
+def _replay(src, F, D, slip, results, seed):
+    """What the estimator is given on a drive, and the truth; None without results."""
     name, results = simlib.sim_name(src), Path(results)
     done = results / "est" / name / "done.json"
     det = results / "tags" / f"{name}.npz"
@@ -350,6 +353,24 @@ def _draw(src, F, D, slip, results, seed):
             for s, f in sorted(w.free.items()) if f and (f[2] > 1 or f[3] <= tagfusion.SINGLE_TAG_MAX_M)]
     see = lambda scale=1, ok=lambda q: True: [(q, q + LATENCY_S, z, VIO_STD * scale) for q, z in zip(vt, vp) if ok(q - vt[0])]
     both = lambda v: sorted(v + tags, key=lambda q: q[1])
+    return SimpleNamespace(**{n: v for n, v in locals().items() if n in
+                              ("t", "moves", "chassis", "gt", "true", "vt", "vp", "k", "gyro", "start", "ways", "tags", "see", "both")},
+                           name=name, begin=w.lo)
+
+
+def _ahead(t, vt, vp):
+    """Field positions at T from VIO alone: its last pose that has arrived, and that moved on in a straight line."""
+    j = np.clip(np.searchsorted(vt + LATENCY_S, t, side="right") - 1, 3, len(vt) - 1)
+    speed = (vp[j, :2] - vp[j - 3, :2]) / (vt[j] - vt[j - 3])[:, None]
+    return vp[j, :2], vp[j, :2] + speed * (t - vt[j])[:, None]
+
+
+def _draw(src, F, D, slip, results, seed):
+    r = _replay(src, F, D, slip, results, seed)
+    if r is None:
+        return None
+    t, true, vt, vp, k, gyro, start, ways, tags, see, both = (
+        getattr(r, n) for n in ("t", "true", "vt", "vp", "k", "gyro", "start", "ways", "tags", "see", "both"))
     cases = {"Wheels, no vision": [], "Wheels + tags": tags, "Wheels + VIO": see(), "Wheels + VIO, deviations x 3": see(3),
              "Wheels + tags + VIO": both(see()), "Wheels + VIO that is out for 2 s of every 5": see(1, lambda q: q < 1 or (q - 1) % 5 >= 2),
              "Wheels + tags + VIO that stops after 3 s": both(see(1, lambda q: q < 3))}
@@ -360,10 +381,12 @@ def _draw(src, F, D, slip, results, seed):
             out[c, arm] = rmse(estimate(t, m[:, None], gyro, start, v))
             if v and doubt is not None:
                 out[c, arm + "+trust"] = rmse(estimate(t, m[:, None], gyro, start, v, doubt))
-    j = np.clip(np.searchsorted(vt + LATENCY_S, t, side="right") - 1, 3, len(vt) - 1)
-    speed = (vp[j, :2] - vp[j - 3, :2]) / (vt[j] - vt[j - 3])[:, None]
-    out["VIO alone, as it arrives", "plain"] = rmse(vp[j])
-    out["VIO alone, moved on by its speed", "plain"] = rmse(vp[j, :2] + speed * (t - vt[j])[:, None])
+    held, moved = _ahead(t, vt, vp)
+    out["VIO alone, as it arrives", "plain"] = rmse(held)
+    out["VIO alone, moved on by its speed", "plain"] = rmse(moved)
+    # As BENCHMARKS.md scores VIO: each pose against where the robot was when the images were taken
+    q = (vt >= t[k][0]) & (vt <= t[-1])
+    out["VIO alone, at the time of its images", "plain"] = float(np.sqrt(np.mean(np.sum((vp[q, :2] - r.chassis(r.gt.interp(vt[q]))[:, :2]) ** 2, 1))))
     n, drift = int(WINDOW_S / DT), []
     for m, _ in ways.values():
         a, b = (q[n:] - q[:-n] for q in (_path(np.unwrap(true[:, 2]), m), true[:, :2]))
@@ -373,7 +396,60 @@ def _draw(src, F, D, slip, results, seed):
     return out, drift
 
 
-def fuse(cache, library, results, slip, draws, jobs):
+# Loops by time since a usable tag, and by how the robot moves: SPEED m/s, ALONG and ACROSS the path in m/s^2
+GAPS = {"under 0.1 s": (0, 0.1), "0.1 to 1 s": (0.1, 1), "1 to 2 s": (1, 2), "2 s or more": (2, np.inf)}
+PATHS = {"all": lambda m: m.speed >= 0,
+         "steady, straight": lambda m: (m.speed > 1) & (m.across < 0.5) & (m.along < 1),
+         "straight, speeding up or braking": lambda m: (m.speed > 1) & (m.across < 0.5) & (m.along >= 3),
+         "curve": lambda m: (m.speed > 1) & (m.across >= 2) & (m.across < 4),
+         "tight curve": lambda m: (m.speed > 1) & (m.across >= 4)}
+
+
+def _split(src, slip, results, draws):
+    """{(kind of loop, estimator): mean RMSE over the draws}, and the share of the time per kind."""
+    err, share = {}, {}
+    for seed in range(draws):
+        r = _replay(src, *_PIECES, slip, results, seed)
+        if r is None:
+            return None
+        run = lambda arm, v: estimate(r.t, r.ways[arm][0][:, None], r.gyro, r.start, v, r.ways[arm][1])
+        held, moved = _ahead(r.t, r.vt, r.vp)
+        est = {"tags, plain": run("plain", r.tags), "tags, friction+trust": run("friction", r.tags), "VIO, plain": run("plain", r.see()),
+               "VIO, friction+trust": run("friction", r.see()), "VIO alone, as it arrives": held, "VIO alone, moved on": moved}
+        n = 5  # loops each way for the derivatives
+        v, a = np.zeros((2, len(r.t), 2))
+        v[n:-n] = (r.true[2 * n :, :2] - r.true[: -2 * n, :2]) / (2 * n * DT)
+        a[n:-n] = (v[2 * n :] - v[: -2 * n]) / (2 * n * DT)
+        speed = np.linalg.norm(v, axis=1)
+        at = np.array([r.begin] + [q[0] for q in r.tags])
+        m = SimpleNamespace(speed=speed, along=np.abs((v * a).sum(1)) / np.maximum(speed, 0.1),
+                            across=np.abs(v[:, 0] * a[:, 1] - v[:, 1] * a[:, 0]) / np.maximum(speed, 0.1),
+                            since=r.t - at[np.maximum(np.searchsorted(at, r.t, side="right") - 1, 0)])
+        kinds = {**{g: (m.since >= lo) & (m.since < hi) for g, (lo, hi) in GAPS.items()}, **{p: f(m) for p, f in PATHS.items()}}
+        for kind, on in kinds.items():
+            share[kind] = float(on[r.k].mean())
+            if on[r.k].sum() >= 10:
+                for e, p in est.items():
+                    err.setdefault((kind, e), []).append(np.sqrt(np.mean(np.sum((p[:, :2] - r.true[:, :2])[on & r.k] ** 2, 1))))
+    return {k: float(np.mean(x)) for k, x in err.items()}, share
+
+
+def split(cache, library, results, slip, draws, jobs):
+    drives = [d for d in simlib.simulations(library) if "tank" not in d.parent.name and (d / "field.json").exists()]
+    with ProcessPoolExecutor(jobs) as ex:
+        F, D = (np.concatenate(x) for x in zip(*ex.map(_pieces, sorted(Path(cache).glob("*.npz")))))
+    with ProcessPoolExecutor(jobs, initializer=_keep_pieces, initargs=(F, D)) as ex:
+        rs = [r for r in ex.map(partial(_split, slip=slip, results=results, draws=draws), drives) if r]
+    print(f"{len(rs)} swerve drives, mean of {draws} draws. RMSE, cm: median (90th percentile) of the drives with such moments")
+    for kind in rs[0][1]:
+        row = []
+        for e in dict.fromkeys(k[1] for r in rs for k in r[0]):
+            x = np.array([r[0][kind, e] for r in rs if (kind, e) in r[0]]) * 100
+            row.append(f"{e} {np.median(x):.1f} ({np.percentile(x, 90):.1f})")
+        print(f"  {kind:33s} {len(x):3d} drives, {100 * np.mean([r[1][kind] for r in rs]):3.0f} % of the time:", " | ".join(row))
+
+
+def fuse(cache, library, results, slip, draws, jobs, csv=None):
     drives = [d for d in simlib.simulations(library) if "tank" not in d.parent.name and (d / "field.json").exists()]
     with ProcessPoolExecutor(jobs) as ex:
         F, D = (np.concatenate(x) for x in zip(*ex.map(_pieces, sorted(Path(cache).glob("*.npz")))))
@@ -383,6 +459,8 @@ def fuse(cache, library, results, slip, draws, jobs):
     for i, n in enumerate(("plain", "orbit", "friction")):
         a, b = (np.concatenate([r[1][i][k] for r in rs]) for k in (0, 1))
         print(f"  {n:9s} {100 * np.median(np.abs(a - b) / np.abs(b)):.1f} % of the displacement; true / measured length {_length_ratio(a, b):.3f}")
+    if csv:
+        simlib.write_rows(csv, [{"sim": r[2], "estimator_gets": c, "odometry": arm, "rmse_m": x} for r in rs for (c, arm), x in r[0].items()])
     print("RMSE, cm: median (90th percentile), drives better than plain")
     for c in dict.fromkeys(k[0] for k in rs[0][0]):
         row = []
@@ -395,12 +473,13 @@ def fuse(cache, library, results, slip, draws, jobs):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("action", choices=("extract", "logs", "fuse"))
+    ap.add_argument("action", choices=("extract", "logs", "fuse", "split"))
     ap.add_argument("cache")
     ap.add_argument("library", nargs="?")
     ap.add_argument("results", nargs="?")
     ap.add_argument("--mild", action="store_true", help="a robot that slips less than 3467's")
     ap.add_argument("--draws", type=int, default=3, help="draws of the slip per drive")
+    ap.add_argument("--csv", help="fuse: write every drive's error here")
     ap.add_argument("--jobs", type=int, default=6)
     a = ap.parse_args(argv)
     if a.action == "extract":
@@ -414,8 +493,12 @@ def main(argv=None):
         logs(a.cache, a.jobs)
     else:
         if not a.results:
-            ap.error("fuse needs LIBRARY and RESULTS")
-        fuse(a.cache, a.library, a.results, SLIP["mild" if a.mild else "measured"], a.draws, a.jobs)
+            ap.error(f"{a.action} needs LIBRARY and RESULTS")
+        slip = SLIP["mild" if a.mild else "measured"]
+        if a.action == "split":
+            split(a.cache, a.library, a.results, slip, a.draws, a.jobs)
+        else:
+            fuse(a.cache, a.library, a.results, slip, a.draws, a.jobs, a.csv)
 
 
 if __name__ == "__main__":

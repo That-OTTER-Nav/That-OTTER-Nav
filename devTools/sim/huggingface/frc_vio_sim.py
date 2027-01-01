@@ -7,6 +7,8 @@
     for f in fvs.stream("spike_2024-v00", stop=100):
         f["cam0"], f["cam1"], f["gt_position"], f["imu_gyro"]   # images are numpy arrays
 
+Simulations with a second stereo pair that faces backwards (list_sims(videos=4)) also have "cam2" and "cam3".
+
 `stream` decodes the videos over HTTP range requests: nothing is written to disk. `download` fetches
 one simulation's folder, and `unpack` turns its videos into the PNG files EuRoC tools expect.
 Command line: python frc_vio_sim.py {list,download,unpack} ...
@@ -95,9 +97,12 @@ def _image(frame):
     return frame.to_ndarray(format="rgb24")
 
 
-def stream(sim: str, start=0, stop=None, step=1, images=True, root=None):
+def stream(sim: str, start=0, stop=None, step=1, images=True, root=None, cameras=None):
     """Yield one dict per camera timestamp: the columns of frames.parquet plus "cam0" and "cam1"
-    (numpy images, None where that camera dropped the frame).
+    (numpy images, None where that camera has no frame), and "cam2" and "cam3" where there is a rear pair.
+
+    The rear pair is slower than the front one, so it is None at most timestamps. cameras=("cam0", "cam1")
+    fetches only those videos.
 
     With step > 1, only the yielded rows' IMU, heading and odometry samples are included: use
     step=1 for inertial work."""
@@ -106,7 +111,7 @@ def stream(sim: str, start=0, stop=None, step=1, images=True, root=None):
     videos = {}
     try:
         if images:
-            for cam in ("cam0", "cam1"):
+            for cam in cameras or [f"cam{i}" for i in range(4) if f"cam{i}_frame" in rows.column_names]:
                 videos[cam] = Video(_open(f"{d}/mav0/{cam}/data.mp4", root))
         for i in range(*slice(start, stop, step).indices(rows.num_rows)):
             row = rows.slice(i, 1).to_pylist()[0]
@@ -171,7 +176,7 @@ def main():
     if a.cmd == "list":
         for s in list_sims():
             print(f"{s['sim']:<42}{s['field_year'] or '-':>5} {s['drivetrain']:<7}{s['imu']:<14}"
-                  f"{s['duration_s']:6.1f} s {s['size_mb']:7.0f} MB")
+                  f"{s['duration_s']:6.1f} s {s['size_mb']:7.0f} MB  {s['videos']} videos")
     elif a.cmd == "download":
         d = download(a.sim, a.to)
         if a.unpack:
