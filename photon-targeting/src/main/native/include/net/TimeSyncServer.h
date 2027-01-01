@@ -35,14 +35,15 @@ namespace tsp {
 class TimeSyncServer {
   using SharedUdpPtr = std::shared_ptr<uv::Udp>;
 
-  EventLoopRunner m_loopRunner{};
-
   wpi::Logger m_logger;
   std::function<uint64_t()> m_timeProvider;
   SharedUdpPtr m_udp;
   int m_port;
 
   std::thread m_listener;
+
+  // Last, so that it's destroyed first: its thread uses the members above
+  EventLoopRunner m_loopRunner{};
 
  private:
   void UdpCallback(uv::Buffer& buf, size_t nbytes, const sockaddr& sender,
