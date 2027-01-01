@@ -74,7 +74,7 @@ VIO works out how the robot moves by watching the scene with two cameras, side b
 - As an option, the XFeat neural network runs on the RK3588's NPU to find lost features again.
 - You can record a match on the robot, and replay it on a computer with other settings.
 
-You need two global-shutter cameras with the same resolution that take their images at the same moment, a coprocessor of about the Orange Pi 5's speed, and preferably an IMU with raw gyro and accelerometer readings. [Setting Up VIO](docs/source/docs/vio/setup.md) has the details.
+You need two global-shutter cameras with the same resolution that take their images close together in time, a coprocessor of about the Orange Pi 5's speed, and preferably an IMU with raw gyro and accelerometer readings. [Setting Up VIO](docs/source/docs/vio/setup.md) has the details.
 
 ### How Accurate It Is
 
