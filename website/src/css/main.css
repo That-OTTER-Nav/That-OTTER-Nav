@@ -195,6 +195,13 @@ footer a:hover {
   color: var(--white);
 }
 
+/* Roboto has no heart. index.html loads this one from a font, for the same look on every device */
+.heart {
+  color: var(--yellow);
+  font-family: "Noto Sans Symbols 2", sans-serif;
+  font-variant-emoji: text;
+}
+
 /* In the water */
 
 .water {

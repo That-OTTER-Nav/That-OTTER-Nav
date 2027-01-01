@@ -58,7 +58,12 @@ const images = import.meta.env.BASE_URL + "images/";
           robot yet. We released it without robot testing to comply with R303,
           the rule on software written before the build season. The results
           below come from benchmark VIO dataset recordings and simulated
-          matches. <span class="nowrap">Built on PhotonVision 💛</span>
+          matches.
+          <span class="nowrap"
+            >Built upon PhotonVision
+            <span class="heart" role="img" aria-label="with love">♥</span
+            >.</span
+          >
         </p>
         <p class="status">
           <Wordmark /> is short for <b>O</b>ptical <b>T</b>racking and
