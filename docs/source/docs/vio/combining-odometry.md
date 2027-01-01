@@ -163,23 +163,25 @@ We also ran everything together in WPILib's estimator, on 67 simulated swerve dr
 
 | The estimator gets | Plain | With the compensator |
 |---|---:|---:|
-| Wheels only | 101 cm (173) | 57 cm (107) |
+| Wheels only | 99 cm (173) | 55 cm (106) |
 | Wheels and tags | 28 cm (66) | 19 cm (47) |
-| Wheels and VIO | 5.8 cm (12) | 4.4 cm (11) |
-| Wheels and VIO, which is out for 2 of every 5 seconds | 24 cm (43) | 16 cm (32) |
-| Wheels, tags, and VIO that stops after 3 seconds | 26 cm (63) | 16 cm (43) |
+| Wheels and VIO | 5.3 cm (10) | 3.9 cm (8) |
+| Wheels and VIO, which is out for 2 of every 5 seconds | 24 cm (41) | 17 cm (29) |
+| Wheels, tags, and VIO that stops after 3 seconds | 24 cm (62) | 16 cm (44) |
 
-- While VIO works, the wheels matter little. They carry the pose over VIO's delay, for which we assumed 50 ms. That is still worth having: used directly, VIO's pose was 11 cm behind the moving robot.
-- The compensator is for when VIO fails. If your robot slips only half as much, it gains nothing while VIO works, and about 2.5 cm of 15 cm when VIO drops out.
+- While VIO works, the wheels matter little. They carry the pose over VIO's delay, for which we assumed 50 ms. That is still worth having: used directly, VIO's pose was 10 cm off while the robot moved. Moving it on by VIO's own speed did as well without wheels: 3.1 cm (10).
+- The compensator is for when VIO fails. If your robot slips only half as much, it gains next to nothing while VIO works, and 2 to 3 cm of about 14 cm when VIO drops out.
 
 For two coprocessors, we ran 10 simulated swerve drives with a second pair of cameras facing backward. All used the compensator. Median error, with the worst 1 drive in 10 in parentheses:
 
 | | One coprocessor | Both, simply added | Both, as in the code above |
 |---|---:|---:|---:|
-| Both work | 4 to 5 cm (11 to 22) | 4.2 cm (14) | 4.1 cm (6) |
-| One stops after 3 seconds | 50 cm (66 to 73) | 4.7 cm (16) | 5.6 cm (13) |
-| Each is out for 2 of every 5 seconds, in turn | 14 to 18 cm (29 to 31) | 4.4 cm (22) | 5.1 cm (8) |
+| Both work | 4 cm (8 to 12) | 4.3 cm (7) | 4.1 cm (5) |
+| One stops after 3 seconds | 52 to 53 cm (66) | 4.8 cm (9) | 5.7 cm (11) |
+| Each is out for 2 of every 5 seconds, in turn | 13 to 18 cm (21 to 28) | 4.3 cm (10) | 5.0 cm (8) |
 
 If the second coprocessor's poses arrive 50 ms later than the first's, simply adding them can be worse than using one coprocessor alone. Ten drives are few, so take these numbers as a rough guide. [More about this test](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/TWOVIO.md)
+
+The simulated drives were measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31).
 
 No recording has both wheels and VIO, so the wheels here are a model: true motion with the slip from the real matches added. [The write-up](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/SKID.md) has the details.

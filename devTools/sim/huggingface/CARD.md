@@ -7,6 +7,9 @@ stereo odometry, SLAM and AprilTag localization: {{FRAMES}} stereo frame pairs, 
 Each run has synchronized stereo video, IMU, wheel odometry and exact ground truth, on the 2022–2026 fields, with
 other robots, collisions, vibration, motion blur and imperfect cameras.
 
+**{{FOUR}} of the simulations have four videos:** two stereo pairs on the same robot, one facing forward and one backward,
+with the same IMU, wheel odometry and ground truth. See [Four videos of one simulation](#four-videos-of-one-simulation).
+
 **You don't need {{GB}} GB of disk.** Every simulation stands alone: pick one by name and stream it, or
 download only that one.
 
@@ -40,6 +43,9 @@ for f in fvs.stream("teleop_2025_welded_reef-v03"):
     f["timestamp_ns"], f["gt_position"], f["gt_quaternion_wxyz"]
     f["imu_t_ns"], f["imu_gyro"], f["imu_accel"]   # samples since the previous frame
 ```
+
+Simulations with four videos also yield `f["cam2"]` and `f["cam3"]`, the rear pair. To leave those out, pass
+`cameras=("cam0", "cam1")`.
 
 `stream(sim, start=300, stop=400)` reads only that part of the videos: every frame is a keyframe, so seeking
 is exact and cheap. `images=False` skips the video. Lossless video is large (typically 0.3–2 MB per frame
@@ -80,6 +86,60 @@ camera mount, lighting, venue and the other robots, so **take those from the ind
 scenario's description**. `hard_match` runs have defenders driving into the robot every 2–5 s, on purpose much
 more often than in real matches.
 
+## IMU readings
+
+{{IMU_SIMS}} simulations have two sets of readings (`imus` in the index is the number of devices, 0 without):
+
+- **`imus/<device>/`: use these.** Each drive as eleven IMUs for FRC would have measured it, plus `ideal`, without errors. The
+  accelerometer of a swerve drive shakes as hard as in the logs of two real teams: about the same at any speed.
+- **`mav0/imu0/`** and the `imu_` and `heading_` columns of `frames.parquet`: the one IMU drawn for the simulation (`imu` in the
+  index), as first published. Its accelerometer shakes harder the faster a swerve drive goes, which real ones do not. The IMU biases in
+  the ground truth file belong to this set.
+
+Both have the same motion, clock and body frame, so the images, calibration and ground truth fit either one.
+
+| Device | Gyro and accelerometer | Fused yaw |
+|---|---|---|
+| `adis16448`, `adis16470`, `canandgyro`, `navx-mxp`, `navx2-mxp`, `navx3`, `pigeon1`, `pigeon2`, `pigeon3`, `systemcore` | yes | yes |
+| `adxrs450` | no | yes |
+| `ideal` | yes | yes |
+
+To read one, for example in `teleop_2025_welded_reef-v03`:
+
+```python
+import pandas as pd
+
+imu = pd.read_csv("hf://datasets/jnemecek/FRC-VIO-sim/sims/teleop_2025_welded_reef/v03/imus/pigeon2/data.csv")
+```
+
+## Four videos of one simulation
+
+These {{FOUR}} simulations carry a second stereo pair, {{REAR_FRAMES}} more frame pairs in all:
+{{FOUR_LIST}}. In the index they have `videos` = 4:
+
+```python
+four = [s for s in index if s["videos"] == 4]
+```
+
+| Video | Camera | Frames per second |
+|---|---|---|
+| `mav0/cam0/data.mp4` | front pair, left | 60 |
+| `mav0/cam1/data.mp4` | front pair, right | 60 |
+| `mav0/cam2/data.mp4` | rear pair, left (seen in the direction it looks) | 20 |
+| `mav0/cam3/data.mp4` | rear pair, right | 20 |
+
+- **It is one drive.** All four cameras sit on the same robot at the same time, on one clock. There is one IMU, one
+  wheel odometry and one ground truth for all of them.
+- **Position:** the rear pair is the front pair turned by 180° about the robot's center. `T_BS` in each camera's
+  `sensor.yaml` gives its place on the same body frame (the IMU).
+- **Same kinds of cameras:** `cam2` has the resolution, lens and color of `cam0`, and `cam3` those of `cam1`.
+- **Same moments:** the rear pair takes an image together with every third one of the front pair. In `frames.parquet`,
+  the `cam2_` and `cam3_` columns are null in the rows between.
+- **No dropped frames** in the rear pair, also where a front camera drops some.
+
+Use them for VIO with four cameras, or for two separate estimators on one robot, such as two coprocessors that look in
+opposite directions. Tools that read EuRoC data use `cam0` and `cam1` and ignore the others.
+
 ## Files
 
 ```
@@ -88,7 +148,8 @@ frc_vio_sim.py               reader: list, stream, download, unpack
 sims/<scenario>/<variation>/
   frames.parquet             one row per camera timestamp (below)
   mav0/                      EuRoC MAV / ASL layout
-    cam0/, cam1/             left and right camera
+    cam0/, cam1/             left and right camera of the front pair
+    cam2/, cam3/             left and right camera of the rear pair, only in simulations with four videos
       data.mp4               lossless, all-keyframe H.264; the k-th frame is the k-th row of data.csv
       data.csv               timestamp [ns], frame name
       sensor.yaml            intrinsics, distortion, T_BS (camera to body), resolution, rate
@@ -97,9 +158,12 @@ sims/<scenario>/<variation>/
     imu0/sensor.yaml         noise densities, random walks, rate
     odometry0/data.csv       wheel odometry: x, y, yaw, vx, vy, omega (robot frame velocities)
     state_groundtruth_estimate0/data.csv   200 Hz pose, velocity and IMU biases
+  imus/<device>/             the same three files as imu0, for each of 12 IMUs; heading.csv has the yaw only
   field.json                 AprilTag layout (WPILib AprilTagFieldLayout); absent without tags
   photonvision.json          cameras, lenses, tag size and family, seed
   sim/                       resolved scenario, what was drawn for this variation, camera poses, render manifest
+    rear/                    the same for the rear pair, whose images were rendered separately; there, and in its
+                             photonvision.json, cam0 and cam1 mean cam2 and cam3
 ```
 
 ### Columns of `frames.parquet`
@@ -110,6 +174,7 @@ sims/<scenario>/<variation>/
 | `cam0_frame`, `cam1_frame` | frame index in that camera's `data.mp4`; null where the camera dropped the frame |
 | `gt_position`, `gt_quaternion_wxyz`, `gt_velocity` | body (IMU) pose and velocity in the field frame, interpolated from the 200 Hz ground truth |
 | `cam0_position`, `cam0_quaternion_wxyz` (and `cam1_`) | exact camera pose, optical frame (z forward, x right, y down) |
+| `cam2_…`, `cam3_…` | the same for the rear pair, only in simulations with four videos; null in rows without a rear image |
 | `imu_t_ns`, `imu_gyro`, `imu_accel` | raw IMU samples after the previous row, up to this one |
 | `heading_t_ns`, `heading_yaw`, `heading_yaw_rate` | fused heading samples, likewise |
 | `odom_t_ns`, `odom_pose_xyyaw`, `odom_velocity` | wheel odometry samples, likewise |
@@ -147,6 +212,11 @@ vibration, collisions and wheel slip were partly measured from such logs and par
 
 ## Changes
 
+- **2027-01-01:** {{IMU_SIMS}} simulations got `imus/`, the readings of 12 IMUs each, with the accelerometer's shaking corrected for
+  swerve drives ([details](#imu-readings)). Everything they had before is unchanged. The index has the new column `imus`.
+- **2026-12-31:** {{FOUR}} simulations got a second stereo pair facing backwards (`cam2` and `cam3`), so they now have four
+  videos each. Everything they had before is unchanged, except for new columns in their `frames.parquet`. The index has the
+  new columns `videos`, `rear_paired_frames` and `rear_fps`; `size_mb` includes the new videos.
 - **2026-12-30:** in 27 simulations (all of `auto_2022_rapidreact_tank` and `auto_2023_chargedup_tank`, and
   `teleop_2023_hard_cable_tank-v00` to `-v02`) the robot's heading jumped by up to 10° in one step at a stop, which the
   gyro did not show. The robot now turns that angle in place during the 0.3 to 0.4 s stop, and the IMU, odometry, ground

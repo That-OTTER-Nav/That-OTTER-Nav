@@ -8,7 +8,7 @@
 
 For installing on non-supported devices {ref}`see here. <docs/advanced-installation/sw_install/index:Software Installation>`
 
-[Download the latest preconfigured image of photonvision for your coprocessor](https://github.com/That-OTTER-Nav/That-OTTER-Nav/releases/latest)
+[Download the latest That OTTER Nav image for your coprocessor](https://github.com/That-OTTER-Nav/That-OTTER-Nav/releases)
 
 | Coprocessor          | Image filename                                           | Jar                                   |
 | -------------------- | -------------------------------------------------------- | ------------------------------------- |

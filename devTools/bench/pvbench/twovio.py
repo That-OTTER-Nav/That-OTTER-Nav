@@ -122,7 +122,7 @@ def run_side(src, images, side, results, out, exe):
         ds = simlib.with_imu(work / "img", Path(results) / "imu" / name / drawn, work / "run", simlib.continuous_window(src))
         code = simlib.replay(exe, ds, est / f"{side}.txt",
                              ["--mode", "vio", "--imu-noise-scale", str(simlib.NOISE_SCALE), "--no-gt-start", "--tags",
-                              *simlib.SHIPPED, "--trace", str(work / "trace.csv")])
+                              *simlib.told_start(src), *simlib.SHIPPED, "--trace", str(work / "trace.csv")])
         if code:
             raise RuntimeError(f"vioReplay ended with {code}: see {est / side}.log")
         shutil.copy(work / "trace.csv", est / f"{side}.csv")

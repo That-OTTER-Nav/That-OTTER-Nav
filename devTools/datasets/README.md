@@ -112,6 +112,11 @@ delivers a fresh value and the in-band vibration while driving. Results (2026-12
   (navX world-frame linear acceleration, leveled by the navX), so those are used as logged.
 - Pigeon 2 (3467) velocity random walk 1.25e-3 m/s²/√Hz (still std 0.010–0.012 m/s² at 50 Hz). While driving, the 2–25 Hz band carries ~3.1 m/s² RMS per horizontal axis (3467
   and StuyPulse) and ~6.4 m/s² vertical (StuyPulse only), spread evenly over 4–22 Hz.
+- The shaking does not grow with speed. Above 4 Hz, over half a second, per horizontal axis, median in m/s² (3467, 40 logs,
+  Pigeon 2 / StuyPulse, 15 logs, navX): 1.0 / 0.6 at rest, 2.0 / 1.9 at 0.1 to 1 m/s, 2.2 / 2.2 at 1 to 2, 2.1 / 2.1 at 2 to 3,
+  2.0 / 2.1 at 3 to 4. The renders' motion has it grow with speed (1.0 at 0.1 to 1 m/s, 5.4 at 3 to 4, as a Pigeon 2 reads it), so
+  `frcsim/imudevices.py` gives the accelerometer of a swerve drive the measured level instead: 1.0 at rest, then 1.6, 1.9, 2.1 and 2.9.
+  Above 3 m/s it is still too high. No log of a tank drive has an accelerometer, so those are unchanged.
 - What the simulator took from this: `pigeon2`, `navx_mxp` and `adis16470` in
   `devTools/sim/frcsim/imu_presets.yaml` (each lists its sources), heading quantization
   (`heading_lsb_deg`), and the swerve 4–22 Hz vibration band in `frcsim/disturbances.py`.

@@ -19,7 +19,7 @@ In our tests, against PhotonVision's default settings:
 
 - **24 % more AprilTag views found** on a recording with real tags, or 48 % more with NAPA's fine search. With tags drawn into images it found 10 % fewer.
 - **53x faster at finding tags:** 0.20 ms per image instead of 10.69 ms, on one desktop core.
-- **85 % smaller position error** in simulated matches: 2.3 cm with our visual-inertial odometry, against 15.5 cm for the usual mix of the same tags, wheels and gyro.
+- **88 % smaller position error** in simulated matches: 1.9 cm with our visual-inertial odometry, against 15.5 cm for the usual mix of the same tags, wheels and gyro.
 
 | | PhotonVision v2026.3.4 | That OTTER Nav |
 |---|---|---|
@@ -28,8 +28,8 @@ In our tests, against PhotonVision's default settings:
 | **Robot position with no tag in view** | From the wheels and gyro, in robot code | Tracked by [visual-inertial odometry](#visual-inertial-odometry) |
 | **Object detection** | On the RK3588, QCS6490 and similar NPUs | The same models, speed and accuracy. We changed nothing here |
 | **Calibrating one camera** | Yes | Yes, the same |
-| **Calibrating a stereo pair** | No | Yes: also refines both lenses, drops bad snapshots, and shows which parts of the image are still missing. With one camera turned 0.8° sideways, calibrating cut the VIO error [by about 85 %](devTools/bench/BENCHMARKS.md#what-the-calibrations-are-worth), from over 50 cm to 8 cm. An up-down tilt that small, VIO corrects by itself |
-| **Calibrating cameras with an IMU** | No | Yes, from one recording: position, angle and time offset. With an IMU 1.7° off square, calibrating cut the VIO error [by 41 %](devTools/bench/BENCHMARKS.md#what-the-calibrations-are-worth), from 13 cm to 8 cm |
+| **Calibrating a stereo pair** | No | Yes: also refines both lenses, drops bad snapshots, and shows which parts of the image are still missing. With one camera turned 0.8° sideways, calibrating cut the VIO error [by over 80 %](devTools/bench/BENCHMARKS.md#what-the-calibrations-are-worth), from 40 cm or more to 8 cm. An up-down tilt that small, VIO corrects by itself |
+| **Calibrating cameras with an IMU** | No | Yes, from one recording: position, angle and time offset. With an IMU 1.7° off square, calibrating cut the VIO error [by 46 %](devTools/bench/BENCHMARKS.md#what-the-calibrations-are-worth), from 14 cm to 8 cm |
 | **Reading a camera** | In the pipeline's own loop | On its own thread, so a slow pipeline doesn't hold up the next image |
 | **Orange Pi 5 image** | Runs on the four fast cores | Uses all eight, with the odometry kept on the fast ones; Wi-Fi and Bluetooth drivers blocked |
 | **Robot code** | PhotonLib | The same PhotonLib, with `PhotonVio` added |
@@ -37,7 +37,7 @@ In our tests, against PhotonVision's default settings:
 
 [FORK_BASE.md](FORK_BASE.md) lists every change to PhotonVision's files, including several bug fixes.
 
-The accuracy and speed figures on this page come from recordings and simulated matches, processed on a desktop.
+The accuracy and speed figures on this page come from recordings and simulated matches, processed on a desktop. VIO's results on recordings were measured with commit [`1c9de474`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/1c9de474) (2026-12-31), those in simulated matches with [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31). Tag detection doesn't depend on VIO.
 
 ### Finding AprilTags
 
@@ -58,9 +58,9 @@ NAPA is not better at everything. On another recording with tags drawn into the 
 
 | Position from | Median error | 1 run in 10 is worse than | Median, hard collisions |
 |---|---:|---:|---:|
-| Gyro, tags and wheels | 15.5 cm | 64.6 cm | 22.8 cm |
-| Gyro, tags and VIO | **2.3 cm** | **7.0 cm** | **4.4 cm** |
-| Difference | **85 % smaller** | **89 % smaller** | **81 % smaller** |
+| Gyro, tags and wheels | 15.5 cm | 63.7 cm | 22.4 cm |
+| Gyro, tags and VIO | **1.9 cm** | **4.4 cm** | **3.9 cm** |
+| Difference | **88 % smaller** | **93 % smaller** | **83 % smaller** |
 
 ## Visual-Inertial Odometry
 
@@ -74,18 +74,20 @@ VIO works out how the robot moves by watching the scene with two cameras, side b
 - As an option, the XFeat neural network runs on the RK3588's NPU to find lost features again.
 - You can record a match on the robot, and replay it on a computer with other settings.
 
-You need two identical global-shutter cameras that take their images at the same moment, a coprocessor of about the Orange Pi 5's speed, and preferably an IMU with raw gyro and accelerometer readings. [Setting Up VIO](docs/source/docs/vio/setup.md) has the details.
+You need two global-shutter cameras with the same resolution that take their images close together in time, a coprocessor of about the Orange Pi 5's speed, and preferably an IMU with raw gyro and accelerometer readings. [Setting Up VIO](docs/source/docs/vio/setup.md) has the details.
 
 ### How Accurate It Is
 
 | Test | Error | For comparison |
 |---|---:|---|
-| Simulated matches without tags, 112 runs (median) | 3.7 cm | Lost track in 1 run. Cameras only, without refining the stereo calibration: 9.9 cm, lost in 9 |
-| Drone, 8 flights ([EuRoC](devTools/bench/BENCHMARKS.md)) | 5.5 cm | ORB-SLAM3 3.9 cm, BASALT 5.8 cm |
+| Simulated matches without tags, 112 runs (median) | 3.7 cm | Never lost track. Cameras only, without refining the stereo calibration: 10.0 cm, lost in 9 |
+| Drone, 8 flights ([EuRoC](devTools/bench/BENCHMARKS.md)) | 4.8 cm | ORB-SLAM3 3.9 cm, BASALT 5.8 cm |
 | Hand-held in one room (TUM-VI) | 2.0 cm | ORB-SLAM3 1.0 cm, BASALT 8.2 cm |
-| 150 m walks, with AprilTags (PennCOSYVIO) | 13.9 cm | Without tags: 95 cm |
+| 150 m walks, with AprilTags (PennCOSYVIO) | 10.6 cm | Without tags: 47 cm |
 
-ORB-SLAM3 is a leading research system, and more accurate on the drone and hand-held recordings. It is made for a stronger computer, though: its authors recommend [one like an i7](https://github.com/UZ-SLAMLab/ORB_SLAM3#2-prerequisites), while ours is made for the Orange Pi 5's processor. On 112 simulated matches, with its settings for drones, it lost track in 31, and ours in 1. Neither needs a GPU.
+The three recordings were run without the two corrections that are on by default. With them: 6.0, 1.9 and 7.7 cm.
+
+ORB-SLAM3 is a leading research system, and more accurate on the drone and hand-held recordings. It is made for a stronger computer, though: its authors recommend [one like an i7](https://github.com/UZ-SLAMLab/ORB_SLAM3#2-prerequisites), while ours is made for the Orange Pi 5's processor. On 112 simulated matches, with its settings for drones, it lost track in 31, and ours in 1 (an earlier round, of 2026-12-25). Neither needs a GPU.
 
 Without tags, errors grow with distance, and darkness together with violent motion is the weak spot. [All results](devTools/bench/BENCHMARKS.md), including those that went badly, are in the repository, and the simulated matches are [on Hugging Face](https://huggingface.co/datasets/jnemecek/FRC-VIO-sim).
 

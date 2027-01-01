@@ -21,7 +21,7 @@ PhotonLib's `PhotonVio` class receives VIO's poses, and {ref}`sends the IMU's re
 `thatotternav` is the default, and you can leave it out. If you renamed the coprocessor, give its new name, spelled exactly as under **Settings → Network**. If That OTTER Nav does not manage the network there, or runs on your own computer, it is the operating system's name for the device. A device updated from PhotonVision may still be called `photonvision`.
 
 :::{note}
-`PhotonVio` is only in this project's own build of PhotonLib, which has no release yet. Build it yourself as described in {ref}`Using PhotonLib Builds <docs/contributing/building-photon:Using PhotonLib Builds>`.
+`PhotonVio` is only in this project's own PhotonLib. {ref}`Install it <docs/programming/photonlib/adding-vendordep:Installing PhotonLib>` in place of the original. The Python version has no release yet: build it from `photon-lib/py`.
 :::
 
 ## Adding VIO to a Pose Estimator
@@ -82,6 +82,21 @@ VIO's estimates go into WPILib's pose estimator as vision measurements:
 | `poseEstimator3dStdDevs()` | Expected error of x, y and z (m), and one angle (rad), for WPILib's 3D pose estimators |
 | `velocity()` | Speed in m/s, along the pose's axes |
 | `onField()` | Whether the pose is on the field |
+
+## Setting the Starting Pose
+
+If you place the robot carefully, tell VIO where it stands, and it is on the field before it sees a tag. Repeat the call while the robot is disabled, until VIO has taken the pose:
+
+```java
+@Override
+public void disabledPeriodic() {
+  if (!vio.isFieldPoseApplied()) {
+    vio.setFieldPose(startingPose, 0.05, Math.toRadians(2));
+  }
+}
+```
+
+The pose goes to the coprocessor over NetworkTables. The two numbers are how far off the robot may stand, in meters and radians (one standard deviation), so a tag seen later still corrects it. C++ has `SetFieldPose` and `IsFieldPoseApplied`, Python the same names as Java.
 
 ## Using the Pose in 3D
 

@@ -22,21 +22,21 @@ We use the current game's AprilTag Locations:
 
 ```{eval-rst}
 .. tab-set-code::
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
+   .. literalinclude:: ../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Constants.java
       :language: java
-      :lines: 68-68
+      :lines: 48-49
       :linenos:
-      :lineno-start: 68
+      :lineno-start: 48
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-cpp-examples/poseest/src/main/include/Constants.h
+   .. literalinclude:: ../../../../photonlib-cpp-examples/poseest/src/main/include/Constants.h
       :language: c++
-      :lines: 42-43
+      :lines: 46-47
       :linenos:
-      :lineno-start: 42
+      :lineno-start: 46
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-python-examples/poseest/robot.py
+   .. literalinclude:: ../../../../photonlib-python-examples/poseest/robot.py
       :language: python
-      :lines: 46-46
+      :lines: 46
       :linenos:
       :lineno-start: 46
 
@@ -49,21 +49,21 @@ To incorporate That OTTER Nav, we need to create a {code}`PhotonCamera`:
 
 ```{eval-rst}
 .. tab-set-code::
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
+   .. literalinclude:: ../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
       :language: java
-      :lines: 57-57
+      :lines: 62
       :linenos:
-      :lineno-start: 57
+      :lineno-start: 62
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-cpp-examples/poseest/src/main/include/Vision.h
+   .. literalinclude:: ../../../../photonlib-cpp-examples/poseest/src/main/include/Vision.h
       :language: c++
-      :lines: 145-145
+      :lines: 151
       :linenos:
-      :lineno-start: 145
+      :lineno-start: 151
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-python-examples/poseest/robot.py
+   .. literalinclude:: ../../../../photonlib-python-examples/poseest/robot.py
       :language: python
-      :lines: 44-44
+      :lines: 44
       :linenos:
       :lineno-start: 44
 ```
@@ -72,23 +72,23 @@ During periodic execution, we read back camera results. If we see AprilTags in t
 
 ```{eval-rst}
 .. tab-set-code::
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-java-examples/poseest/src/main/java/frc/robot/Robot.java
+   .. literalinclude:: ../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
       :language: java
-      :lines: 64-74
+      :lines: 88-116
       :linenos:
-      :lineno-start: 64
+      :lineno-start: 88
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-cpp-examples/poseest/src/main/cpp/Robot.cpp
+   .. literalinclude:: ../../../../photonlib-cpp-examples/poseest/src/main/include/Vision.h
       :language: c++
-      :lines: 38-46
+      :lines: 75-101
       :linenos:
-      :lineno-start: 38
+      :lineno-start: 75
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-python-examples/poseest/robot.py
+   .. literalinclude:: ../../../../photonlib-python-examples/poseest/robot.py
       :language: python
-      :lines: 54-56
+      :lines: 51-58
       :linenos:
-      :lineno-start: 54
+      :lineno-start: 51
 
 ```
 
@@ -98,17 +98,17 @@ First, we create a new {code}`VisionSystemSim` to represent our camera and copro
 
 ```{eval-rst}
 .. tab-set-code::
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
+   .. literalinclude:: ../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
       :language: java
-      :lines: 65-69
+      :lines: 66-70
       :linenos:
-      :lineno-start: 65
+      :lineno-start: 66
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-cpp-examples/poseest/src/main/include/Vision.h
+   .. literalinclude:: ../../../../photonlib-cpp-examples/poseest/src/main/include/Vision.h
       :language: c++
-      :lines: 49-52
+      :lines: 52-55
       :linenos:
-      :lineno-start: 49
+      :lineno-start: 52
 
    .. code-block:: python
 
@@ -121,17 +121,17 @@ Then, we add configure the simulated vision system to match the camera system be
 ```{eval-rst}
 .. tab-set-code::
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
+   .. literalinclude:: ../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Vision.java
       :language: java
-      :lines: 69-82
+      :lines: 71-84
       :linenos:
-      :lineno-start: 69
+      :lineno-start: 71
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-cpp-examples/poseest/src/main/include/Vision.h
+   .. literalinclude:: ../../../../photonlib-cpp-examples/poseest/src/main/include/Vision.h
       :language: c++
-      :lines: 53-65
+      :lines: 57-69
       :linenos:
-      :lineno-start: 53
+      :lineno-start: 57
 
    .. code-block:: python
 
@@ -146,17 +146,17 @@ During simulation, we periodically update the simulated vision system.
 ```{eval-rst}
 .. tab-set-code::
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-java-examples/poseest/src/main/java/frc/robot/Robot.java
+   .. literalinclude:: ../../../../photonlib-java-examples/poseest/src/main/java/frc/robot/Robot.java
       :language: java
-      :lines: 114-132
+      :lines: 106-128
       :linenos:
-      :lineno-start: 114
+      :lineno-start: 106
 
-   .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-cpp-examples/poseest/src/main/cpp/Robot.cpp
+   .. literalinclude:: ../../../../photonlib-cpp-examples/poseest/src/main/cpp/Robot.cpp
       :language: c++
-      :lines: 95-109
+      :lines: 85-102
       :linenos:
-      :lineno-start: 95
+      :lineno-start: 85
 
    .. code-block:: python
 

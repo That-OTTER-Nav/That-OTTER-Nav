@@ -80,15 +80,15 @@ Currently, there is no way to update this layout using PhotonLib, although this 
 
 ## What We Measured: One Tag or Several
 
-Trust one tag up to about 4 m, and several tags farther. Error of the camera's position in simulated drives, with a 70° lens at 1280x800:
+Trust one tag up to about 4 m, and several tags farther. Error of the camera's position in simulated drives, with a 70° lens at 1280x800, measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31):
 
 | Distance | One tag: median | One tag: 1 in 10 is worse than | Several tags: median | Several tags: 1 in 10 is worse than |
 |---|---:|---:|---:|---:|
 | 0 to 2 m | 0.5 cm | 2 cm | 1.0 cm | 2 cm |
 | 2 to 3 m | 2.0 cm | 4 cm | 1.0 cm | 2 cm |
-| 3 to 4 m | 2.7 cm | 5 cm | 0.9 cm | 3 cm |
-| 4 to 6 m | 5.8 cm | **61 cm** | 0.6 cm | 7 cm |
-| 6 to 9 m | too few | too few | 1.8 cm | 11 cm |
+| 3 to 4 m | 3.0 cm | 5 cm | 0.8 cm | 2 cm |
+| 4 to 6 m | 6.7 cm | **66 cm** | 0.5 cm | 7 cm |
+| 6 to 9 m | too few | too few | 1.9 cm | 11 cm |
 
 Tags on different walls help more than tags side by side. In 6,000 random views of the 2026 field, also simulated:
 

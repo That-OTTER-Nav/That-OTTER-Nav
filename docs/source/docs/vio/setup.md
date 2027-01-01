@@ -2,8 +2,8 @@
 
 ## Mounting the Cameras
 
-- Use two of the same camera, with a global shutter. With a rolling shutter each row of the image is taken at a different time, and VIO does not correct for that.
-- The two images have to be taken at the same moment, so use cameras that trigger each other or share a trigger signal. Two ordinary USB cameras each run on their own clock, and will not work well on a moving robot.
+- Use two cameras with a global shutter that can run at the same resolution. Two of the same model are best, but they don't have to match: in our simulated matches without tags, the median error was 3.0 cm with matching cameras (52 matches) and 3.9 cm with two different cameras or lenses (60 matches). With a rolling shutter each row of the image is taken at a different time, and VIO does not correct for that.
+- The two images of a pair should be taken close together in time. **Stereo pairs** on the VIO page shows how far apart they are. A higher frame rate on either camera brings them closer. Possible future improvement: trigger wire support to keep stereo camera images better in sync.
 - Mount them side by side, looking the same way. About 20 cm apart did best in our {ref}`simulations <docs/vio/setup:What We Measured: Camera Placement>`. We have not tested it on a robot.
 - Put both on one stiff plate. If one camera turns by a fraction of a degree, the calibration no longer fits.
 - Point them at something with detail. Avoid a view filled by the robot's own bumper or mechanisms: parts that move with the robot look as if the robot were standing still.
@@ -28,7 +28,7 @@ Open **VIO** in the sidebar. Click **Save** after changing anything.
 | Setting | What to enter |
 |---|---|
 | **Left Camera**, **Right Camera** | Left and right as seen from behind the cameras, looking the way they look |
-| **Time Between Images (ms)** | Pairs taken farther apart than this are not used. Keep the default of 5 or go lower if your cameras are triggered together |
+| **Time Between Images (ms)** | Pairs taken farther apart than this are not used. The default is 5 |
 | **Video Motion Tracking Dimensions** | For VIO only: the image size in which it follows the video's motion. Smaller is faster. The default is 640 wide, or full size if the cameras give less. In our tests with 1280-wide images it was also more accurate, because full size lost track in fast motion. Do not go much below 480 wide. AprilTags are always looked for in the full image, so this does not change how far away they are seen |
 | **Left Camera on the Robot** | From the robot's center on the floor to the left camera's lens, in meters and degrees |
 | **Sensors** | See {ref}`Choosing a VIO Mode <docs/vio/choosing-a-mode:Choosing a VIO Mode>` |
@@ -43,7 +43,7 @@ Open **VIO** in the sidebar. Click **Save** after changing anything.
 | **Recognize Places with XFeat** | Off by default, experimental. Knows places again with a small neural network instead of the usual method. In our recordings it made no clear difference on average, so try it on your robot and compare. It needs the NPU of an RK3588, such as the Orange Pi 5's; elsewhere VIO says that it runs without |
 | **Recover Lost Features with XFeat** | Off by default, experimental. Finds features again that VIO lost, after a hit or a blurred image. In our recordings of driving robots it made no difference on average: better on some drives and worse on others. In a few recordings of a drone in violent motion it helped by about 10%. So try it on your robot and compare. It needs the same NPU, and adds about 15 ms to each frame, which can lower the frame rate |
 | **Refine Stereo Calibration** | Leave it on. While driving, VIO learns what little the stereo calibration is off by, and keeps it for the next start |
-| **Tight Camera and IMU Fusion** | Off by default. A second, slower calculation that corrects VIO about 12 times a second. When turned on, it works only while it helps: it starts when no AprilTag has been seen for half a second, and rests when one is seen. In our tests it made VIO about 13% more accurate without AprilTags, and no better with them. While working, it needs part of one more processor core |
+| **Tight Camera and IMU Fusion** | Off by default. A second, slower calculation that corrects VIO about 12 times a second. When turned on, it works only while it helps: it starts when no AprilTag has been seen for half a second, and rests when one is seen. In our tests it made VIO about 17% more accurate without AprilTags, and no better with them. While working, it needs part of one more processor core |
 
 :::{note}
 Positions and angles follow WPILib: X forward, Y left, Z up. Turning left is a positive yaw. **A camera tilted up has a negative pitch.** The distances are to the *left* camera, not to the middle of the pair.
@@ -72,22 +72,23 @@ Put the cameras about 20 cm apart, level or tilted up to about 10°, with lenses
 
 | Changed to | Cameras and IMU | Also with AprilTags | Cameras only |
 |---|---:|---:|---:|
-| 6 cm apart | **71 % worse** | **32 % worse** | no clear difference |
-| 10 cm apart | **34 % worse** | **16 % worse** | no clear difference |
+| 6 cm apart | **87 % worse** | **67 % worse** | no clear difference |
+| 10 cm apart | **41 % worse** | **26 % worse** | no clear difference |
 | 30 or 40 cm apart | no clear difference | no clear difference | no clear difference |
-| 50° lens | **49 % worse** | **82 % worse** | **107 % worse** |
-| 100° lens | no clear difference | no clear difference | **48 % better** |
-| 120° lens | no clear difference | no clear difference | **60 % better** |
-| Tilted 30° up | **35 % worse** | **124 % worse** | no clear difference |
+| 50° lens | **17 % worse** | **72 % worse** | **78 % worse** |
+| 100° lens | no clear difference | no clear difference | **53 % better** |
+| 120° lens | no clear difference | no clear difference | **54 % better** |
+| Tilted 30° up | no clear difference | **176 % worse** | **59 % worse** |
 | Tilted 10° down | no clear difference | no clear difference | no clear difference |
-| 25 or 90 cm high | no clear difference | no clear difference | no clear difference |
+| 25 cm high | no clear difference | no clear difference | **14 % worse** |
+| 90 cm high | no clear difference | no clear difference | no clear difference |
 
 - Without an IMU, choose a wide lens. With one, it matters little beyond 70°.
 - With the cameras tilted 30° up, they saw a tag in 36 % of the images instead of 68 %.
-- With two devices, each with its own cameras, averaging their poses gave 20 to 30 % less error than one device picked at random, but no less than the better of the two.
+- With two devices, each with its own cameras, averaging their poses gave 25 to 34 % less error than one device picked at random, but no less than the better of the two.
 - These were six short simulated drives. The robot did not block its own view, which it can with wide lenses, low mounts and cameras tilted down. The calibration was equally good in every row, but a wide lens is harder to calibrate, and cameras far apart are harder to hold still.
 
-[How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/placement/README.md)
+Measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31). [How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/placement/README.md)
 
 ## What We Measured: Settings
 
@@ -95,25 +96,28 @@ The defaults are a good choice. Only **Tight Camera and IMU Fusion**, which is o
 
 | Setting | Tested on | Off | On |
 |---|---|---:|---:|
-| **Refine Stereo Calibration** and **Accelerometer Noise** at 10 | 112 simulated matches, no tags | 7.6 cm | 3.7 cm |
-| | 101 simulated matches, with tags | 3.3 cm | 2.3 cm |
-| | 5 drives with a cart and a scooter, 80 to 239 m | 170 cm | 35 cm |
+| **Refine Stereo Calibration** and **Accelerometer Noise** at 10 | 112 simulated matches, no tags | 7.1 cm | 3.7 cm |
+| | 101 simulated matches, with tags | 3.0 cm | 1.9 cm |
+| | 5 drives with a cart and a scooter, 80 to 239 m | 166 cm | 34 cm |
 | **Recognize Places** | Walking around one room, 6 recordings (average) | 5.8 cm | 2.0 cm |
-| | 112 simulated matches, no tags | 7.5 cm | 7.6 cm |
-| **Tight Camera and IMU Fusion** | 94 simulated matches, no tags | 6.1 cm | 4.8 cm |
-| | 83 simulated matches, with tags | 3.4 cm | 3.8 cm |
+| | 112 simulated matches, no tags | 7.0 cm | 7.1 cm |
+| **Tight Camera and IMU Fusion** | 94 simulated matches, no tags | 4.2 cm | 3.2 cm |
+| | 83 simulated matches, with tags | 2.7 cm | 2.6 cm |
 
 - **Refine Stereo Calibration** makes the most of a calibration that is slightly off. On recordings whose calibration was already good, the two settings made no clear difference.
 - **Tight Camera and IMU Fusion** did no harm with tags: compared drive by drive, the errors were equal.
-- **Noise Scale:** 10 was steadier than 1. With a simulated Pigeon 2 on eight drone flights the median error was 10 cm at 10 and 20 cm at 1.
+- **Noise Scale:** 10 was steadier than 1. With a simulated Pigeon 2 on eight drone flights the median error was 4.6 cm with either, and the worst flight 7.8 cm at 10 and 15.2 cm at 1.
+- **Accelerometer Noise:** values from 2 to 30 were no better than 10 overall. Lower ones helped on one drone flight, and made the worst simulated matches without tags worse.
 
-**Video Motion Tracking Dimensions,** on eight drone flights enlarged to 1280x816. The times are for one of them on a desktop, so use them only to compare:
+Simulated matches were measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31), recordings with [`1c9de474`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/1c9de474) (2026-12-31).
+
+**Video Motion Tracking Dimensions,** on eight drone flights enlarged to 1280x816. The times are for one of them on a desktop, from an earlier build that was not recorded, so use them only to compare:
 
 | Width | 1280 | 960 | 800 | 640 (default) | 480 | 320 |
 |---|---:|---:|---:|---:|---:|---:|
-| Average error | 7.6 cm | 5.6 cm | 3.6 cm | 3.6 cm | 3.6 cm | 5.2 cm |
+| Average error | 3.9 cm | 3.4 cm | 3.3 cm | 3.4 cm | 3.8 cm | 9.0 cm |
 | Time for each pair | 10.3 ms | 7.2 ms | 6.4 ms | 5.9 ms | 4.9 ms | not measured |
 
-Most of the error at 1280 comes from one fast flight in which VIO lost track.
+At 320, one fast flight was 41 cm off. The others stayed under 9 cm.
 
 How this was measured: [the matches and drives](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/BENCHMARKS.md#simulated-frc-matches), [tight fusion](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/ABLATION.md#tight-fusion-at-a-slower-pace-in-the-background), [image size](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/SPEED.md)

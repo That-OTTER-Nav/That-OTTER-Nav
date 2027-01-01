@@ -12,13 +12,15 @@ The `PhotonCamera` class has two constructors: one that takes a `NetworkTable` a
 .. tab-set-code::
 
 
-     .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/a3bcd3ac4f88acd4665371abc3073bdbe5effea8/photonlib-java-examples/src/main/java/org/photonlib/examples/aimattarget/Robot.java
-        :language: java
-        :lines: 51-52
+     .. code-block:: java
 
-     .. rli:: https://github.com/PhotonVision/photonvision/raw/a3bcd3ac4f88acd4665371abc3073bdbe5effea8/photonlib-cpp-examples/src/main/cpp/examples/aimattarget/include/Robot.h
-        :language: c++
-        :lines: 42-43
+        // Change this to match the name of your camera as shown in the web ui
+        PhotonCamera camera = new PhotonCamera("your_camera_name_here");
+
+     .. code-block:: c++
+
+        // Change this to match the name of your camera as shown in the web ui
+        photon::PhotonCamera camera{"your_camera_name_here"};
 
      .. code-block:: python
 
@@ -43,13 +45,15 @@ Use the `getLatestResult()`/`GetLatestResult()` (Java and C++ respectively) to o
 .. tab-set-code::
 
 
-     .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/a3bcd3ac4f88acd4665371abc3073bdbe5effea8/photonlib-java-examples/src/main/java/org/photonlib/examples/aimattarget/Robot.java
-        :language: java
-        :lines: 79-80
+     .. code-block:: java
 
-     .. rli:: https://github.com/PhotonVision/photonvision/raw/a3bcd3ac4f88acd4665371abc3073bdbe5effea8/photonlib-cpp-examples/src/main/cpp/examples/aimattarget/cpp/Robot.cpp
-         :language: c++
-         :lines: 35-36
+        // Query the latest result from That OTTER Nav
+        var result = camera.getLatestResult();
+
+     .. code-block:: c++
+
+        // Query the latest result from That OTTER Nav
+        photon::PhotonPipelineResult result = camera.GetLatestResult();
 
      .. code-block:: python
 
@@ -107,7 +111,7 @@ You can get a list of tracked targets using the `getTargets()`/`GetTargets()` (J
    .. code-block:: c++
 
       // Get a list of currently tracked targets.
-      wpi::ArrayRef<photonlib::PhotonTrackedTarget> targets = result.GetTargets();
+      std::span<const photon::PhotonTrackedTarget> targets = result.GetTargets();
 
    .. code-block:: python
 
@@ -129,7 +133,7 @@ You can get the {ref}`best target <docs/reflectiveAndShape/contour-filtering:Con
    .. code-block:: c++
 
       // Get the current best target.
-      photonlib::PhotonTrackedTarget target = result.GetBestTarget();
+      photon::PhotonTrackedTarget target = result.GetBestTarget();
 
 
    .. code-block:: python

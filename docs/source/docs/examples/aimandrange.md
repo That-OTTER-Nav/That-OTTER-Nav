@@ -19,7 +19,7 @@ To do this, we'll use the _pitch_ of the target in the camera image and trigonom
     .. tab-item:: Java
        :sync: java
 
-       .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-java-examples/aimandrange/src/main/java/frc/robot/Robot.java
+       .. literalinclude:: ../../../../photonlib-java-examples/aimandrange/src/main/java/frc/robot/Robot.java
          :language: java
          :lines: 84-131
          :linenos:
@@ -28,25 +28,25 @@ To do this, we'll use the _pitch_ of the target in the camera image and trigonom
     .. tab-item:: C++ (Header)
        :sync: c++
 
-       .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-cpp-examples/aimandrange/src/main/include/Robot.h
+       .. literalinclude:: ../../../../photonlib-cpp-examples/aimandrange/src/main/include/Robot.h
          :language: c++
-         :lines: 25-63
+         :lines: 25-62
          :linenos:
          :lineno-start: 25
 
     .. tab-item:: C++ (Source)
        :sync: c++
 
-       .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-cpp-examples/aimandrange/src/main/cpp/Robot.cpp
+       .. literalinclude:: ../../../../photonlib-cpp-examples/aimandrange/src/main/cpp/Robot.cpp
          :language: c++
-         :lines: 58-107
+         :lines: 55-104
          :linenos:
-         :lineno-start: 58
+         :lineno-start: 55
 
     .. tab-item:: Python
        :sync: python
 
-       .. rli:: https://raw.githubusercontent.com/PhotonVision/photonvision/abe95dfaa055bbe3609f72cfcaaba0f96ee7978c/photonlib-python-examples/aimandrange/robot.py
+       .. literalinclude:: ../../../../photonlib-python-examples/aimandrange/robot.py
          :language: python
          :lines: 52-91
          :linenos:

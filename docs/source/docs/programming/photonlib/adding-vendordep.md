@@ -2,9 +2,9 @@
 
 ## What is PhotonLib?
 
-PhotonLib is the C++ and Java vendor dependency that accompanies That OTTER Nav. We created this vendor dependency to make it easier for teams to retrieve vision data from their integrated vision system.
+PhotonLib is the library your robot code uses to read targets and poses from That OTTER Nav. It comes for Java, C++ and Python.
 
-PhotonLibPy is a minimal, pure-python implementation of PhotonLib.
+That OTTER Nav has its own version. It is fully compatible with PhotonVision's PhotonLib and adds `PhotonVio`, which reads the pose from {ref}`VIO <docs/vio/index:Visual-Inertial Odometry (VIO)>`. Install ours, as described here, and not the original.
 
 ## Online Install - Java/C++
 
@@ -28,24 +28,48 @@ Download the latest PhotonLib release from our [GitHub releases page](https://gi
 
 ## Install - Python
 
-:::{note}
-`photonlibpy` on PyPI is the original PhotonVision's. It reads targets from That OTTER Nav, but has no `PhotonVio`. For that, build ours from `photon-lib/py` in our repository.
+Our Python version is not on PyPI, so build it once on your computer. You need Python and Git.
+
+1. Get the release's source, and build the package:
+
+   ```
+   git clone --branch 2026-R303 https://github.com/That-OTTER-Nav/That-OTTER-Nav.git
+   cd That-OTTER-Nav/photon-lib/py
+   pip install setuptools wheel
+   python setup.py bdist_wheel
+   ```
+
+2. Tell `pip` to look for packages in this folder too. Run this in the same folder:
+
+   - **Windows:** `enableUsingDevBuilds.bat`
+   - **macOS and Linux:** `python3 -m pip config set global.find-links "$PWD/dist"`
+
+   To undo it, run `pip config unset global.find-links`.
+3. In your robot project's `pyproject.toml`, ask for our version by its number:
+
+   ```toml
+   requires = [
+       "photonlibpy==2026.post303",
+   ]
+   ```
+
+:::{warning}
+Don't leave out the version. `photonlibpy` on PyPI is the original PhotonVision's, which has no `PhotonVio`. Without `==2026.post303`, `pip` takes that one, even after you have built ours.
 :::
 
-Add photonlibpy to `pyproject.toml`.
-
-```toml
-# Other pip packages to install
-requires = [
-    "photonlibpy",
-]
-```
-
-See [The WPILib/RobotPy docs](https://docs.wpilib.org/en/stable/docs/software/python/pyproject_toml.html) for more information on using `pyproject.toml.`
+`2026.post303` is how Python writes our release number, 2026-R303. See [the RobotPy docs](https://docs.wpilib.org/en/stable/docs/software/python/pyproject_toml.html) for more about `pyproject.toml`.
 
 ## Install Specific Version - Java/C++
 
-In cases where you want to test a specific version of PhotonLib, make sure you have finished the steps in Online Install - Java/C++ and then manually change the version string in the PhotonLib vendordep json file(at ``/path/to/your/project/vendordeps/photonlib.json``) to your desired version.
+Use the same version of PhotonLib as on the coprocessor. To change it, install PhotonLib as above, then open `vendordeps/photonlib.json` in your robot project and replace **every** `"version"` with the one you want. They look like this:
 
-```{image} images/photonlib-vendordep-json.jpg
+```json
+"javaDependencies": [
+  {
+    "groupId": "io.github.that-otter-nav",
+    "artifactId": "photonlib-java",
+    "version": "2026-R303"
+  },
 ```
+
+If `groupId` says `org.photonvision`, the project has the original PhotonLib. Delete the file and install ours.
