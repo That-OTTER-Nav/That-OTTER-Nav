@@ -53,6 +53,9 @@ jobs:
         with:
           java-version: 17
           distribution: temurin
+      - uses: ./.github/actions/gradle-downloads
+        with:
+          name: examples
       - name: Install RoboRIO Toolchain
         run: ./gradlew installRoboRioToolchain
       - name: Delete duplicate toolchains
@@ -113,6 +116,10 @@ jobs:
         with:
           java-version: 17
           distribution: temurin
+      - uses: ./.github/actions/gradle-downloads
+        with:
+          name: server
+          save: false
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -154,6 +161,9 @@ jobs:
         with:
           java-version: 17
           distribution: temurin
+      - uses: ./.github/actions/gradle-downloads
+        with:
+          name: server
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -202,8 +212,13 @@ jobs:
           fetch-depth: 0
       - name: Fetch tags
         run: git fetch --tags --force
+      - uses: ./.github/actions/gradle-downloads
+        with:
+          name: tests-${{ matrix.artifact-name }}
       - name: Run tests in an arm64 container
         run: bash devTools/testing/linux/run.sh arm64 ${{ matrix.suites }}
+        env:
+          GRADLE_HOME_MOUNT: /home/runner/.gradle
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
@@ -250,6 +265,9 @@ jobs:
         with:
           java-version: 17
           distribution: temurin
+      - uses: ./.github/actions/gradle-downloads
+        with:
+          name: vendorjson
 
       # grab all tags
       - run: git fetch --tags --force
@@ -294,6 +312,9 @@ jobs:
         with:
           java-version: 17
           distribution: temurin
+      - uses: ./.github/actions/gradle-downloads
+        with:
+          name: photonlib
       - run: git fetch --tags --force
       - run: ./gradlew photon-targeting:build photon-lib:build
         name: Build with Gradle
@@ -330,6 +351,10 @@ jobs:
       - name: Config Git
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: ./.github/actions/gradle-downloads
+        with:
+          name: photonlib-${{ matrix.artifact-name }}
+          gradle-home: /root/.gradle
       - name: Build PhotonLib
         # We don't need to run tests, since we specify only non-native platforms
         run: ./gradlew photon-targeting:build photon-lib:build ${{ matrix.build-options }} -x test
@@ -391,6 +416,9 @@ jobs:
         with:
           java-version: 17
           distribution: temurin
+      - uses: ./.github/actions/gradle-downloads
+        with:
+          name: jar-${{ matrix.artifact-name }}
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:

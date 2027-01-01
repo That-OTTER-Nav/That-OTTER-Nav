@@ -1,0 +1,40 @@
+name: Cache Gradle's downloads
+description: >-
+  Restores what a job's earlier runs downloaded: Gradle itself, its plugins and the libraries. Build
+  results aren't kept, so every run still compiles and tests everything. Only main saves, and every
+  branch can restore what main saved.
+
+inputs:
+  name:
+    description: Jobs with the same name share a cache, so they need to download the same things
+    required: true
+  save:
+    description: Whether this job saves the cache on main
+    default: "true"
+  gradle-home:
+    description: Gradle's home directory
+    default: ~/.gradle
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v5
+      if: ${{ inputs.save == 'true' && github.ref == 'refs/heads/main' }}
+      with:
+        path: |
+          ${{ inputs.gradle-home }}/caches/modules-2/files-*
+          ${{ inputs.gradle-home }}/caches/modules-2/metadata-*
+          ${{ inputs.gradle-home }}/wrapper
+          ${{ inputs.gradle-home }}/permwrapper
+        key: gradle-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle', '**/gradle-wrapper.properties') }}
+        restore-keys: gradle-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-
+    - uses: actions/cache/restore@v5
+      if: ${{ !(inputs.save == 'true' && github.ref == 'refs/heads/main') }}
+      with:
+        path: |
+          ${{ inputs.gradle-home }}/caches/modules-2/files-*
+          ${{ inputs.gradle-home }}/caches/modules-2/metadata-*
+          ${{ inputs.gradle-home }}/wrapper
+          ${{ inputs.gradle-home }}/permwrapper
+        key: gradle-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle', '**/gradle-wrapper.properties') }}
+        restore-keys: gradle-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-
