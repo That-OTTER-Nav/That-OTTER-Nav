@@ -179,8 +179,15 @@ footer a:hover {
 }
 
 .status {
-  margin-bottom: 0;
+  max-width: 82ch;
+  margin-block: 0.75rem 0;
   color: var(--gray);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.status b {
+  color: var(--white);
 }
 
 /* In the water */
@@ -424,10 +431,6 @@ b {
   font-weight: 600;
 }
 
-code {
-  font-size: 0.95em;
-}
-
 .hardware {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 15rem;
@@ -474,6 +477,10 @@ footer .wordmark {
 
   .hero .wordmark-stacked {
     width: 32vh;
+  }
+
+  h1 {
+    font-size: 2rem;
   }
 }
 

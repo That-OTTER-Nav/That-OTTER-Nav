@@ -6,10 +6,7 @@ import matches from "./data/matches.json";
 const docs = "https://that-otter-nav.readthedocs.io/en/latest/";
 const repo = "https://github.com/That-OTTER-Nav/That-OTTER-Nav";
 const bench = repo + "/blob/main/devTools/bench/";
-const release = repo + "/releases/tag/2026-R303";
-const image =
-  repo +
-  "/releases/download/2026-R303/that-otter-nav-2026-R303-linuxarm64_orangepi5.img.xz";
+const releases = repo + "/releases";
 
 // The VIO that gave the results on this page
 const builds = {
@@ -26,6 +23,7 @@ const images = import.meta.env.BASE_URL + "images/";
   <header class="hero">
     <nav class="wrap" aria-label="Main">
       <a href="#results">Results</a>
+      <a href="#how">How it works</a>
       <a href="#limits">Limits</a>
       <a href="#hardware">Hardware</a>
       <a :href="docs">Documentation</a>
@@ -52,13 +50,19 @@ const images = import.meta.env.BASE_URL + "images/";
           <a class="button" :href="docs + 'docs/quick-start/quick-install.html'"
             >Install it</a
           >
-          <a :href="image">Orange Pi 5 image (613 MB)</a>
-          <a :href="docs + 'docs/vio/index.html'">How VIO works</a>
+          <a :href="releases">Latest coprocessor images</a>
+          <a href="#how">How VIO works</a>
         </p>
         <p class="status">
           This is the first release. It has run on an Orange Pi 5, but not on a
-          robot yet. The results below come from recordings and simulated
-          matches, processed on a desktop.
+          robot yet. We released it without robot testing to comply with R303,
+          the rule on software written before the build season. The results
+          below come from benchmark VIO dataset recordings and simulated
+          matches.
+        </p>
+        <p class="status">
+          <Wordmark /> is short for <b>O</b>ptical <b>T</b>racking and
+          <b>T</b>ag-based <b>E</b>stimation for <b>R</b>eal-time Nav.
         </p>
       </div>
     </div>
@@ -145,6 +149,45 @@ const images = import.meta.env.BASE_URL + "images/";
             </table>
           </div>
         </details>
+      </div>
+    </section>
+
+    <section id="how" class="wrap columns">
+      <h2>VIO works like an otter at play</h2>
+      <div>
+        <ul class="facts">
+          <li>
+            <b>Eyes that see clearly underwater.</b> An otter reshapes the
+            lenses of its eyes when it dives, so the water doesn't blur its
+            view. Calibration does the same for our two cameras: it measures how
+            each lens bends the image, and corrects for it. VIO then follows
+            small details from image to image to work out how the robot moved.
+          </li>
+          <li>
+            <b>Whiskers for murky water.</b> When an otter can't see, its
+            whiskers feel the water move, and it finds its way by that. The IMU
+            is our whiskers. It feels every turn and push, and keeps the
+            position going for a second or two while the cameras are blocked or
+            the image is a blur.
+          </li>
+          <li>
+            <b>Landmarks on the shore.</b> An otter knows its own stretch of
+            river. AprilTags are our landmarks: each good view of one shows
+            where on the field the robot is, and removes the drift since the
+            last.
+          </li>
+          <li>
+            <b>Ready for the water game.</b> If FRC ever floods the field,
+            wheels will spin and go nowhere, and wheel odometry will be lost at
+            sea. Our otter swims on, because VIO doesn't count wheel turns.
+            Until then, that helps whenever your wheels slip on carpet.
+          </li>
+        </ul>
+        <p>
+          <a :href="docs + 'docs/vio/index.html'"
+            >How VIO works, without otters</a
+          >
+        </p>
       </div>
     </section>
 
@@ -369,13 +412,14 @@ const images = import.meta.env.BASE_URL + "images/";
           to it before you use it.
         </li>
         <li>
-          <b>Give it the starting pose.</b> Call
-          <code>vio.setFieldPose(startingPose, 0.05, Math.toRadians(2))</code>
-          while disabled. It goes to the coprocessor over NetworkTables, and VIO
-          is on the field from the start. Without it, VIO has no field position
-          until it sees a tag. In the matches with tags above, every system was
-          told its true starting position, with a typical error of 1.5° in the
-          heading.
+          <b>Give it the starting pose.</b> Robot code can tell VIO where you
+          placed the robot, and VIO is on the field from the start. Without
+          that, VIO has no field position until it sees a tag. In the matches
+          with tags above, every system was told its true starting position,
+          with a typical error of 1.5° in the heading.
+          <a :href="docs + 'docs/vio/robot-code.html#setting-the-starting-pose'"
+            >How to set the starting pose</a
+          >
         </li>
         <li>
           <b>It drifts while no tag is in view.</b> In simulated matches without
@@ -389,8 +433,10 @@ const images = import.meta.env.BASE_URL + "images/";
           <a :href="repo + '/commit/' + builds.recordings.commit">{{
             builds.recordings.commit
           }}</a>
-          ({{ builds.recordings.date }}). The two have not been compared on a
-          driving robot.
+          ({{ builds.recordings.date }}). The gap was widest between bare walls,
+          with 3.1 against 5.7 cm. With textured walls it was 2.2 against 3.9
+          cm, and a typical FRC field gives the cameras plenty to follow. The
+          two have not been compared on a driving robot.
           <a :href="bench + 'QUESTNAV.md'">Comparison with QuestNav</a>
         </li>
       </ul>
@@ -498,22 +544,21 @@ const images = import.meta.env.BASE_URL + "images/";
           </li>
           <li>
             <b>Your IMU's raw readings on NetworkTables.</b> Robot code sends
-            the gyro and accelerometer with one call to <code>sendImu</code>, at
-            100 Hz or more.
+            the gyro and accelerometer readings, at 100 Hz or more.
             <a :href="docs + 'docs/vio/imu.html'">Code for each IMU</a>
           </li>
           <li>
-            <b>Our PhotonLib</b> in place of the original, for Java or C++. Its
-            <code>PhotonVio</code> class gives WPILib's pose estimator the pose,
-            its time and its uncertainty.
+            <b>Our PhotonLib</b> in place of the original, for Java or C++. It
+            is fully compatible with the original, so your code stays as it is.
+            It adds a PhotonVio class, which gives WPILib's pose estimator the
+            pose, its time and its uncertainty.
             <a :href="docs + 'docs/programming/photonlib/adding-vendordep.html'"
               >Install it</a
             >. For Python you still build it yourself.
           </li>
           <li>
-            <b>Our image on the coprocessor:</b>{{ " " }}
-            <a :href="image">Orange Pi 5</a>, or
-            <a :href="release">all images</a>
+            <b>Our image on the coprocessor.</b> There is one for each supported
+            device. <a :href="releases">Latest images</a>
           </li>
           <li>
             <a :href="docs + 'docs/vio/setup.html'"
@@ -547,7 +592,7 @@ const images = import.meta.env.BASE_URL + "images/";
           <a href="https://github.com/zwatx/NAPA">Zachary Wilson</a>.
         </p>
         <p>
-          It is free under the GNU GPL v3. The
+          <Wordmark /> is free under the GNU GPL v3. The
           <a :href="repo">source code</a>, the
           <a :href="repo + '/tree/main/devTools/bench'">benchmarks</a> and the
           <a href="https://huggingface.co/datasets/jnemecek/FRC-VIO-sim"
