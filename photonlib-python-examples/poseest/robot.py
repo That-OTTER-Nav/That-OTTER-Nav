@@ -24,16 +24,20 @@
 ###################################################################################
 
 
+import math
+
 import drivetrain
 import wpilib
 import wpimath.geometry
-from photonlibpy import PhotonCamera, PhotonPoseEstimator
+from photonlibpy import PhotonCamera, PhotonPoseEstimator, PhotonVio
 from robotpy_apriltag import AprilTagField, AprilTagFieldLayout
 
 kRobotToCam = wpimath.geometry.Transform3d(
     wpimath.geometry.Translation3d(0.5, 0.0, 0.5),
     wpimath.geometry.Rotation3d.fromDegrees(0.0, -30.0, 0.0),
 )
+# How far off a pose from that camera's tags may be: x (m), y (m), heading (rad)
+kTagStdDevs = (0.9, 0.9, 0.9)
 
 
 class MyRobot(wpilib.TimedRobot):
@@ -46,18 +50,51 @@ class MyRobot(wpilib.TimedRobot):
             AprilTagFieldLayout.loadField(AprilTagField.kDefaultField),
             kRobotToCam,
         )
+        # The coprocessor's hostname, if it is not "thatotternav", goes in the parentheses. With an
+        # IMU connected to the robot controller, send its readings too: see "Sending IMU Readings"
+        # in the documentation.
+        self.vio = PhotonVio()
+
+    def disabledInit(self) -> None:
+        # Where the robot stands: at first the starting pose, after a match period where that ended
+        self.standingPose = wpimath.geometry.Pose3d(self.swerve.getPose())
+
+    def disabledPeriodic(self) -> None:
+        # Puts VIO on the field before it has seen a tag. It can miss this while it starts.
+        if not self.vio.isFieldPoseApplied():
+            self.vio.setFieldPose(self.standingPose, 0.05, math.radians(2))
 
     def robotPeriodic(self) -> None:
+        self.swerve.updateOdometry()
+
+        # Time, pose, standard deviations
+        measurements = []
+
+        # VIO follows the robot with or without a tag in view
+        for est in self.vio.getAllUnreadEstimates():
+            if est.onField:
+                measurements.append(
+                    (est.timestampSeconds, est.estimatedPose, est.stdDevs)
+                )
+
+        # Tags from another camera. Not VIO's left one: VIO uses the tags in that one already.
         for result in self.cam.getAllUnreadResults():
             camEstPose = self.camPoseEst.estimateCoprocMultiTagPose(result)
             if camEstPose is None:
                 camEstPose = self.camPoseEst.estimateLowestAmbiguityPose(result)
+            if camEstPose is not None:
+                measurements.append(
+                    (
+                        camEstPose.timestampSeconds,
+                        camEstPose.estimatedPose,
+                        kTagStdDevs,
+                    )
+                )
 
-            self.swerve.addVisionPoseEstimate(
-                camEstPose.estimatedPose, camEstPose.timestampSeconds
-            )
+        # Oldest first: WPILib drops the newer measurements when it gets an older one
+        for timestamp, pose, stdDevs in sorted(measurements, key=lambda m: m[0]):
+            self.swerve.addVisionPoseEstimate(pose, timestamp, stdDevs)
 
-        self.swerve.updateOdometry()
         self.swerve.log()
 
     def teleopPeriodic(self) -> None:
