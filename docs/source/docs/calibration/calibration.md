@@ -73,15 +73,15 @@ Calibrate, and do it with the ChArUco board. Median position error of {ref}`VIO 
 
 | Lens known from | Cameras only | Cameras and IMU | Also with AprilTags |
 |---|---:|---:|---:|
-| The exact values | 5 cm | 5 cm | 4 cm |
-| **A ChArUco calibration**, 25 images | 6 cm | 5 cm | 3 cm |
-| The field of view the seller states | 135 cm | 60 cm | 41 cm |
+| The exact values | 1.6 cm | 1.9 cm | 1.8 cm |
+| **A ChArUco calibration**, 25 images | 3.0 cm | 1.7 cm | 2.0 cm |
+| The field of view the seller states | 131 cm | 79 cm | 29 cm |
 
-- A ChArUco calibration is as good as knowing the lens exactly, as far as VIO can tell. It was 0.05 to 0.11 pixels off over the whole image, even with a board bent by 1 mm. The seller's figure was 17 to 40 pixels off.
+- With an IMU, a ChArUco calibration is as good as knowing the lens exactly. With cameras only it was 20 % worse, compared drive by drive. It was 0.05 to 0.11 pixels off over the whole image, even with a board bent by 1 mm. The seller's figure was 17 to 40 pixels off.
 - We also tried to learn the lens from driving, without a board. It often worked, but its worst case was 9 pixels off, against 0.2 with the board, so we kept the board.
 - The lenses were simulated, in good light, and only VIO was scored. We have not measured what a calibration is worth to a single camera that looks at tags.
 
-[How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/selfcal/README.md)
+VIO's errors were measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31). [How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/selfcal/README.md)
 
 ## Accessing Calibration Images
 

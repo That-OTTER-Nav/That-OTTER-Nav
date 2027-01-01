@@ -21,20 +21,21 @@ field of view and was 17 to 40 px off.
 | Match play, 21 library drives of 6 to 34 s | 0.20 | 8.9 |
 | The same, only the 18 whose own estimate is under 0.4 px | 0.17 | 0.72 |
 
-What it is worth to vio-core, on another drive with the same lenses (10 drives, median error in m;
+What it is worth to vio-core, measured with commit [`cde8896f`](https://github.com/That-OTTER-Nav/That-OTTER-Nav/commit/cde8896f) (2026-12-31), on another drive with the same lenses (10 drives, median error in m;
 the drives behind solves with an estimate over 0.4 px are left out):
 
 | Lens | VO | VIO | VIO + tags |
 |---|---:|---:|---:|
-| true | 0.047 | 0.050 | 0.039 |
-| learned from match play | 0.044 | 0.066 | 0.037 |
-| ChArUco | 0.056 | 0.053 | 0.032 |
-| seller's field of view | 1.347 | 0.603 | 0.408 |
+| true | 0.016 | 0.019 | 0.018 |
+| learned from match play | 0.027 | 0.016 | 0.020 |
+| ChArUco | 0.030 | 0.017 | 0.020 |
+| seller's field of view | 1.312 | 0.790 | 0.287 |
 
-Drive by drive the learned lens is level with the true one (median ratio 1.00 VO, 1.01 VIO, 0.94
-with tags).
+Drive by drive, with an IMU the learned lens and the ChArUco board are level with the true lens (median ratios 0.99
+and 1.01 for VIO, 0.95 and 1.01 with tags). With cameras only they are behind it: 1.15 and 1.20.
 
-**Real images** (EuRoC Vicon room, a drone; its published calibration is the reference):
+**Real images** (EuRoC Vicon room, a drone; its published calibration is the reference). The VIO errors here are from an
+earlier build that was not recorded:
 
 - Lenses learned separately on V1_01 and V1_02 agree with each other much better than with the
   published one, which they leave by 0.5 to 0.8 px where features were seen and by many pixels in the
