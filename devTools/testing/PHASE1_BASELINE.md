@@ -110,7 +110,7 @@ What exists checks results **loosely**: corner positions within ±10 px, transla
 
 The board isn't used during development. The Java, C++ and Python suites and the
 smoketest run in Ubuntu 24.04 containers, natively on x86-64 and as `linux/arm64` under QEMU
-(`devTools/testing/linux/`, CI job `test-linux-arm64-emulated`). The arm64 smoketest runs as
+(`devTools/testing/linux/`, CI job `test-linux-arm64`, without QEMU). The arm64 smoketest runs as
 `LINUX_RK3588_64`. The Orange Pi image itself is built and smoketested by `devTools/image/` (Phase 2
 step 1).
 

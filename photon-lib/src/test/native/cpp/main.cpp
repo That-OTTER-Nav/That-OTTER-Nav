@@ -22,6 +22,9 @@
  * SOFTWARE.
  */
 
+#include <cstdio>
+#include <cstdlib>
+
 #include <hal/HAL.h>
 
 #include "gtest/gtest.h"
@@ -31,5 +34,10 @@ int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   int ret = RUN_ALL_TESTS();
   HAL_Shutdown();
-  return ret;
+
+  // Leave without destroying the static objects. The simulated cameras start
+  // WPILib's CameraServer, whose listener thread can still be using them, and
+  // that crashed about 3% of the runs after every test had passed.
+  std::fflush(nullptr);
+  std::_Exit(ret);
 }

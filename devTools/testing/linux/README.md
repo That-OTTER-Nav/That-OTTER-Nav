@@ -25,7 +25,8 @@ JAVA_TASKS="photon-core:test --tests '*Stereo*'" devTools/testing/linux/run.sh a
 - arm64 runs emulate a Cortex-A76 (`QEMU_CPU` overrides). QEMU's default CPU has SVE and SME, which
   the RK3588S lacks, and NumPy's matrix products came out wrong on its emulated SME.
 
-CI runs the arm64 suites in the `test-linux-arm64-emulated` job of `.github/workflows/build.yml`.
+CI runs the arm64 suites in the `test-linux-arm64` job of `.github/workflows/build.yml`, on GitHub's arm64
+machines, so without QEMU.
 The x86-64 Linux suites already run natively in the `build-gradle` job.
 
 ## arm64 golden files

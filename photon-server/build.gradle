@@ -52,6 +52,8 @@ shadowJar {
 
 node {
     nodeProjectDir = file("${projectDir}/../photon-client")
+    // The same as the workflows set up; without it, this is the newest one
+    pnpmVersion = "10"
 }
 
 tasks.register('copyClientUIToResources', Copy) {
