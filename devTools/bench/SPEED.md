@@ -63,6 +63,7 @@ three (RMS in metres, field frame):
 The [ablation study](ABLATION.md) estimates 3 to 4 times the desktop time, from Geekbench scores. By
 that estimate, a 1280x816 frame would average 34 to 54 ms without tags and 140 to 185 ms with them as
 they run now. The plan's target is 60 fps with less than 20 ms, or about 4 to 7 ms on this PC.
+VIO has become faster since: [it now keeps up with about 60 fps](#on-the-orange-pi-5-2026-12-31).
 
 ## Done: tags and place recognition beside VIO (2026-12-27)
 
@@ -193,7 +194,31 @@ fewer pixels keep more detail. ATE is the mean; "lost" counts frames without a m
 
 ## On the Orange Pi 5 (2026-12-31)
 
-Milliseconds per frame, measured on the board, with the server's defaults: 640-wide tracking images, tags and places searched
+**It keeps up with about 60 fps at 1280x800.** Milliseconds per frame on the board for `v00` of six simulated scenarios,
+rendered at 60 fps and 1280x800, tracked at 640 wide, with tags and places searched beside VIO on the small cores. First 400
+frames without the first 20 results, better of two runs, which differed by at most 0.2 ms on average:
+
+| | Mean, IMU | 95th percentile | Slowest | Mean, IMU and tags | Mean, cameras only | Dropped at 60 fps, IMU | Dropped, IMU and tags |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| teleop_trace_2024 | 9.9 | 12.7 | 19.5 | 10.4 | 9.8 | 0 | 0 |
+| auto_trace_2024 | 10.3 | 16.2 | 25.3 | no tag in view | 10.1 | 0 | |
+| auto_2026_welded_tank | 10.6 | 14.5 | 19.7 | 11.2 | 10.5 | 0 | 0 |
+| teleop_2024_hard_trace | 10.9 | 15.0 | 23.4 | 11.6 | 11.1 | 0 | 0 |
+| auto_2023_chargedup_tank | 11.6 | 15.0 | 29.4 | 12.1 | 11.3 | 0 | 0 |
+| teleop_2025_welded_reef | 15.1 | 22.5 | 37.5 | 15.5 | 14.8 | 1.6% | 1.9% |
+
+- **Dropped** is worked out, not observed: the measured times, one after the other, with a pair arriving every 16.7 ms and the
+  server's queue, in which two may wait and the oldest is dropped. From a pair's arrival to its result it was 10 to 18 ms in the
+  median, and up to 17 ms in 95 of 100 cases, but 44 to 47 ms on the 2025 field.
+- **There is little to spare.** At 90 fps the 2025 drive would lose a quarter of its pairs, the others up to 8%.
+- Two cameras ran normal pipelines beside it, as below. The board reached 59 C, and the fast cores stayed at 2352 MHz.
+
+`taskset -c 4-7 vioReplay <drive> --mode vio --imu-noise-scale 10 --threads 4 --tracking-width 640 --background 0,0
+--background-cpus 0-3 --out-dir <folder>`, and `--tags` for the tags.
+
+### On real recordings
+
+These are the EuRoC flights, recorded at 20 fps, so the image changes more from one frame to the next. Milliseconds per frame, measured on the board, with the server's defaults: 640-wide tracking images, tags and places searched
 beside VIO. First 400 frames without the first 20, best of three runs. No tags in view.
 
 | | MH_02 | V1_01 | V1_02 | V2_03 | MH_02, 1280x816 | V1_02, 1280x816 |
@@ -204,14 +229,13 @@ beside VIO. First 400 frames without the first 20, best of three runs. No tags i
 | Cameras only, mean | 14.2 | 9.7 | 11.6 | 12.0 | 15.0 | 12.2 |
 | Cameras only, 95th percentile | 23.3 | 13.5 | 18.3 | 18.7 | 23.9 | 18.2 |
 
-- **30 fps fits.** It allows 33 ms per frame; 2 of the 380 frames of MH_02 with the IMU took longer, and none in the
-  other recordings. The averages of the three runs differed by at most 0.4 ms.
+- The averages of the three runs differed by at most 0.4 ms.
 - **The board was not idle.** Our image was running with two cameras on normal pipelines, which used about three of the eight
   cores. `vioReplay` ran on the four fast cores (4 to 7) with the same priority as the server (nice -10). They stayed at
   2352 MHz, and the board reached 64 C.
 - **The poses agree with the PC's.** In the two recordings compared, MH_02 at both sizes and V2_03, they were 0.4 to 0.8 cm
   apart on average.
-- **Not measured:** live cameras with VIO in the server, frames with tags, tight fusion, and long runs in a hot robot.
+- **Not measured:** live cameras with VIO in the server, tight fusion, and long runs in a hot robot.
 
 The same on four cores of an i9-11900K with nothing else running and OpenCV limited to 128-bit SIMD, at 752x480:
 

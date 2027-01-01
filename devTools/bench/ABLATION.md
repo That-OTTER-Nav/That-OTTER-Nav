@@ -244,7 +244,7 @@ Data: [motion_levers.csv](benchmarks/motion_levers.csv).
 
 - **Orange Pi 5: the recommendation, with `balanced`.** At the time of this study we advised 20 fps: the
   average allowed 30, but frames that detect corners or start a keyframe (p95) would have taken an
-  estimated 45-60 ms. VIO is faster now, and [measured on the board, it has time for 30 fps](SPEED.md#on-the-orange-pi-5-2026-12-31). Its four
+  estimated 45-60 ms. VIO is faster now, and [measured on the board, it keeps up with about 60 fps at 1280x800](SPEED.md#on-the-orange-pi-5-2026-12-31). Its four
   small cores are left for AprilTags and the OS, and Phase 3.9 can use its GPU and RGA.
 - **Raspberry Pi 5: `small`.** The same big cores, but no spare ones, so AprilTags compete with VIO.
 - **N100-class x86 mini PC or Rubik Pi 3: `patch-full` or `klt-full`.** About 1.2-1.5x faster
@@ -279,7 +279,7 @@ run VIO at 640x400. AprilTag detection is not in any figure here.
 | 2.3 synchronised capture, 3.7 time offset | Prevents losses | the datasets are already synchronised; a robot turning fast is not forgiving |
 | 8 live tuning by RL | Doubtful | try simple rules first: `refresh_depthless` is one, and it fixed MH_01 |
 | 8 camera configuration sweep | Indirect | guides the mount; does not change the algorithm |
-| 2.2, 3.9 NEON, GPU, RGA, pinning | None: speed only | needed for the plan's targets of 60 fps and under 20 ms, which today's estimates miss |
+| 2.2, 3.9 NEON, GPU, RGA, pinning | None: speed only | the plan's 60 fps is [reached on the board](SPEED.md#on-the-orange-pi-5-2026-12-31) without the GPU and RGA |
 | 5 simulator, 6.1-6.2, 7 QuestNav | None | coverage, integration and comparison |
 
 ## Reproduce

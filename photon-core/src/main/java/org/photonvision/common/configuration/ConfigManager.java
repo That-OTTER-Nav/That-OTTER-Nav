@@ -31,6 +31,7 @@ import java.time.temporal.TemporalAccessor;
 import java.util.Date;
 import java.util.List;
 import org.opencv.core.Size;
+import org.photonvision.common.hardware.compute.ComputeManager;
 import org.photonvision.common.logging.LogGroup;
 import org.photonvision.common.logging.Logger;
 import org.photonvision.common.util.file.FileUtils;
@@ -143,15 +144,44 @@ public class ConfigManager {
     }
 
     public static boolean saveUploadedSettingsZip(File uploadPath) {
+        return saveUploadedSettingsZip(uploadPath, getRootFolder());
+    }
+
+    static boolean saveUploadedSettingsZip(File uploadPath, Path rootFolder) {
         // Unpack to /tmp/something/photonvision
         var folderPath = Path.of(System.getProperty("java.io.tmpdir"), "photonvision").toFile();
+        // Nothing of an earlier import may come back
+        if (folderPath.exists()) FileUtils.deleteDirectory(folderPath.toPath());
         folderPath.mkdirs();
         ZipUtil.unpack(uploadPath, folderPath);
 
+        // Which cores do what belongs to this device and its image, not to the settings
+        var computeFile = rootFolder.resolve(ComputeManager.CONFIG_FILE);
+        byte[] compute = null;
+        try {
+            if (Files.exists(computeFile)) compute = Files.readAllBytes(computeFile);
+        } catch (IOException e) {
+            logger.error("Could not read " + computeFile, e);
+        }
+
         // Nuke the current settings directory
-        if (!nukeConfigDirectory()) {
+        if (!FileUtils.deleteDirectory(rootFolder)) {
             return false;
         }
+
+        boolean imported = importSettings(folderPath, rootFolder);
+        if (compute != null) {
+            try {
+                Files.createDirectories(computeFile.getParent());
+                Files.write(computeFile, compute);
+            } catch (IOException e) {
+                logger.error("Could not keep " + computeFile, e);
+            }
+        }
+        return imported;
+    }
+
+    private static boolean importSettings(File folderPath, Path rootFolder) {
 
         // If there's a cameras folder in the upload, we know we need to import from the
         // old style
@@ -160,14 +190,16 @@ public class ConfigManager {
             var legacy = new LegacyConfigProvider(folderPath.toPath());
             legacy.load();
             var loadedConfig = legacy.getConfig();
+            loadedConfig.getNetworkConfig().replacePhotonVisionHostname();
 
-            var sql = new SqlConfigProvider(getRootFolder());
+            var sql = new SqlConfigProvider(rootFolder);
             sql.setConfig(loadedConfig);
             return sql.saveToDisk();
         } else {
             // new structure -- just copy and save like we used to
             try {
-                org.apache.commons.io.FileUtils.copyDirectory(folderPath, getRootFolder().toFile());
+                org.apache.commons.io.FileUtils.copyDirectory(folderPath, rootFolder.toFile());
+                new SqlConfigProvider(rootFolder).replacePhotonVisionHostname();
                 logger.info("Copied settings successfully!");
                 return true;
             } catch (IOException e) {

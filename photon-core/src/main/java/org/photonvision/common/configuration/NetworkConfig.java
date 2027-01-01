@@ -25,11 +25,16 @@ import org.photonvision.common.hardware.Platform;
 import org.photonvision.common.networking.NetworkMode;
 
 public class NetworkConfig {
+    @JsonIgnore public static final String DEFAULT_HOSTNAME = "thatotternav";
+
+    /** What PhotonVision, which this program is built on, calls a device by default. */
+    @JsonIgnore private static final String PHOTONVISION_HOSTNAME = "photonvision";
+
     // Can be an integer team number, or an IP address
     public String ntServerAddress = "0";
     public NetworkMode connectionType = NetworkMode.DHCP;
     public String staticIp = "";
-    public String hostname = "thatotternav";
+    public String hostname = DEFAULT_HOSTNAME;
     public boolean runNTServer = false;
     public boolean shouldManage;
     public boolean shouldPublishProto = false;
@@ -73,6 +78,18 @@ public class NetworkConfig {
         this.setStaticCommand = setStaticCommand;
         this.setDHCPcommand = setDHCPcommand;
         setShouldManage(shouldManage);
+    }
+
+    /**
+     * Settings brought over from PhotonVision hold its default hostname. Nobody chose that one, and
+     * it would rename the device, so it becomes our default. Names a team chose stay.
+     *
+     * @return whether the hostname changed
+     */
+    public boolean replacePhotonVisionHostname() {
+        if (!PHOTONVISION_HOSTNAME.equals(hostname)) return false;
+        hostname = DEFAULT_HOSTNAME;
+        return true;
     }
 
     public NetworkConfig(NetworkConfig config) {

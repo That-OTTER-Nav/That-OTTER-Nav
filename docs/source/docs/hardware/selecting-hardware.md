@@ -102,7 +102,7 @@ Note that cameras are not synchronized together. Frames are captured and process
 | **Raspberry Pi 5** | About the same, estimated | The same kind of fast cores, but none to spare |
 | **Raspberry Pi 4** | About 50 ms, estimated, with fewer features | Not recommended. From an older, slower version |
 
-We have not run VIO on the two Raspberry Pis. Their figures come from desktop timings and general speed scores.
+The Orange Pi 5 keeps up with about {ref}`60 pairs a second at 1280x800 <docs/vio/performance:Speed>`. We have not run VIO on the two Raspberry Pis. Their figures come from desktop timings and general speed scores.
 
 For the cameras, {ref}`about 20 cm apart with lenses of 70 to 100° <docs/vio/setup:What We Measured: Camera Placement>` did best.
 

@@ -50,21 +50,21 @@ This was with cameras and IMU. The IMU carries the estimate while the cameras se
 
 ## Speed
 
-We timed VIO on an Orange Pi 5 with two cameras running their normal pipelines beside it. At 30 pairs a second, there are 33 ms for each pair. VIO needed 10 to 15 ms on average:
+An Orange Pi 5 keeps up with about 60 stereo pairs a second at 1280x800. We timed VIO there on six simulated FRC drives with 60 images a second from each camera, while two real cameras ran their normal pipelines beside it:
 
-| Images | Recording | Average | 1 pair in 20 takes longer than | Slowest |
-|---|---|---:|---:|---:|
-| 752x480 | Machine hall (MH_02) | 14.8 ms | 23 ms | 35 ms |
-| | Room (V1_01) | 9.8 ms | 13 ms | 21 ms |
-| | Room, faster flight (V1_02) | 11.7 ms | 18 ms | 27 ms |
-| | Room, violent flight (V2_03) | 12.2 ms | 18 ms | 24 ms |
-| 1280x816 | Machine hall (MH_02) | 15.4 ms | 25 ms | 32 ms |
-| | Room, faster flight (V1_02) | 12.3 ms | 17 ms | 30 ms |
+| Drive | Average with IMU | Also with AprilTags | Pairs dropped at 60 a second |
+|---|---:|---:|---:|
+| Match, 2024 field | 9.9 ms | 10.4 ms | None |
+| Autonomous, 2024 field | 10.3 ms | No tags in view | None |
+| Autonomous, 2026 field | 10.6 ms | 11.2 ms | None |
+| Hard match, 2024 field | 10.9 ms | 11.6 ms | None |
+| Autonomous, 2023 field | 11.6 ms | 12.1 ms | None |
+| Match, 2025 field | 15.1 ms | 15.5 ms | Under 2% |
 
-- These are the first 20 seconds of recorded drone flights, with cameras and IMU. Cameras only took about as long.
-- The larger images cost little more, because VIO follows the motion in a copy 640 pixels wide by default.
-- No tags were in these recordings. The search for them runs beside VIO, on the slower cores.
-- This is VIO's computing time only. Getting the images from the cameras and sending the pose come on top.
+- At 60 pairs a second, a new pair comes every 16.7 ms. Some pairs take longer than that, up to 38 ms here. VIO then lets up to two wait and catches up, or drops the oldest. We worked out the dropped pairs from the measured times.
+- By default, VIO follows the motion in a copy 640 pixels wide, so larger images cost little more. Tags are still looked for in the full image, on the slower cores.
+- Cameras only took about as long as with an IMU.
+- These are the first 7 seconds of each drive, and VIO's computing time only. Getting the images from the cameras and sending the pose come on top. We have not yet run VIO on live cameras at this rate.
 
 **Compute time** and **Stereo pairs** on the VIO page show what your own device manages. [How this was measured](https://github.com/That-OTTER-Nav/That-OTTER-Nav/blob/main/devTools/bench/SPEED.md#on-the-orange-pi-5-2026-12-31)
 

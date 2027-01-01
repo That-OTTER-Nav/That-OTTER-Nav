@@ -589,7 +589,45 @@ public class SqlConfigProvider extends ConfigProvider {
     @Override
     public boolean saveUploadedNetworkConfig(Path uploadPath) {
         skipSavingNWCfg = true;
-        return saveOneFile(GlobalKeys.NETWORK_CONFIG, uploadPath);
+        if (!saveOneFile(GlobalKeys.NETWORK_CONFIG, uploadPath)) return false;
+        replacePhotonVisionHostname();
+        return true;
+    }
+
+    /**
+     * Gives settings imported from PhotonVision our default hostname in place of its own. Changes
+     * nothing else in the database, and nothing at all for any other hostname.
+     */
+    void replacePhotonVisionHostname() {
+        try (Connection conn = createConn()) {
+            if (conn == null) return;
+            String json;
+            try (var query =
+                    conn.prepareStatement(
+                            String.format(
+                                    "SELECT %s FROM %s WHERE %s = ?;",
+                                    Columns.GLB_CONTENTS, Tables.GLOBAL, Columns.GLB_FILENAME))) {
+                query.setString(1, GlobalKeys.NETWORK_CONFIG);
+                var result = query.executeQuery();
+                if (!result.next()) return;
+                json = result.getString(1);
+            }
+            var network = JacksonUtils.deserialize(json, NetworkConfig.class);
+            if (!network.replacePhotonVisionHostname()) return;
+            try (var update =
+                    conn.prepareStatement(
+                            String.format(
+                                    "UPDATE %s SET %s = ? WHERE %s = ?;",
+                                    Tables.GLOBAL, Columns.GLB_CONTENTS, Columns.GLB_FILENAME))) {
+                update.setString(1, JacksonUtils.serializeToString(network));
+                update.setString(2, GlobalKeys.NETWORK_CONFIG);
+                update.executeUpdate();
+            }
+            conn.commit();
+            logger.info("The imported settings had PhotonVision's hostname, using " + network.hostname);
+        } catch (SQLException | IOException e) {
+            logger.error("Could not check the hostname of the imported settings", e);
+        }
     }
 
     @Override

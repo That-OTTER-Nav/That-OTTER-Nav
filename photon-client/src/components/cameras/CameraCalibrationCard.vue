@@ -247,7 +247,7 @@ const setSelectedVideoFormat = (format: VideoFormat) => {
       <v-card-text v-if="!isCalibrating" class="pb-0">
         <div class="pb-3">
           <tooltipped-label
-            label="Curent Calibrations"
+            label="Current Calibrations"
             icon="mdi-information"
             location="top"
             tooltip="Click on a resolution to view detailed calibration information and import/export a calibration."
